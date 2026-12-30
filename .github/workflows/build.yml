@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: publish
-  cancel-in-progress: false
+  # The newest build wins, so one stuck in GitHub's queue can't block the rest.
+  cancel-in-progress: true
 
 env:
   GODOT: "4.7.1"
