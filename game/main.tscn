@@ -1,0 +1,39 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://addons/dual_screen/dual_scene/dual_scene.tscn" id="1"]
+[ext_resource type="Script" path="res://game/main.gd" id="2"]
+[ext_resource type="Script" path="res://game/top_view.gd" id="3"]
+[ext_resource type="Script" path="res://game/bottom_view.gd" id="4"]
+
+[node name="Main" instance=ExtResource("1")]
+script = ExtResource("2")
+pixel_scale = 3
+
+[node name="TopViewport" parent="TopContainer" index="0"]
+snap_2d_transforms_to_pixel = false
+snap_2d_vertices_to_pixel = false
+canvas_item_default_texture_filter = 1
+
+[node name="TopView" type="Control" parent="TopContainer/TopViewport" index="0"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(640, 360)
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("3")
+
+[node name="BottomViewport" parent="BottomContainer" index="0"]
+snap_2d_transforms_to_pixel = false
+snap_2d_vertices_to_pixel = false
+canvas_item_default_texture_filter = 1
+
+[node name="BottomView" type="Control" parent="BottomContainer/BottomViewport" index="0"]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("4")
