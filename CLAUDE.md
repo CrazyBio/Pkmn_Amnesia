@@ -1,17 +1,18 @@
-# Hollowkin: Amnesia
+# Pokémon Amnesia
 
-An original creature-befriending game for the AYN Thor, a dual-screen Android handheld. The owner is GitHub user CrazyBio. This file is the handoff from the chat where the project began.
+A Pokémon fan game (called Hollowkin: Amnesia until 2026-12-31) for the AYN Thor, a dual-screen Android handheld. The owner is GitHub user CrazyBio. This file is the handoff from the chat where the project began.
 
 ## Where things stand
 
-- `main` holds a browser concept of the opening (`concept/opening/`). **There is no Godot project on `main` yet.**
+- The repo root is a Godot 4.8 project with the opening rebuilt from the browser concept (`concept/opening/`): title, cutscene, name entry, walkable Kindle Hollow. Tested on a Windows PC in one- and two-window mode, and **run on a real Thor on 2026-12-31** (APK 0.2.0): both screens showed the right picture the right way up, from the cutscene through name entry to Kindle Hollow, at a steady 60 frames a second with no errors logged. Sound, "Screen test", sleep and resume, and long sessions have not been checked there.
 - `prototype-1` holds an earlier Godot 4.7.1 dungeon prototype. The owner chose to start over, so treat it as a parts shelf, not as the base.
-- **Next task:** rebuild the opening in Godot for the Thor: cutscene, name entry, then a walkable Kindle Hollow. After that, the first Kin that steps out of the dark.
+- **Eevee is the first Pokémon** (owner's choice, 2026-12-31). It appears in Kindle Hollow a few seconds after you arrive. Pick berries along the road, put them down near the fire, then keep still. Walking near it scares it off for a while; nothing is lost. Once befriended it follows you and is saved.
+- **Next task:** not chosen yet. Ask the owner.
 
 ## Fixed decisions
 
-- **Original game.** Own name, creatures, art, places and text. Don't use Pokémon names, characters, art or places, or close copies of them.
-- Title: Hollowkin: Amnesia. Creatures: Kin. Home base: Kindle Hollow. Dungeons: Hollows.
+- **Pokémon fan game.** On 2026-12-31 the owner replaced the earlier "original game only" rule: the game is called Pokémon Amnesia and uses the Pokémon sprites from their game PokeWalkGotchi. The name and sprites belong to Nintendo, Game Freak and The Pokémon Company, so ask the owner before pushing them to the public repo or publishing a release. On 2026-12-31 the owner asked for exactly that: the whole project on the public repo `CrazyBio/Pkmn_Amnesia` (the old `hollowkin` repo, renamed), so friends can test.
+- Title: Pokémon Amnesia. Creatures: Pokémon. Home base: Kindle Hollow. Dungeons: Hollows.
 - Genre mix: story progression through regions, turn-based grid dungeons with random floors, and light base building for breeding, stat training and resources.
 - You start with no creatures and no memory. Memories unlock the world.
 - Content updates should reach the Thor without reinstalling an APK each time.
@@ -30,23 +31,65 @@ Top screen shows the forest from the side. Bottom screen shows the player's own 
 
 ## Kindle Hollow
 
-A round clearing with the campfire in the centre and six paths. The reach of the firelight is the progress meter: a bigger fire makes more of the clearing usable. It has three stages: First night, Settled, Thriving.
+The owner's design of 2026-12-31. It replaced the six places of the browser concept (root door, stones, nest and so on) and the three stage buttons.
 
-| Place | Direction | Purpose |
-|---|---|---|
-| Campfire | centre | rest, save, push back the dark |
-| Root door | north | entrance to the Hollows |
-| Black stream | east | gathering, shy Kin |
-| Leaning stones | southeast | stat training |
-| Fogged road | south | the wider world, opens as memories return |
-| Nest roots | southwest | breeding and eggs |
-| Fallen giant | west | storage and crafting |
+- **World:** a campfire on a patch of soil, a dirt road to the right to a river, three bushes beside the road, grass and forest everywhere else. 1800 x 1100 units.
+- **Sound:** the river gets louder as you come closer and fades as you leave. Leaves rustle deeper in the forest. Off the road a twig sometimes snaps underfoot.
+- **Bag:** next to the campfire. The Bag button opens the same things anywhere; crafting only works at the bag by the fire. Berries are in the Food tab, the rest in Crafting. A red cross, a tap outside or B closes it. D-pad moves, A uses. L1 and R1 change tab.
+- **Party:** left of Bag, shows caught Pokémon with their PMD sprites.
+- **Search:** beside a tree or the river, 10 seconds, 50% chance. River: 1 to 5 stones. Tree: 1 to 5 sticks, or 1 log in 10% of the finds. In the deep woods (`KINDLE.depth` above 0.6): 10% a log, 40% sticks, 5% flower seeds, 5% wheat seeds (owner, 0.11.0). A search starts again by itself until you walk away; X can still cut. Each grass Pokémon in the party takes a second off in the deep woods, each water Pokémon at the river, down to 2 seconds (`QUICKEST`, our choice).
+- **Bowls:** two at most (owner, 0.11.0), 1 log and 2 stones each, at `KINDLE.BOWLS`. Each has its own visitors (`main.lures`). Oran Berries bring Squirtle, Totodile, Mudkip, Piplup or Panpour; Cheri Berries Charmander, Cyndaquil, Torchic, Chimchar or Pansear; Lum Berries Bulbasaur, Chikorita, Treecko, Turtwig or Pansage; Wheat Pidgey, Spearow, Hoothoot, Taillow or Starly (owner, 0.12.0).
+- **Catching:** with one berry in the bowl there is a 20% chance every 15 seconds that one comes, 10% more for each extra berry, at most 5 berries of one kind (60%). Once it has eaten, it stays with 10% chance per stick round the fire, at most 50%. Three twig snaps mean someone ate. One you already have, in the party or at work, never comes again (owner, 0.10.1); with all five of a kind nobody comes and the bottom screen says so.
 
-The text for each place at each stage is in the `SP` array in `concept/opening/src.html`. Positions there use a 1000 x 780 map.
+- **Loudness and light** (owner, 0.9.0): river and leaves at 60% of 0.8.0, leaves move 40% of the time, picture at 50% brightness except the flames (`BRIGHTNESS` in `kindle_view.gd`).
+- **Bushes:** grow back every 60 seconds ("an in-game minute"). 10% chance of a seed per harvest, of that bush's own kind (owner, 0.11.0).
+- **Buttons** (owner, 0.10.0), one thing each: A searches and does what is on offer, B builds, X cuts the tree next to you, Y opens the bag, Start the party. Y and Start also close what they opened, B closes any overlay. `doings()` puts what you can't do yet last, so it never hides Search.
+- **Cutting:** a grass Pokémon in the party, 5 seconds, 5 to 10 logs.
+- **Planks:** 1 log and 4 stones make 4.
+- **Roads and the farm** (`farm.gd`): the places are fixed. The Build button points out the trees in the way. With none left, a fire Pokémon burns the path. The farm at the bottom right needs the farm road, no trees, and a confirmation. Then the farmhouse, with Treecko or Chimchar to help, and after that a second road along the beds.
+- **Torches** (owner, 0.10.0): in the Build menu for each road that exists, 5 sticks and 1 log a metre. You pay and light one metre at a time, one torch a metre, from the fire outwards: main road 11, farm road 9, lane 7. `torch_spots` finds places clear of bushes, beds, flowers and trees.
+- **Growing:** a bed takes a berry, and a water Pokémon for each of 2 cycles. If nobody is near and there is no scarecrow, a ripe bed is eaten with 60% chance. Tree spots beside the roads take a berry and a seed of the same kind.
+- **Wheat** (owner, 0.12.0): wheat seeds go in a bed, not in a tree spot. Our choice: a bed gives 4 wheat and 1 seed back. The item `wheat` is the crop and `wheat_seed` the seed; before save version 3 `wheat` meant the seed.
+- **Birdhouse** (`birds.gd`; owner, 0.12.0): in the Build menu, left of the bag. Birds in the party fly out from it and bring sticks and seeds. Our choices: 8 planks and 4 sticks, with Treecko or Chimchar; 15 seconds of rest and 30 seconds in the forest, about a minute a trip; 50% 1 to 3 sticks, 30% one seed of any kind, 20% nothing.
+- **Workers:** at the farmhouse. Grass Pokémon harvest into the crate and plant again, water Pokémon water. They leave the party while they work.
+- **Irrigation:** 10 sticks and 5 logs a metre, 5 metres, from the river inwards. The first joins the river to the field, each one after that waters two beds.
 
+Our own choices for the farm: farmhouse 24 planks; scarecrow 5 sticks and 2 planks; a bed gives 4 berries, a tree 8, a cycle is 60 seconds; a tree stays and fruits again after one cycle; 4 workers; 10 flower spots, each +5% growth and 3 points less chance of being eaten.
+
+Our own choices where the owner said nothing: 3 berries per bush; sticks stay round the fire for good; no limit on the party; walking stops a search; more sticks also make the firelight reach further.
 ## Look
 
 Night forest in blue-greens, with ember orange as the only warm colour, so light always means safety. Flat, layered shapes drawn in code. The player is bare-headed with a torn brown blanket and a rust-red scarf. Font: Grenze (OFL). Colours: `#091211` night, `#1d3a38` mist, `#ff8f45` ember, `#efe3cc` bone.
+
+## The Godot project
+
+- `game/main.gd` holds the state and input. `top_view.gd` and `bottom_view.gd` draw the two screens from it.
+- `game/story.gd`, `name_entry.gd`, `kindle.gd` (land and walking), `camp.gd` (items, searching, crafting), `farm.gd` (roads, farm, workers), `lure.gd` (wild Pokémon at the bowl) and `menu.gd` (overlays) are rules without drawing code. All chances and timers are constants at the top of those files. `tests/run_tests.gd` covers them.
+- `sprites/` has the 96 x 96 Pokémon sprites: `25.png` by national number (1 to 493), `25_shiny.png` for the shiny, `0.png` for unknown. Not shown anywhere at the moment. Set `texture_filter` to nearest when drawing them.
+- **Pokémon walking around in the overworld use the PMD sprites** (owner's rule). `pmd/` has Idle, Walk and, where it exists, Eat for 975 Pokémon, from PMD SpriteCollab. `game/walker.gd` plays them for any number. `tools/add_pmd.gd` refills `pmd/` from a SpriteCollab download, for more animations or forms. Non-commercial use only, and `pmd/CREDITS.txt` must stay with the game.
+- **Walks follow distance, not the clock.** The rules in `kindle.gd` and `friend.gd` own all movement; animation only follows it. `trainer.gd` does it for the trainer in the overworld, `walker.gd` for Pokémon (24 sprite pixels per cycle, one PMD tile). `tests/run_tests.gd` fails if planted feet slide.
+- `game/trainer.gd` draws the overworld trainer in code: front, back and side views, inked outlines, about 2.6 heads tall (owner's wish: like the Black 2 and White 2 overworld people, but a little taller and detailed, not pixelated). `tools/trainer_sheet.gd` saves it as `art/trainer_sheet.png`. The title (owner, 0.10.1) shows this trainer sitting by the fire across from Eevee. The cutscene uses the same trainer since 0.12.0: `TRAINER.act` draws the poses in `POSES`, and `hands.gd` draws the hands with the same skin, sleeve and ink. `COLD` in both files is the light before the fire.
+- Don't put work inside `assert`: release builds drop it, and the PC tests won't notice.
+- `art/` holds what the owner supplied and nothing uses yet: `b2w2_environment/` (Black 2 and White 2 overworld textures) and `icons/swsh_pokemon_icons.png` (Sword and Shield menu icons).
+- The package ID stays `io.github.crazybio.hollowkin`. Changing it would make a separate app and leave the save behind.
+- `game/pen.gd` draws canvas-style shapes into one mesh with soft edges. Godot's Compatibility renderer has no 2D anti-aliasing of its own. `sheet.gd` is one layer: still layers are drawn once, live ones every frame, so keep live ones small.
+- `game/friend.gd` is the befriending, as phases without drawing code. `kindle_view.gd` draws it. The save lists befriended Pokémon by number in `friends`.
+- `kindle_view.gd` draws the world, `camp_view.gd` the bottom screen there. Grass is MultiMesh strips sorted by depth, with the wind in `grass.gdshader`; tufts bend away from your feet. `tree.gdshader` sways the crowns. `water.gdshader` repeats `river_x` from `kindle.gd`: change both together.
+- `farm_view.gd` draws the farm. Each tuft of grass in the way of a road or bed is found when the grass is sown and shrunk to nothing when that thing is made.
+- **Torchlight** is one small picture of the land that `dark.gdshader` reads once, so the number of torches costs nothing. `torch.gdshader` moves the flames.
+- **Never redraw everything for a small change.** `farm_view.gd` keeps what each part looked like and redraws only what differs; `ART.stamp` and the map use finished meshes; letters, icons and sprites are made ready while the picture is still dark (`_warm_up`, `WALKER.prepare`); the save is written on another thread (`keep`, and `finish_saving` to wait for it). In the hollow the bottom screen only draws when `camp_view.gd` calls `request_redraw`: call it there for anything new that moves. `android_display.gd` still hands the picture to the second display every frame: that hand-over waits for the display, and doing it only sometimes made every fourth frame 34 ms on the Thor.
+- **Keep walking smooth:** `even_time.gd` moves everything by whole screen refreshes, from the clock that `main.gd` reads itself (Godot's delta sometimes said 33 ms for a 17 ms frame on the Thor); turning costs no speed (0.11.0), brushing past a trunk makes up sideways for what it loses (`_past` in `kindle.gd`), and the camera follows on a spring that never overshoots (`follow` in `kindle_view.gd`). Before that the camera was tied to you, so every turn and every trunk jerked the whole picture, worst on diagonals; **no key, button or stick event may get past `_input` in `main.gd`**: Godot answers every direction by searching all nodes for a control to focus, which froze the Thor for 300 ms at each press (the cause of the stutter on turns; `Input.action_press` in a test does not show it, only real events do); the river shader is made ready behind the fade (it took the Thor 70 ms at first sight, so do the same for any new shader); parts of the trainer that never change shape are drawn once and stamped (`pen.stamp`), only grass near the screen is switched on, and the bottom screen redraws 20 times a second. `game/bench.gd` walks by itself and prints slow frames, and with `play` does everything there is to do in a finished hollow, with `intro` plays the cutscene, and with `watch` only writes down slow or jerky frames while someone plays: how to start it is at the top of that file. It uses its own save.
+- `rand.gd` gives the same numbers as the concept, so the order of random calls decides where trees and leaves land.
+- `addons/dual_screen/screens.gd` has one change of ours (and `android_display.gd` the one above): the shape of Android's main display decides whether it is the top screen.
+- The save is `user://amnesia.json`. The old prototype's `save.json` is left alone.
+
+    godot --headless --path . --import
+    godot --headless --path . -s tests/run_tests.gd
+    godot --path . res://tests/tour.tscn -- --screens=single --shots=DIR
+
+The tests take part names after `--` (such as `-- luring overlays`) and the play-through takes `--part=opening`, `world` `farm`, `walk` or `speed`, so parts can run side by side. The last one plays the game with real input and saves pictures. On a PC the game opens two windows; `-- --screens=single` stacks them in one.
+
+`.github/workflows/test-apk.yml` tests and builds an APK as a download on the run's page. It publishes nothing. It has not run yet.
 
 ## Running the concept
 
@@ -58,12 +101,14 @@ Then open `concept/opening/index.html` in a browser. Edit `src.html`, never `ind
 
 - Top screen 1920 x 1080 at 120 Hz, bottom touch screen 1240 x 1080 at 60 Hz, Android 13, arm64.
 - Base sizes that worked: 640 x 360 on top and 412 x 360 below, drawn at 3x.
+- Measured on the owner's Thor: Android's main display (id 0) is the top screen, and the bottom one is display 4, a presentation display. The top panel was in its 60 Hz mode during the test, so 120 is untested.
+- Building the APK on Windows: use a short path. Godot's Android template (`android/build/dataLib/build.gradle`) doesn't name a build-tools version, so Gradle asks for 35.0.0. Either install that or add `buildToolsVersion = versions.buildTools` under `compileSdk` there.
 
 ## Worth reusing from `prototype-1`
 
 Read a file with `git show prototype-1:path`.
 
-- `addons/dual_screen`: MIT add-on by P1tayaa for the second screen. Godot's Compatibility renderer. **Never tested on a real Thor**, the biggest technical risk, so test it early.
+- `addons/dual_screen`: MIT add-on by P1tayaa for the second screen. Godot's Compatibility renderer. Now in this project and working on a real Thor.
 - `shell/boot.gd`, `shell/packs.gd`: the updater. It downloads a content pack at launch, checks its SHA-256, mounts it before game scripts load, and rolls back a version that crashed. Good, corrupted, broken and offline cases were tested on desktop.
 - `.github/workflows/build.yml`: tests, builds the APK when `shell` in `build_info.json` goes up, and publishes content packs. Run #4 succeeded.
 - `game/hollow.gd`: turn-based dungeon rules with no drawing code, covered by `tests/run_tests.gd`.
@@ -78,4 +123,3 @@ Things to know:
 ## Ask the owner first
 
 - Releases `app-v0.1.0` and `content` belong to the old prototype. The owner has not yet said whether to delete them. If a new app reuses `releases/download/content/manifest.json`, its content number must be above 4 or updates are ignored.
-- Which Kin comes first, and how it is befriended.

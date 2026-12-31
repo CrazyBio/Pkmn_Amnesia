@@ -1,0 +1,82 @@
+# Tests the game and builds an APK to download from the run's page. Publishes no release and no content pack:
+# the old prototype's releases are still up, and what happens to them is the owner's call (see CLAUDE.md).
+name: Build test APK
+
+on:
+  push:
+    branches: [main, opening]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-apk
+  # The newest build wins, so one stuck in GitHub's queue can't block the rest.
+  cancel-in-progress: true
+
+env:
+  GODOT: "4.8"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Godot
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT-stable
+          curl -fsSL -o godot.zip $base/Godot_v$GODOT-stable_linux.x86_64.zip
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot" && rm godot.zip
+          sudo ln -s "$RUNNER_TEMP/godot/Godot_v$GODOT-stable_linux.x86_64" /usr/local/bin/godot
+          godot --headless --version
+
+      - name: Import and test
+        run: |
+          godot --headless --path . --import
+          godot --headless --path . -s tests/run_tests.gd
+
+      - name: Build APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p build ~/.config/godot ~/.local/share/godot/export_templates/$GODOT.stable
+          curl -fsSL -o t.tpz https://github.com/godotengine/godot/releases/download/$GODOT-stable/Godot_v$GODOT-stable_export_templates.tpz
+          unzip -qj t.tpz 'templates/android*' 'templates/version.txt' -d ~/.local/share/godot/export_templates/$GODOT.stable
+          rm t.tpz
+          cat > ~/.config/godot/editor_settings-4.8.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          EOF
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$PWD/signing/test.keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER=hollowkin
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=hollowkin-test
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/release.keystore"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASSWORD"
+          fi
+          godot --headless --path . --install-android-build-template --export-release Android build/hollowkin.apk
+          test -s build/hollowkin.apk
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs build/hollowkin.apk
+          "$bt/aapt2" dump badging build/hollowkin.apk | grep -E "^package|sdkVersion|native-code"
+          unzip -l build/hollowkin.apk | grep -E "libgodot|boot|main.tscn|build_info"
+          # The second-screen plugin must really be inside
+          unzip -p build/hollowkin.apk 'classes*.dex' | grep -aq DualScreenAndroid
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hollowkin-test-apk
+          path: build/hollowkin.apk

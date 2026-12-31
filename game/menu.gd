@@ -1,0 +1,139 @@
+extends RefCounted
+## The Bag and Party overlays on the bottom screen: what is in them, where it is and how the D-pad moves. No drawing.
+
+const CAMP := preload("res://game/camp.gd")
+const LURE := preload("res://game/lure.gd")
+const FARM := preload("res://game/farm.gd")
+
+const PANEL := Rect2(22, 22, 368, 278)
+const CROSS := Rect2(354, 28, 30, 30)
+const USE := Rect2(294, 254, 84, 36)
+const COLUMNS := 4
+const ROWS := 2
+
+var open := "" # "", "bag", "party", "build" (what to make in the hollow), "house" or "crate"
+var plot := -1 # the bed or tree spot you are choosing a berry for
+var at_camp := false # opened at the bag by the fire, where you can craft
+var tab := 0
+var cursor := 0
+var on_tabs := false
+var first_row := 0
+var note := ""
+
+
+func show_bag(by_fire: bool, first_tab := 0) -> void:
+	plot = -1
+	open = "bag"
+	at_camp = by_fire
+	_turn_to(first_tab)
+
+
+func show(what: String) -> void:
+	open = what
+	plot = -1
+	_turn_to(0)
+
+
+func close() -> void:
+	open = ""
+
+
+func tabs() -> Array:
+	if plot >= 0:
+		return [] # only what can be planted
+	match open:
+		"party", "build":
+			return []
+		"house":
+			return ["Workers", "Build"]
+		"crate":
+			return ["Crate", "Bag"]
+	return ["Food", "Crafting", "Craft"] if at_camp else ["Food", "Crafting"]
+
+
+## What the open tab holds: item ids, "make_" and an item id, projects, or Pokémon numbers.
+func entries(camp: CAMP, party: Array, farm: FARM) -> Array:
+	match open:
+		"party":
+			return party
+		"build":
+			return farm.projects()
+		"house":
+			if tab == 1:
+				return ["ditch", "make_scarecrow", "make_plank"]
+			return farm.hands.map(func(h: Dictionary) -> int: return h.dex) + FARM.eligible(party)
+		"crate":
+			var there: Dictionary = farm.crate if tab == 0 else camp.bag
+			return (CAMP.BERRIES + CAMP.SEEDS + ["wheat", "wheat_seed"]).filter(func(id: String) -> bool: return there.get(id, 0) > 0)
+	if plot >= 0:
+		var things: Array = CAMP.BERRIES if FARM.is_tree(plot) else CAMP.BERRIES + ["wheat_seed"]
+		return things.filter(func(id: String) -> bool: return camp.count(id) > 0)
+	if tab == 2:
+		return CAMP.RECIPES.keys().map(func(id: String) -> String: return "make_" + id)
+	return CAMP.ITEMS.keys().filter(func(id: String) -> bool: return CAMP.ITEMS[id].tab == tabs()[tab] and camp.count(id) > 0)
+
+
+func turn(by: int) -> void:
+	if not tabs().is_empty():
+		_turn_to(posmod(tab + by, tabs().size()))
+
+
+func _turn_to(which: int) -> void:
+	tab = which
+	cursor = 0
+	first_row = 0
+	on_tabs = false
+	note = ""
+
+
+func move(way: Vector2, total: int) -> void:
+	note = ""
+	if on_tabs:
+		if way.x != 0:
+			turn(int(way.x))
+			on_tabs = true
+		elif way.y > 0:
+			on_tabs = false
+		return
+	if way.y < 0 and cursor < COLUMNS:
+		on_tabs = not tabs().is_empty()
+		return
+	if way.x != 0:
+		cursor += int(way.x)
+	elif way.y > 0 and cursor / COLUMNS < (total - 1) / COLUMNS:
+		cursor += COLUMNS
+	elif way.y < 0:
+		cursor -= COLUMNS
+	keep_in(total)
+
+
+## After something is used up there may be fewer things than before.
+func keep_in(total: int) -> void:
+	cursor = clampi(cursor, 0, maxi(total - 1, 0))
+	var row := cursor / COLUMNS
+	first_row = clampi(first_row, row - ROWS + 1, row)
+
+
+func tab_box(i: int) -> Rect2:
+	return Rect2(32 + i * 84, 64, 80, 26)
+
+
+## `slot` counts from the first one on show.
+static func cell_box(slot: int) -> Rect2:
+	return Rect2(32 + slot % COLUMNS * 88, 96 + slot / COLUMNS * 76, 84, 72)
+
+
+## What is under a finger: "close", "use", "tab" or "cell" with its number, or "".
+func hit(at: Vector2, total: int) -> Array:
+	if CROSS.grow(6).has_point(at) or not PANEL.has_point(at):
+		return ["close", 0]
+	if USE.has_point(at):
+		return ["use", 0]
+	for i in tabs().size():
+		if tab_box(i).has_point(at):
+			return ["tab", i]
+	for slot in COLUMNS * ROWS:
+		var i := slot + first_row * COLUMNS
+		if i < total and cell_box(slot).has_point(at):
+			return ["cell", i]
+	return ["", 0]

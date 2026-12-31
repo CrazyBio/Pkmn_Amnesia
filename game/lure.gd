@@ -1,0 +1,121 @@
+extends RefCounted
+## Wild Pokémon that come to the bowl, without any drawing. Which ones depends on the food in it.
+
+const KINDLE := preload("res://game/kindle.gd")
+const CAMP := preload("res://game/camp.gd")
+
+const CHECK_EVERY := 15.0
+const SPAWN_CHANCE := 0.2 # with one berry in the bowl
+const PER_BERRY := 0.1 # for each one more, so 60% with five
+const EAT_TIME := 3.6
+const SPEED := 58.0
+const COMERS := {
+	"oran": [7, 158, 258, 393, 515],
+	"cheri": [4, 155, 255, 390, 513],
+	"lum": [1, 152, 252, 387, 511],
+	"wheat": [16, 21, 163, 276, 396],
+}
+const NAMES := {
+	1: "Bulbasaur", 4: "Charmander", 7: "Squirtle", 133: "Eevee", 152: "Chikorita", 155: "Cyndaquil", 158: "Totodile",
+	252: "Treecko", 255: "Torchic", 258: "Mudkip", 387: "Turtwig", 390: "Chimchar", 393: "Piplup",
+	511: "Pansage", 513: "Pansear", 515: "Panpour",
+	16: "Pidgey", 21: "Spearow", 163: "Hoothoot", 276: "Taillow", 396: "Starly",
+}
+
+enum Phase { NONE, COMING, EATING, JOINING, LEAVING }
+
+var which := 0 # the bowl it watches; each bowl has its own visitors
+var phase: Phase = Phase.NONE
+var time := 0.0
+var dex := 0
+var at := Vector2.ZERO
+var heading := Vector2.DOWN
+var moving := false
+var dice := RandomNumberGenerator.new()
+
+var _clock := 0.0
+var _from := Vector2.ZERO
+
+
+## Who may still come for this berry: never one that you have already.
+static func coming(berry: String, owned: Array) -> Array:
+	return COMERS.get(berry, []).filter(func(number: int) -> bool: return number not in owned)
+
+
+## `owned` holds the numbers of all Pokémon you have, wherever they are.
+## Returns "caught" or "left" at the moment a meal is finished, otherwise "".
+func step(delta: float, camp: CAMP, player: Vector2, owned: Array = []) -> String:
+	time += delta
+	moving = false
+	if camp.has_food(which):
+		_clock += delta
+		if _clock >= CHECK_EVERY:
+			_clock -= CHECK_EVERY
+			var left := coming(camp.bowls[which].food, owned)
+			if phase == Phase.NONE and not left.is_empty() and dice.randf() < spawn_chance(camp.bowls[which].meal):
+				_appear(left[dice.randi_range(0, left.size() - 1)])
+	else:
+		_clock = 0.0
+	var bowl: Vector2 = KINDLE.BOWLS[which]
+	match phase:
+		Phase.COMING:
+			if _move(bowl + Vector2(17 * signf(_from.x - bowl.x), 1), SPEED, delta):
+				heading = Vector2(signf(bowl.x - at.x), 0)
+				_go(Phase.EATING)
+		Phase.EATING:
+			if time > EAT_TIME:
+				camp.empty_bowl(which)
+				var stays := dice.randf() < camp.trust()
+				_go(Phase.JOINING if stays else Phase.LEAVING)
+				return "caught" if stays else "left"
+		Phase.JOINING:
+			if _move(player + Vector2(34 * signf(at.x - player.x), 4), 90, delta):
+				heading = at.direction_to(player)
+			if time > 4:
+				_go(Phase.NONE)
+		Phase.LEAVING:
+			if _move(_from, 140, delta):
+				_go(Phase.NONE)
+	return ""
+
+
+static func spawn_chance(berries: int) -> float:
+	return SPAWN_CHANCE + PER_BERRY * (berries - 1)
+
+
+## 0 out of sight, 1 there.
+func shown() -> float:
+	match phase:
+		Phase.NONE:
+			return 0.0
+		Phase.COMING:
+			return clampf(time / 0.8, 0, 1)
+		Phase.JOINING:
+			return clampf((4 - time) / 0.6, 0, 1)
+		Phase.LEAVING:
+			return clampf(at.distance_to(_from) / 50, 0, 1)
+	return 1.0
+
+
+func _appear(number: int) -> void:
+	dex = number
+	# Out of the trees above or below the camp, not across the river.
+	var angle := dice.randf_range(0.15, 0.85) * PI * (1 if dice.randf() < 0.5 else -1)
+	_from = KINDLE.keep_off(KINDLE.CENTRE + Vector2.from_angle(angle) * Vector2(300, 235))
+	at = _from
+	_go(Phase.COMING)
+
+
+func _go(next: Phase) -> void:
+	phase = next
+	time = 0.0
+
+
+func _move(to: Vector2, speed: float, delta: float) -> bool:
+	if at.distance_to(to) < 4:
+		return true
+	moving = true
+	heading = at.direction_to(to)
+	# Nothing may keep it from the bowl for good: after a while it walks straight on.
+	at = KINDLE.toward(at, to, speed * delta) if time < 9 else at.move_toward(to, speed * delta)
+	return false

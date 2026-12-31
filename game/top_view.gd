@@ -1,0 +1,108 @@
+extends Control
+## Top screen: the forest or Kindle Hollow, with the words over it.
+
+const FOREST := preload("res://game/forest.gd")
+const KINDLE_VIEW := preload("res://game/kindle_view.gd")
+const SHEET := preload("res://game/sheet.gd")
+const FONT := preload("res://fonts/grenze-latin-400-normal.woff2")
+const BOLD := preload("res://fonts/grenze-latin-700-normal.woff2")
+const BONE := Color("efe3cc")
+const MOSS := Color("8fa58a")
+const EMBER := Color("ff8f45")
+
+var game: Node
+
+var _forest := FOREST.new()
+var _hollow := KINDLE_VIEW.new()
+var _shade := ColorRect.new()
+var _caption := Label.new()
+var _title := Label.new()
+var _subtitle := Label.new()
+var _place := Label.new()
+var _check: Node2D
+var _report := Label.new()
+
+
+func _ready() -> void:
+	add_child(_forest)
+	add_child(_hollow)
+	_hollow.visible = false
+	_shade.set_anchors_preset(PRESET_FULL_RECT)
+	_shade.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_shade)
+	_words(_caption, FONT, 21, BONE, Rect2(38, 300, 564, 48), VERTICAL_ALIGNMENT_BOTTOM)
+	_words(_title, BOLD, 60, BONE, Rect2(0, 44, 640, 64))
+	_words(_subtitle, FONT, 24, MOSS, Rect2(0, 106, 640, 32))
+	_words(_place, BOLD, 44, BONE, Rect2(0, 38, 640, 56))
+	_title.text = "Pokémon"
+	_subtitle.text = "Amnesia"
+	_place.text = "Kindle Hollow"
+	_caption.modulate.a = 0
+	_place.modulate.a = 0
+	_check = SHEET.make(func(c: RefCounted) -> void:
+		c.rect(0, 0, 640, 360, Color("091211"))
+		for corner: Vector2 in [Vector2(12, 12), Vector2(628, 12), Vector2(12, 348), Vector2(628, 348)]:
+			c.ellipse(corner.x, corner.y, 9, 9, EMBER)
+		c.poly([[320, 24], [344, 56], [328, 56], [328, 86], [312, 86], [312, 56], [296, 56]], EMBER))
+	add_child(_check)
+	_words(_report, FONT, 17, BONE, Rect2(0, 100, 640, 230))
+
+
+func _words(label: Label, font: Font, px: int, color: Color, box: Rect2, vertical := VERTICAL_ALIGNMENT_CENTER) -> void:
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", px)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.45))
+	label.add_theme_constant_override("outline_size", 5)
+	label.position = box.position
+	label.size = box.size
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = vertical
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(label)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and event.pressed:
+		game.tap_top(event.position)
+
+
+func enter_hollow() -> void:
+	_hollow.hollow = game.hollow
+	_hollow.friend = game.friend
+	_hollow.camp = game.camp
+	_hollow.lures = game.lures
+	_hollow.birds = game.birds
+	_hollow.farm = game.farm
+	_hollow.enter()
+	_place.modulate.a = 0
+
+
+func to_map(at: Vector2) -> Vector2:
+	return _hollow.to_map(at)
+
+
+func step(delta: float) -> void:
+	var m := game.state as int
+	var in_hollow: bool = m == game.Mode.HOLLOW
+	var testing: bool = m == game.Mode.CHECK
+	_hollow.visible = in_hollow
+	_forest.visible = not in_hollow and not testing
+	_title.visible = m == game.Mode.TITLE
+	_subtitle.visible = _title.visible
+	_check.visible = testing
+	_report.visible = testing
+	if testing:
+		_report.text = "TOP SCREEN\n" + "\n".join(game.screen_report())
+	elif in_hollow:
+		_hollow.step(delta, game.now)
+	else:
+		var moment: Array = game.moment()
+		_forest.show_moment(moment[0], moment[1], game.now)
+	_shade.color = Color(4 / 255.0, 10 / 255.0, 10 / 255.0, 0.22) if _title.visible else Color(Color("010303"), game.blackout())
+	var line: String = game.caption()
+	if line != "":
+		_caption.text = line
+	_caption.modulate.a = move_toward(_caption.modulate.a, 1.0 if line != "" else 0.0, delta * 2)
+	var named: bool = in_hollow and _hollow.here_for > 2.4 and _hollow.here_for < 7
+	_place.modulate.a = move_toward(_place.modulate.a, 1.0 if named else 0.0, delta / 1.2)

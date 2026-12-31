@@ -1,0 +1,859 @@
+extends Node2D
+## Top screen in Kindle Hollow: the world from above, sorted by depth, under a dark that the fire pushes back.
+
+const PEN := preload("res://game/pen.gd")
+const RAND := preload("res://game/rand.gd")
+const FIG := preload("res://game/figures.gd")
+const TRAINER := preload("res://game/trainer.gd")
+const SHEET := preload("res://game/sheet.gd")
+const KINDLE := preload("res://game/kindle.gd")
+const FRIEND := preload("res://game/friend.gd")
+const CAMP := preload("res://game/camp.gd")
+const LURE := preload("res://game/lure.gd")
+const BIRDS := preload("res://game/birds.gd")
+const FARM := preload("res://game/farm.gd")
+const FARM_VIEW := preload("res://game/farm_view.gd")
+const ART := preload("res://game/item_art.gd")
+const DARK := preload("res://game/dark.gdshader")
+const GRASS := preload("res://game/grass.gdshader")
+const TREE := preload("res://game/tree.gdshader")
+const WATER := preload("res://game/water.gdshader")
+const WALKER := preload("res://game/walker.gd")
+
+const SCREEN := Vector2(640, 360)
+const ZOOM := 1.12
+const TORCH := preload("res://game/torch.gdshader")
+const TORCH_REACH := 105.0
+const LIGHT_CELL := 6.0 # units of land per pixel in the picture of the torchlight
+const WATER_ROUND := 28900.0
+const BRIGHTNESS := 0.5 # owner's wish: half of what it was in 0.8.0
+const YOU := 0.95 # your size
+const PIXEL := 5 / 3.0 # base pixels per sprite pixel: five of the Thor's, so they stay square
+const TUFT := Vector2(9, 8) # room per tuft of grass
+const BAND := 12.0 # grass is sorted with the rest in strips this high
+const CHUNK := 360.0 # and this wide, so that what is off screen is skipped
+const TREE_KINDS := 6
+const SWAYS := 4
+const FOLLOW := 12.0 # how tightly the camera follows; it lags 2 / FOLLOW seconds behind
+const JUMP := 160.0 # further than this it doesn't travel, it is just there
+
+var hollow: KINDLE
+var friend: FRIEND
+var camp: CAMP
+var lures: Array[LURE]
+var birds: BIRDS
+var farm: FARM
+var here_for := 0.0
+var now := 0.0
+
+var _camera := Vector2.ZERO
+var _camera_going := Vector2.ZERO
+var _glow := 0.0 # follows the number of sticks smoothly, 0 to 1
+var _world := Node2D.new()
+var _sorted := Node2D.new()
+var _player: Node2D
+var _friend: Dictionary
+var _visitors: Array[Dictionary] = []
+var _flock: Array[Dictionary] = []
+var _birdhouse: Node2D
+var _you_were := Vector2.ZERO
+var _step := 0.0 # your walk cycle, moved on by distance
+var _pace := 0.0
+var _view := TRAINER.View.SIDE
+var _berries: Node2D
+var _bushes := {}
+var _hearth: Node2D
+var _added: Node2D # the sticks you put round the fire
+var _bowls: Array[Node2D] = []
+var _warm: Node2D
+var _camp_was := []
+var _strips := [] # grass nodes by band and chunk
+var _farm := FARM_VIEW.new()
+var _on_farm := {} # "farm", "lane" or "area" -> [grass, number of the tuft] that goes when it is made
+var _cleared := []
+var _falling: Array[Dictionary] = []
+var _shown := Rect2i() # the bands and chunks that are switched on
+var _bushes_drawn := {}
+var _trees := {} # KINDLE.key -> {tree, node}
+var _faded := {}
+var _grass := ShaderMaterial.new()
+var _water := ShaderMaterial.new()
+var _sways: Array[ShaderMaterial] = []
+var _dark := ColorRect.new()
+var _flames: Array[ShaderMaterial] = []
+var _torches: Array[Node2D] = []
+var _lit: Array[Vector2] = [] # torches that are in the picture of the light
+var _light_size := Vector2i(ceili(KINDLE.SIZE.x / LIGHT_CELL), ceili(KINDLE.SIZE.y / LIGHT_CELL))
+var _light := PackedByteArray()
+var _light_picture: ImageTexture
+var _post: ArrayMesh
+var _flame: ArrayMesh
+var _torch_version := -1
+
+
+func _ready() -> void:
+	add_child(_world)
+	# A speck of river under the ground at the fire. A phone needs 70 ms to get a shader ready the first time it is
+	# drawn: this way that happens behind the fade, and not when the river comes into view.
+	_water.shader = WATER
+	var speck := Polygon2D.new()
+	speck.polygon = PackedVector2Array([Vector2.ZERO, Vector2(3, 0), Vector2(3, 3), Vector2(0, 3)])
+	speck.position = KINDLE.CENTRE + Vector2(60, 30)
+	speck.material = _water
+	_world.add_child(speck)
+	_kindle()
+	_world.add_child(SHEET.make(_ground))
+	_world.add_child(_farm)
+	_flow()
+	_world.add_child(SHEET.make(_banks))
+	_sorted.y_sort_enabled = true
+	_world.add_child(_sorted)
+	_sow()
+	_plant()
+	_hearth = _place(KINDLE.CENTRE + Vector2(0, 7.9), _stones)
+	_place(KINDLE.CENTRE + Vector2(0, 8), _fire, true)
+	_added = _place(KINDLE.CENTRE + Vector2(0, 8.1), _sticks)
+	_place(KINDLE.BAG, _bag)
+	for i in KINDLE.BOWLS.size():
+		_bowls.append(_place(KINDLE.BOWLS[i], func(c: PEN) -> void:
+			if i < camp.bowls.size():
+				c.ellipse(2, 3, 16, 5, _shade(0.45))
+				ART.bowl(c, 0, -5, 0.82, camp.bowls[i].food if camp.has_food(i) else "")))
+	for b: Dictionary in KINDLE.BUSHES:
+		_bushes[b.id] = _place(b.at, func(c: PEN) -> void: _bush(c, b.id))
+	_farm.build(self)
+	_birdhouse = _place(BIRDS.HOUSE, _bird_home)
+	_player = _place(Vector2.ZERO, _draw_player, true)
+	_berries = _place(Vector2.ZERO, _draw_berries, true)
+	_friend = _animal(FRIEND.EEVEE)
+	for i in KINDLE.BOWLS.size():
+		_visitors.append(_animal(FRIEND.EEVEE))
+	for dex: int in LURE.COMERS.wheat:
+		_flock.append(_animal(dex))
+	_dark.size = SCREEN
+	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dark.material = ShaderMaterial.new()
+	_dark.material.shader = DARK
+	_dark.material.set_shader_parameter("brightness", BRIGHTNESS)
+	_dark.material.set_shader_parameter("torches", _light_picture)
+	add_child(_dark)
+	_warm = SHEET.make(func(c: PEN) -> void: c.glow(0, 0, 100, Color8(255, 120, 46), 0.3 * BRIGHTNESS), false, true)
+	add_child(_warm)
+	TRAINER.prepare()
+	add_child(SHEET.make(_over_the_dark, true))
+
+
+func _place(at: Vector2, painter: Callable, live := false) -> Node2D:
+	var sheet := SHEET.make(painter, live)
+	sheet.position = at
+	_sorted.add_child(sheet)
+	return sheet
+
+
+## A walking Pokémon with its shadow.
+func _animal(dex: int) -> Dictionary:
+	var node := Node2D.new()
+	var shadow := SHEET.make(func(c: PEN) -> void: c.ellipse(0, 0, 13, 4.5, _shade(0.5)))
+	var sprite := WALKER.new()
+	sprite.become(dex)
+	sprite.scale = Vector2.ONE * PIXEL / ZOOM
+	node.add_child(shadow)
+	node.add_child(sprite)
+	_sorted.add_child(node)
+	return {"node": node, "shadow": shadow, "sprite": sprite, "was": Vector2.ZERO}
+
+
+func _pose(animal: Dictionary, at: Vector2, heading: Vector2, anim: String, alpha: float, delta: float) -> void:
+	animal.node.visible = alpha > 0
+	animal.node.position = at
+	animal.node.modulate.a = alpha
+	animal.sprite.play(anim, heading, delta, at.distance_to(animal.was))
+	animal.was = at
+	animal.shadow.position = animal.sprite.drift() * animal.sprite.scale
+
+
+func enter() -> void:
+	here_for = 0.0
+	_farm.farm = farm
+	_farm._version = -1
+	_torch_version = -1
+	_falling.clear()
+	for k: int in _trees:
+		_trees[k].node.visible = not KINDLE.is_felled(_trees[k].tree)
+		_trees[k].node.rotation = 0
+		_trees[k].node.modulate.a = 1
+	_clear_grass(true)
+	_glow = camp.sticks / float(CAMP.MAX_STICKS)
+	_you_were = hollow.at
+	_camera = Vector2(-9999, 0)
+
+
+func step(delta: float, clock: float) -> void:
+	now = clock
+	here_for += delta
+	_glow = lerpf(_glow, camp.sticks / float(CAMP.MAX_STICKS), 1 - exp(-delta * 2))
+	var went := hollow.at.distance_to(_you_were)
+	_you_were = hollow.at
+	_step += went / TRAINER.stride(hollow.heading) / YOU
+	_pace = move_toward(_pace, 1.0 if went > 20 * delta else 0.0, delta / 0.1)
+	_view = TRAINER.view_for(hollow.heading, _view)
+	_player.position = hollow.at
+	var doing := "Walk" if friend.moving else ("Eat" if friend.phase == FRIEND.Phase.EATING else "Idle")
+	_pose(_friend, friend.at, friend.heading, doing, friend.shown(), delta)
+	_berries.visible = friend.berries != null
+	if friend.berries != null:
+		_berries.position = friend.berries
+	for i in lures.size():
+		var lure := lures[i]
+		if lure.phase != LURE.Phase.NONE and _visitors[i].sprite.id != lure.dex:
+			_visitors[i].sprite.become(lure.dex)
+			_visitors[i].was = lure.at
+		doing = "Walk" if lure.moving else ("Eat" if lure.phase == LURE.Phase.EATING else "Idle")
+		_pose(_visitors[i], lure.at, lure.heading, doing, lure.shown(), delta)
+	_birdhouse.visible = birds.built
+	for i in _flock.size():
+		_flock[i].node.visible = i < birds.flock.size()
+		if not _flock[i].node.visible:
+			continue
+		var b := birds.flock[i]
+		if _flock[i].sprite.id != b.dex:
+			_flock[i].sprite.become(b.dex)
+			_flock[i].was = b.at
+		var flying: bool = b.phase in [BIRDS.Phase.LEAVING, BIRDS.Phase.RETURNING]
+		_pose(_flock[i], b.at, b.heading, "Walk" if flying else "Idle", BIRDS.shown(b), delta)
+		_flock[i].sprite.position.y = -b.height
+		_flock[i].node.z_index = 1 if b.height > 30 else 0 # over the treetops
+	var camp_is := [camp.sticks, camp.bowls.map(func(b: Dictionary) -> String: return b.food)]
+	if camp_is != _camp_was:
+		_camp_was = camp_is
+		_added.queue_redraw()
+		for bowl in _bowls:
+			bowl.queue_redraw()
+	for id: String in _bushes:
+		var ripe := not camp.bare.has(id)
+		if _bushes_drawn.get(id) != ripe:
+			_bushes_drawn[id] = ripe
+			_bushes[id].queue_redraw()
+	for tree: Dictionary in KINDLE.trees_near(hollow.at + Vector2(0, 60)): # see-through while you are behind it
+		if is_behind(tree.at, 40 * tree.size, 118 * tree.size):
+			_faded[KINDLE.key(tree)] = true
+	for k: int in _faded.keys():
+		var tree: Dictionary = _trees[k].tree
+		var node: Node2D = _trees[k].node
+		var hides := is_behind(tree.at, 40 * tree.size, 118 * tree.size)
+		node.modulate.a = move_toward(node.modulate.a, 0.35 if hides else 1.0, delta * 4)
+		if node.modulate.a == 1.0:
+			_faded.erase(k)
+	for one in _falling.duplicate(): # a tree that was cut goes over and fades
+		one.time += delta
+		one.node.rotation = minf(one.time * one.time * 2.4, 1.45) * one.side
+		one.node.modulate.a = clampf(1.7 - one.time, 0, 1)
+		if one.time > 1.7:
+			one.node.visible = false
+			_falling.erase(one)
+	_farm.step(delta, camp.count("flower") > 0)
+	_clear_grass()
+	if _torch_version != farm.version:
+		_torch_version = farm.version
+		_show_torches(farm.lit())
+	for flame in _flames:
+		flame.set_shader_parameter("clock", now)
+	_grass.set_shader_parameter("clock", now)
+	_grass.set_shader_parameter("player", hollow.at)
+	_water.set_shader_parameter("clock", fmod(now, WATER_ROUND))
+	for sway in _sways:
+		sway.set_shader_parameter("clock", now)
+	_look(delta)
+
+
+func _look(delta: float) -> void:
+	var intro := 1 - FIG.ease_io(here_for / 3.2)
+	var zoom := ZOOM + intro * 0.9
+	var half := SCREEN / zoom / 2
+	# A spring that never overshoots. When you turn or bump into something, the land under you doesn't jerk along.
+	var target := hollow.at - Vector2(0, 20)
+	target = target.clamp(half, KINDLE.SIZE - half)
+	if _camera.distance_to(target) > JUMP:
+		_camera = target
+		_camera_going = Vector2.ZERO
+	var next := follow(_camera, _camera_going, target, delta)
+	_camera = next[0]
+	_camera_going = next[1]
+
+	var camera := _camera.lerp(KINDLE.CENTRE, intro).clamp(half, KINDLE.SIZE - half)
+	_world.scale = Vector2(zoom, zoom)
+	_world.position = SCREEN / 2 - camera * zoom
+	_switch_grass(Rect2(camera - half, half * 2))
+	var flick := 1 + sin(now * 9) * 0.012 + sin(now * 15) * 0.01
+	var fire := to_screen(KINDLE.CENTRE)
+	_warm.position = to_screen(KINDLE.CENTRE - Vector2(0, 8))
+	_warm.scale = Vector2.ONE * lerpf(2.1, 3.4, _glow) * zoom
+	var you := to_screen(hollow.at - Vector2(0, 16))
+	_dark.material.set_shader_parameter("strength", lerpf(0.66, 0.5, _glow))
+	_dark.material.set_shader_parameter("fire", Vector3(fire.x, fire.y, lerpf(300, 480, _glow) * flick * zoom))
+	_dark.material.set_shader_parameter("origin", _world.position)
+	_dark.material.set_shader_parameter("land", Vector2(_light_size) * LIGHT_CELL * zoom)
+	_dark.material.set_shader_parameter("flicker", 0.96 + sin(now * 8) * 0.025 + sin(now * 13.7) * 0.02)
+	_dark.material.set_shader_parameter("player", Vector3(you.x, you.y, 210 * zoom))
+
+
+## Where the camera is after `delta` seconds, and how fast it goes then.
+static func follow(from: Vector2, going: Vector2, target: Vector2, delta: float) -> Array[Vector2]:
+	var gap := from - target
+	var push := (going + gap * FOLLOW) * delta
+	var ease_by := exp(-FOLLOW * delta)
+	return [target + (gap + push) * ease_by, (going - push * FOLLOW) * ease_by]
+
+
+## Only the grass near the screen takes part in the sorting. Switches just the strips that come in or go out.
+func _switch_grass(seen: Rect2) -> void:
+	var from := Vector2i(int((seen.position.x - 20) / CHUNK), int((seen.position.y - 12) / BAND)).clamp(Vector2i.ZERO, Vector2i(9999, 9999))
+	var to := Vector2i(int((seen.end.x + 20) / CHUNK), int((seen.end.y + 34) / BAND))
+	var now_shown := Rect2i(from, to - from + Vector2i.ONE)
+	if now_shown == _shown:
+		return
+	var both := now_shown.merge(_shown) if _shown.has_area() else now_shown
+	for band in range(both.position.y, mini(both.end.y, _strips.size())):
+		for chunk in range(both.position.x, mini(both.end.x, _strips[band].size())):
+			var on := now_shown.has_point(Vector2i(chunk, band))
+			if on != _shown.has_point(Vector2i(chunk, band)):
+				for strip: Node2D in _strips[band][chunk]:
+					strip.visible = on
+	_shown = now_shown
+
+
+# --- Torches ---
+
+func _kindle() -> void:
+	for i in 3:
+		var flame := ShaderMaterial.new()
+		flame.shader = TORCH
+		flame.set_shader_parameter("phase", i * 2.1)
+		_flames.append(flame)
+	var pen := PEN.new()
+	pen.ellipse(2, 0, 7, 2.8, _shade(0.45))
+	pen.line([[0, 0], [0, -30]], 5, ART.INK)
+	pen.line([[0, 0], [0, -30]], 3.4, Color("7a5c3e"))
+	pen.line([[-0.8, -2], [-0.8, -26]], 1, Color("a5805a"))
+	pen.poly([[-5.6, -36], [5.6, -36], [3.6, -26], [-3.6, -26]], ART.INK)
+	pen.poly([[-4.4, -35], [4.4, -35], [2.8, -27], [-2.8, -27]], Color("5b4933"))
+	pen.line([[-3.6, -31], [3.6, -30]], 1.4, Color("8a7253"))
+	pen.ellipse(0, -35.4, 4.4, 1.6, Color("ff8f45"))
+	_post = pen.mesh()
+	pen = PEN.new()
+	for f: Array in [[5.4, 19.0, Color("d9482a")], [4.0, 14.5, Color("ff8f45")], [2.3, 8.6, Color("ffdf8f")]]:
+		pen.move(-f[0] * 0.7, 0)
+		pen.quad(-f[0] * 1.25, -f[1] * 0.42, 0, -f[1])
+		pen.quad(f[0] * 1.25, -f[1] * 0.42, f[0] * 0.7, 0)
+		pen.quad(0, 2, -f[0] * 0.7, 0, 5)
+		pen.fill(f[2])
+	_flame = pen.mesh()
+	var speck := MeshInstance2D.new() # under the ground, to get the shader ready like the river's
+	speck.mesh = _flame
+	speck.material = _flames[0]
+	speck.position = KINDLE.CENTRE + Vector2(64, 34)
+	speck.scale = Vector2(0.1, 0.1)
+	_world.add_child(speck)
+	_light.resize(_light_size.x * _light_size.y * 2)
+	_light_picture = ImageTexture.create_from_image(Image.create_from_data(_light_size.x, _light_size.y, false, Image.FORMAT_RG8, _light))
+
+
+## Puts up the torches that are new. Only those are added to the light, so building one is quick.
+func _show_torches(places: Array[Vector2]) -> void:
+	if places == _lit:
+		return
+	if _lit.any(func(p: Vector2) -> bool: return p not in places): # another game
+		_light.fill(0)
+		_lit.clear()
+		for node in _torches:
+			node.queue_free()
+		_torches.clear()
+	for at in places:
+		if at in _lit:
+			continue
+		var post := MeshInstance2D.new()
+		post.mesh = _post
+		post.position = at
+		var flame := MeshInstance2D.new()
+		flame.mesh = _flame
+		flame.material = _flames[_torches.size() % _flames.size()]
+		flame.position.y = -35
+		post.add_child(flame)
+		_sorted.add_child(post)
+		_torches.append(post)
+		_shine(at)
+	_lit = places.duplicate()
+	_light_picture.update(Image.create_from_data(_light_size.x, _light_size.y, false, Image.FORMAT_RG8, _light))
+
+
+func _shine(at: Vector2) -> void:
+	var flame := at - Vector2(0, 42)
+	var middle := at - Vector2(0, 14)
+	var from := Vector2i((middle - Vector2.ONE * TORCH_REACH) / LIGHT_CELL).max(Vector2i.ZERO)
+	var to := Vector2i((middle + Vector2.ONE * TORCH_REACH) / LIGHT_CELL).min(_light_size - Vector2i.ONE)
+	for y in range(from.y, to.y + 1):
+		var off := absf((y + 0.5) * LIGHT_CELL - middle.y)
+		var half := sqrt(maxf(TORCH_REACH * TORCH_REACH - off * off, 0)) / LIGHT_CELL
+		for x in range(maxi(from.x, int(middle.x / LIGHT_CELL - half)), mini(to.x, int(middle.x / LIGHT_CELL + half)) + 1):
+			var p := Vector2(x + 0.5, y + 0.5) * LIGHT_CELL
+			var i := (y * _light_size.x + x) * 2
+			var glow := 0.88 * pow(maxf(1 - p.distance_to(middle) / TORCH_REACH, 0), 1.3)
+			_light[i] = roundi(255 - (255 - _light[i]) * (1 - glow))
+			_light[i + 1] = maxi(_light[i + 1], int(255 * (1 - smoothstep(9, 24, p.distance_to(flame)))))
+
+
+func is_behind(thing: Vector2, half: float, height: float) -> bool:
+	var d := thing - hollow.at
+	return d.y > 2 and d.y < height and absf(d.x) < half
+
+
+func fell(tree: Dictionary) -> void:
+	_falling.append({"node": _trees[KINDLE.key(tree)].node, "time": 0.0, "side": 1.0 if hollow.at.x <= tree.at.x else -1.0})
+	_faded.erase(KINDLE.key(tree))
+
+
+## Takes the grass off new roads and beds, or puts it back when another game is loaded.
+func _clear_grass(all := false) -> void:
+	var bare: Array = farm.roads + (["area"] if farm.house else [])
+	if bare == _cleared and not all:
+		return
+	for id: String in _on_farm:
+		if (id in bare) == (id in _cleared):
+			continue
+		for one: Array in _on_farm[id]:
+			one[0].set_instance_transform_2d(one[1], Transform2D(0, Vector2.ZERO, 0, one[2].origin) if id in bare else one[2])
+	_cleared = bare
+
+
+func to_screen(p: Vector2) -> Vector2:
+	return _world.position + p * _world.scale
+
+
+func to_map(p: Vector2) -> Vector2:
+	return (p - _world.position) / _world.scale
+
+
+func _shade(a: float) -> Color:
+	return Color(3 / 255.0, 10 / 255.0, 9 / 255.0, a)
+
+
+# --- Live parts ---
+
+func _draw_player(c: PEN) -> void:
+	c.ellipse(2, 0, 12, 4.5, _shade(0.5))
+	c.scale(YOU, YOU)
+	TRAINER.draw(c, _view, hollow.heading, _step, _pace, now)
+
+
+func _draw_berries(c: PEN) -> void:
+	c.ellipse(1, 2, 10, 3.5, _shade(0.4))
+	for i in friend.berries_left():
+		ART.berry(c, "oran", [-5, 1, 6, -2, 3][i], [0, 1, 0, -4, -4][i], 3)
+
+
+func _stones(c: PEN) -> void:
+	c.translate(0, -7.9)
+	c.ellipse(0, 4, 34, 19, Color("3a2f25"))
+	c.ellipse(0, 4, 21, 11, Color("241b17"))
+	for i in 13:
+		var a := i / 13.0 * TAU
+		c.ellipse(cos(a) * 24, sin(a) * 14 + 2, 6.4, 5, Color("2a302d"))
+		c.ellipse(cos(a) * 24, sin(a) * 14 + 1.4, 5.8, 4.3, Color("77817a") if i % 2 else Color("5c6862"))
+		c.ellipse(cos(a) * 24 - 1, sin(a) * 14, 3.6, 2.2, Color("a3ada1") if i % 2 else Color("87928a"))
+	FIG.logs(c, 0, 5)
+
+
+func _fire(c: PEN) -> void:
+	FIG.fire(c, 0, -5, 0.74 + _glow * 0.36, now)
+
+
+## The sticks you added, leaning in from outside the ring.
+func _sticks(c: PEN) -> void:
+	c.translate(0, -8.1)
+	for i in camp.sticks:
+		var side := Vector2.from_angle([2.6, 0.5, 1.6, 3.4, -0.3][i])
+		var foot := side * Vector2(35, 22) + Vector2(0, 4)
+		ART.stick(c, foot.x - side.x * 9, foot.y - side.y * 5 - 6, side.x * 10, side.y * 5 + 6, 3)
+
+
+func _over_the_dark(c: PEN) -> void:
+	if friend.phase == FRIEND.Phase.EYES:
+		var p := to_screen(friend.at - Vector2(0, 14))
+		FIG.eyes(c, p.x, p.y, 0.8, 0.0 if absf(friend.time - 1.6) < 0.08 else 1.0)
+	_farm.plan_marks(c, now)
+	if camp.searching == "burn":
+		_farm.burning(c, camp.target, camp.progress(), now)
+	if camp.searching != "":
+		var p := to_screen(hollow.at - Vector2(0, 76))
+		var k := camp.progress()
+		c.round_rect(Rect2(p.x - 27, p.y - 4, 54, 8), 4, Color("17110f"))
+		c.round_rect(Rect2(p.x - 25, p.y - 2, 50, 4), 2, Color("3a4a45"))
+		if k > 0.05:
+			c.round_rect(Rect2(p.x - 25, p.y - 2, 50 * k, 4), 2, Color("ff8f45"))
+
+
+# --- Still things ---
+
+func _bag(c: PEN) -> void:
+	c.ellipse(3, 2, 21, 7, _shade(0.5))
+	c.move(-14, -20)
+	c.quad(0, -42, 15, -20)
+	c.stroke(4.4, ART.INK)
+	c.stroke(2.8, Color("8a6038"))
+	c.round_rect(Rect2(-18, -24, 36, 27), 8, ART.INK)
+	c.round_rect(Rect2(-17, -23, 34, 25), 7, Color("7a5a3a"))
+	c.round_rect(Rect2(-17, -9, 34, 11), 5, Color("654829"))
+	c.round_rect(Rect2(-13, -9, 11, 9), 3, ART.INK)
+	c.round_rect(Rect2(-12, -8, 9, 7), 2.4, Color("8f6d47"))
+	c.round_rect(Rect2(3, -9, 11, 9), 3, ART.INK)
+	c.round_rect(Rect2(4, -8, 9, 7), 2.4, Color("8f6d47"))
+	c.move(-18, -23)
+	c.quad(0, -29, 18, -23)
+	c.to(16, -13)
+	c.quad(0, -5, -16, -13)
+	c.fill(ART.INK)
+	c.move(-16.6, -22.4)
+	c.quad(0, -27.6, 16.6, -22.4)
+	c.to(14.8, -13.6)
+	c.quad(0, -6.4, -14.8, -13.6)
+	c.fill(Color("a47a4c"))
+	c.line([[-12, -21.4], [0, -23.6], [12, -21.4]], 1.2, Color("c79d6b"))
+	c.round_rect(Rect2(-3.4, -13, 6.8, 7), 1.4, ART.INK)
+	c.round_rect(Rect2(-2.4, -12, 4.8, 5), 1, Color("e0b455"))
+
+
+func _bird_home(c: PEN) -> void:
+	c.ellipse(3, 0, 15, 5, _shade(0.45))
+	c.line([[0, 1], [0, -44]], 6, ART.INK)
+	c.line([[0, 1], [0, -44]], 4.2, Color("7a5c3e"))
+	c.line([[-0.9, -2], [-0.9, -40]], 1.1, Color("a5805a"))
+	c.line([[-8, 2], [0, -10], [8, 2]], 4.4, ART.INK)
+	c.line([[-8, 2], [0, -10], [8, 2]], 2.8, Color("6b4d33"))
+	c.rect(-19, -46, 38, 5, ART.INK) # the landing board
+	c.rect(-17.8, -45, 35.6, 3, Color("8f6b47"))
+	c.rect(-15, -73, 30, 28, ART.INK)
+	for k in 4:
+		c.rect(-13.8, -72 + k * 6.7, 27.6, 6.1, Color("a5805a") if k % 2 else Color("98744e"))
+	for x: float in [-6.4, 6.4]:
+		c.ellipse(x, -60, 4.8, 4.8, ART.INK)
+		c.ellipse(x, -59.6, 3.7, 3.7, Color("2b1d14"))
+		c.line([[x, -53], [x, -50.4]], 1.8, Color("5f452d"))
+	c.poly([[-23, -69], [0, -92], [23, -69], [19, -66], [0, -84], [-19, -66]], ART.INK)
+	c.poly([[-14, -71], [0, -84.6], [14, -71]], Color("8f6b47"))
+	c.line([[-20.4, -68.4], [0, -88.8]], 3.4, Color("9c553c"))
+	c.line([[20.4, -68.4], [0, -88.8]], 3.4, Color("8e4a35"))
+
+
+func _bush(c: PEN, id: String) -> void:
+	c.scale(1.12, 1.12)
+	var r := RAND.new(id.length() * 7 + 3)
+	c.ellipse(3, 2, 31, 10, _shade(0.45))
+	for l: Array in [[-15, -10, 16, 13], [15, -10, 16, 13], [0, -11, 20, 13], [-7, -23, 15, 11], [9, -22, 14, 11]]:
+		c.ellipse(l[0], l[1], l[2] + 1.3, l[3] + 1.3, Color("0a1c17"))
+	for l: Array in [[-15, -10, 16, 13], [15, -10, 16, 13], [0, -11, 20, 13], [-7, -23, 15, 11], [9, -22, 14, 11]]:
+		c.ellipse(l[0], l[1], l[2], l[3], Color("2b6643"))
+	for i in 64:
+		var a := r.next() * TAU
+		var d := sqrt(r.next())
+		var p := Vector2(cos(a) * 28 * d, -15 + sin(a) * 17 * d)
+		var tone: Color = [Color("478f57"), Color("5da862"), Color("3b7d4e")][i % 3] if p.y < -9 else Color("245539")
+		ART.leaf(c, p.x, p.y, (r.next() - 0.5) * 9, -3 - r.next() * 4, tone.lightened(0.12 if p.y < -22 else 0.0))
+	if not camp.bare.has(id):
+		for b: Array in [[-22, -9], [-11, -5], [-15, -18], [0, -13], [-4, -27], [9, -21], [12, -7], [22, -13], [3, -3], [14, -29]]:
+			ART.berry(c, id, b[0], b[1], 3.7)
+
+
+# --- Trees ---
+
+func _plant() -> void:
+	for i in SWAYS:
+		var sway := ShaderMaterial.new()
+		sway.shader = TREE
+		sway.set_shader_parameter("phase", i * 1.7)
+		_sways.append(sway)
+	var meshes: Array[ArrayMesh] = []
+	for kind in TREE_KINDS:
+		var pen := PEN.new()
+		_tree(pen, kind)
+		meshes.append(pen.mesh())
+	for tree in KINDLE.all_trees():
+		var node := MeshInstance2D.new()
+		node.mesh = meshes[tree.kind]
+		node.material = _sways[int(tree.at.x / 90) % SWAYS]
+		node.position = tree.at
+		node.scale = Vector2(tree.size, tree.size)
+		_sorted.add_child(node)
+		_trees[KINDLE.key(tree)] = {"tree": tree, "node": node}
+
+
+func _tree(c: PEN, kind: int) -> void:
+	var r := RAND.new(kind * 31 + 5)
+	c.ellipse(9, 2, 34, 11, _shade(0.42))
+	var pale := kind in [2, 5]
+	var bark := Color("8f9489") if pale else Color("4a382a")
+	var bark_dark := Color("5c625a") if pale else Color("30241c")
+	var pine := kind in [1, 4]
+	# Trunk with roots
+	c.move(-13, 4)
+	c.quad(-6, 0, -5.5, -14)
+	c.to(-4, -58)
+	c.to(4, -58)
+	c.to(5.5, -14)
+	c.quad(6, 0, 14, 4)
+	c.quad(4, 1, 1, 5)
+	c.quad(-4, 1, -13, 4)
+	c.fill(bark)
+	c.move(1, 3)
+	c.quad(3, -8, 1.6, -58)
+	c.to(4, -58)
+	c.to(5.5, -14)
+	c.quad(6, 0, 14, 4)
+	c.fill(bark_dark)
+	for i in 7:
+		var y := -4 - i * 6.0
+		if pale:
+			c.line([[-4 + i % 3 * 2, y], [0.5 + i % 3 * 1.6, y - 0.6]], 1.4, Color("30332f"))
+		else:
+			c.line([[-3 + i % 2 * 3, y], [-2.4 + i % 2 * 3, y - 5]], 0.9, bark_dark if i % 2 else Color("6a523d"))
+	if pine:
+		_needles(c, r, kind)
+		return
+	for b: Array in [[-20, -58], [18, -62]]:
+		c.line([[0, -34], [b[0] * 0.5, -46], [b[0], b[1]]], 3.4, bark_dark)
+	var greens: Array = [Color("143528"), Color("1f4c36"), Color("2f6844"), Color("478254")]
+	if pale:
+		greens = [Color("1c3d33"), Color("2b5a48"), Color("437a5c"), Color("6a9c70")]
+	elif kind == 3:
+		greens = [Color("17333a"), Color("204d4c"), Color("2f6a60"), Color("46877a")]
+	var clumps := [[-21, -52, 19, 15], [21, -54, 19, 15], [0, -50, 22, 15], [-14, -72, 20, 16], [15, -74, 19, 16], [0, -88, 18, 14]]
+	for l: Array in clumps:
+		c.ellipse(l[0], l[1], l[2] + 1.2, l[3] + 1.2, Color("0a1c17"))
+	for l: Array in clumps:
+		c.ellipse(l[0], l[1], l[2], l[3], greens[0])
+	# Each clump is a pile of leaves, lighter towards the top left.
+	for l: Array in clumps:
+		for i in 26:
+			var a := r.next() * TAU
+			var d := sqrt(r.next())
+			var p := Vector2(cos(a), sin(a)) * d
+			var lit := clampf(0.55 - p.y * 0.6 - p.x * 0.25 + (-l[1] - 70) * 0.012 + (r.next() - 0.5) * 0.5, 0, 0.99)
+			var way := Vector2.from_angle(r.next() * TAU) * (5 + r.next() * 3)
+			ART.leaf(c, l[0] + p.x * l[2], l[1] + p.y * l[3], way.x, way.y * 0.7, greens[1 + int(lit * 3)])
+
+
+func _needles(c: PEN, r: RAND, kind: int) -> void:
+	var greens := [Color("0e2a26"), Color("17423a"), Color("23594b"), Color("377561")]
+	for tier in 6:
+		var y := -26 - tier * 14.0
+		var w := 35 - tier * 5.0
+		var top := y - 27
+		var outline := [[0, top]]
+		var shade := [[2, top + 4]]
+		for i in 9: # a ragged lower edge
+			var k := i / 8.0
+			var x := lerpf(w, -w, k)
+			var dip := (4.5 if i % 2 else 0.0) + (1 - pow(k * 2 - 1, 2)) * 5 + r.next() * 1.5
+			outline.append([x, y + dip])
+			if x >= -1:
+				shade.append([x, y + dip])
+		var ink := []
+		for p: Array in outline:
+			ink.append([p[0] * 1.045, p[1] + (1.2 if p[1] > top else -1.4)])
+		c.poly(ink, Color("071714"))
+		c.poly(outline, greens[1])
+		c.poly(shade + [[1, y - 6]], greens[0])
+		for i in 13:
+			var k := r.next()
+			var x := lerpf(-w * 0.85, w * 0.6, r.next()) * (0.25 + k * 0.7)
+			var from := Vector2(x, top + 7 + k * 20)
+			c.line([from, from + Vector2(x * 0.12 - 0.6, 4.5)], 1.2, greens[2 if i % 3 or x > 4 else 3] if kind == 1 else greens[2 if i % 2 else 1])
+
+
+# --- Grass: thousands of tufts, a few draw calls ---
+
+func _sow() -> void:
+	_grass.shader = GRASS
+	var meshes: Array[ArrayMesh] = []
+	for kind in 2:
+		var pen := PEN.new()
+		_tuft(pen, kind)
+		meshes.append(pen.mesh())
+	var tones := [Color("3f7a4c"), Color("346b4a"), Color("4d8a50"), Color("2f6250"), Color("63924f")]
+	var r := RandomNumberGenerator.new()
+	r.seed = 9
+	var columns := ceili(CHUNK / TUFT.x)
+	for band in int(KINDLE.SIZE.y / BAND):
+		_strips.append([])
+		for chunk in int(KINDLE.SIZE.x / CHUNK):
+			_strips[band].append([])
+			var going := [] # [kind, number, region]
+			var made: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
+			for i in roundi(columns * BAND / TUFT.y):
+				var p := Vector2((chunk + r.randf()) * CHUNK, band * BAND + r.randf() * BAND)
+				var tone := r.randi_range(0, 4)
+				var tall := r.randf()
+				var kind := 1 if r.randf() < 0.16 else 0
+				if KINDLE.on_first_soil(p, 1 + r.randf() * 5) or absf(p.x - KINDLE.river_x(p.y)) < KINDLE.RIVER_HALF + 5:
+					continue
+				var deep := KINDLE.depth(p)
+				var size := lerpf(0.72, 1.05, deep) + tall * tall * 0.5
+				if KINDLE.on_first_soil(p, 14): # trodden short along the edge
+					size *= 0.7
+				var color: Color = tones[tone].darkened(deep * 0.18)
+				var region := _region(p)
+				if region != "":
+					going.append([kind, made[kind].size() / 16, region])
+				var flip := -1.0 if r.randf() < 0.5 else 1.0
+				made[kind].append_array(PackedFloat32Array([size * flip, 0, 0, p.x, 0, size, 0, p.y - (band + 0.5) * BAND,
+					color.r, color.g, color.b, 1, p.x, p.y, r.randf(), 0]))
+			for kind in 2:
+				if made[kind].is_empty():
+					continue
+				var multi := MultiMesh.new()
+				multi.transform_format = MultiMesh.TRANSFORM_2D
+				multi.use_colors = true
+				multi.use_custom_data = true
+				multi.mesh = meshes[kind]
+				multi.instance_count = made[kind].size() / 16
+				multi.buffer = made[kind]
+				multi.custom_aabb = AABB(Vector3(chunk * CHUNK - 20, -40, -1), Vector3(CHUNK + 40, 60, 2))
+				var node := MultiMeshInstance2D.new()
+				node.multimesh = multi
+				node.material = _grass
+				node.position.y = (band + 0.5) * BAND
+				node.visible = false
+				for one: Array in going:
+					if one[0] == kind:
+						if not _on_farm.has(one[2]):
+							_on_farm[one[2]] = []
+						_on_farm[one[2]].append([multi, one[1], multi.get_instance_transform_2d(one[1])])
+				_strips[band][chunk].append(node)
+				_sorted.add_child(node)
+
+
+## Which new road or part of the farm a tuft would be in the way of, or "".
+func _region(p: Vector2) -> String:
+	if p.x < 890 or p.x > 1345 or p.y < 570 or p.y > 1065:
+		return ""
+	for i in FARM.BEDS.size():
+		if Rect2(FARM.BEDS[i] - Vector2(27, 25), Vector2(54, 50)).has_point(p):
+			return "area"
+	if Rect2(FARM.HOUSE - Vector2(52, 40), Vector2(104, 46)).has_point(p) or (absf(p.y - FARM.DITCH_Y) < 7 and p.x > 1105):
+		return "area"
+	for id: String in KINDLE.ROADS:
+		if KINDLE.gap_to_road(id, p) < KINDLE.NEW_ROAD_HALF + 2:
+			return id
+	return ""
+
+
+func _tuft(c: PEN, kind: int) -> void:
+	var blades := [[-3.6, -3.2, 7.5, 1.0], [3.4, 3.6, 8, 1.0], [-1.6, -1.4, 11, 1.1], [1.6, 2.2, 12.5, 1.1], [0, 0.2, 9, 1.2]]
+	if kind == 1: # a taller one gone to seed
+		blades = [[-3, -4.4, 9, 1.0], [2.6, 4.6, 10, 1.0], [0, 1.2, 16, 0.75], [-1, -2.6, 14, 0.7]]
+	for b: Array in blades:
+		var root: float = b[0]
+		var lean: float = b[1]
+		var h: float = b[2]
+		var w: float = b[3]
+		c.poly([[root - w, 0.8], [root + lean * 0.25 - w * 0.85, -h * 0.5], [root + lean, -h], [root + lean * 0.25 + w * 0.85, -h * 0.5], [root + w, 0.8]], Color.WHITE)
+	if kind == 1:
+		for tip: Array in [[1.2, -16], [-3.6, -14]]:
+			c.ellipse(tip[0], tip[1], 1.2, 2.6, Color(1.5, 1.35, 1.0))
+
+
+# --- Ground and river ---
+
+func _ground(c: PEN) -> void:
+	var r := RAND.new(9)
+	c.rect(0, 0, KINDLE.SIZE.x, KINDLE.SIZE.y, Color("1d3f30"))
+	for i in 620:
+		var p := Vector2(r.next() * KINDLE.SIZE.x, r.next() * KINDLE.SIZE.y)
+		var rx := 20 + r.next() * 50
+		var ry := 9 + r.next() * 22
+		c.ellipse(p.x, p.y, rx, ry, [Color(Color("2c5a3f"), 0.35), Color(Color("143026"), 0.4), Color(Color("3c6242"), 0.25)][i % 3])
+	# Soil: the ring round the fire and the road to the river, each from its dark edge to its trodden middle.
+	for layer: Array in [[7, Color("2f3a29")], [0, Color("5b4933")], [-7, Color("6d5840")]]:
+		_soil(c, layer[0], layer[1])
+	c.ellipse(KINDLE.CENTRE.x, KINDLE.CENTRE.y + 4, 62, 40, Color("7a6347"))
+	for i in 900:
+		var p := Vector2(KINDLE.CENTRE.x - 130 + r.next() * 780, 470 + r.next() * 190)
+		var a := r.next()
+		if not KINDLE.on_soil(p, -3):
+			continue
+		if i % 5 == 0:
+			c.ellipse(p.x, p.y + 0.7, 1.6 + a * 2, 1.2 + a, Color("3a2f24"))
+			c.ellipse(p.x, p.y, 1.5 + a * 1.8, 1 + a * 0.9, Color("8d8878") if i % 2 else Color("766f60"))
+		else:
+			c.ellipse(p.x, p.y, 1 + a * 5, 0.6 + a * 1.4, Color(Color("4c3c2a"), 0.55) if i % 2 else Color(Color("8a7253"), 0.45))
+	# Fallen leaves and twigs, more of them deeper in.
+	for i in 2600:
+		var p := Vector2(r.next() * KINDLE.SIZE.x, r.next() * KINDLE.SIZE.y)
+		var a := r.next()
+		if a > 0.25 + KINDLE.depth(p) or KINDLE.on_soil(p, 4):
+			continue
+		if i % 6 == 0:
+			c.line([[p.x, p.y], [p.x + 5 + a * 6, p.y - 3 + a * 6]], 1.3, Color("5b4630"))
+		else:
+			ART.leaf(c, p.x, p.y, 3 + a * 3, a * 4 - 2, [Color("6b5a36"), Color("7c5b34"), Color("4d5f38")][i % 3])
+
+
+func _soil(c: PEN, wider: float, color: Color) -> void:
+	var r := RAND.new(4)
+	var ring := []
+	for i in 40:
+		var wobble := 1 + (r.next() - 0.5) * 0.07
+		ring.append(KINDLE.CENTRE + Vector2.from_angle(i / 40.0 * TAU) * (KINDLE.SOIL + Vector2(wider, wider)) * wobble)
+	c.poly(ring, color)
+	var above := []
+	var below := []
+	for i in 63:
+		var x := KINDLE.CENTRE.x + 60 + i * 9.2
+		var half := KINDLE.ROAD_HALF + wider + (r.next() - 0.5) * 5
+		above.append(Vector2(x, KINDLE.road_y(x) - half))
+		below.push_front(Vector2(x, KINDLE.road_y(x) + KINDLE.ROAD_HALF + wider + (r.next() - 0.5) * 5))
+	c.poly(above + below, color)
+
+
+func _flow() -> void:
+	_water.shader = WATER
+	# The mud under the edge of the water, then the water itself.
+	_world.add_child(SHEET.make(func(c: PEN) -> void:
+		for edge: Array in [[17, Color("2f3a29")], [11, Color("57492f")], [5, Color("40372a")]]:
+			var left := []
+			var right := []
+			for i in 62:
+				var y := -20.0 + i * 19
+				left.append(Vector2(KINDLE.river_x(y) - KINDLE.RIVER_HALF - edge[0] - sin(i * 2.1) * 2, y))
+				right.push_front(Vector2(KINDLE.river_x(y) + KINDLE.RIVER_HALF + edge[0] + sin(i * 1.7) * 2, y))
+			c.poly(left + right, edge[1])))
+	var water := Polygon2D.new()
+	water.polygon = PackedVector2Array([Vector2(1280, 0), Vector2(1530, 0), Vector2(1530, KINDLE.SIZE.y), Vector2(1280, KINDLE.SIZE.y)])
+	water.material = _water
+	_world.add_child(water)
+
+
+## Stones in and along the river, and reeds.
+func _banks(c: PEN) -> void:
+	var r := RAND.new(12)
+	for i in 95:
+		var y := r.next() * KINDLE.SIZE.y
+		var side := -1.0 if r.next() < 0.5 else 1.0
+		var x: float = KINDLE.river_x(y) + side * (KINDLE.RIVER_HALF - 4 + r.next() * 12)
+		if i % 9 == 0:
+			x = KINDLE.river_x(y) + side * r.next() * 34
+		var s := 2.5 + r.next() * 6.5
+		c.ellipse(x + 1, y + s * 0.4, s * 1.25, s * 0.8, Color(Color("0c1f22"), 0.6))
+		c.ellipse(x, y, s * 1.1, s * 0.78, Color("56625e"))
+		c.ellipse(x - s * 0.15, y - s * 0.2, s * 0.8, s * 0.46, Color("87938a"))
+		c.ellipse(x - s * 0.3, y - s * 0.32, s * 0.35, s * 0.18, Color("aeb8ac"))
+	for i in 70:
+		var y := r.next() * KINDLE.SIZE.y
+		if absf(y - KINDLE.road_y(KINDLE.ROAD_END)) < 60:
+			continue
+		var x: float = KINDLE.river_x(y) + (-1.0 if i % 2 else 1.0) * (KINDLE.RIVER_HALF + 1 + r.next() * 7)
+		for k in 3:
+			var h := 13 + r.next() * 12
+			var lean := (r.next() - 0.5) * 7
+			c.line([[x + k * 3, y], [x + k * 3 + lean, y - h]], 1.5, Color("5f8a50") if k % 2 else Color("47713f"))
+			if k == 1:
+				c.ellipse(x + 3 + lean, y - h, 1.7, 4.2, Color("6b4a33"))

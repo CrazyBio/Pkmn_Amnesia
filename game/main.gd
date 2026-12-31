@@ -1,0 +1,696 @@
+extends DualScene
+## The opening, start to finish: title, cutscene, name, Kindle Hollow. Holds the state and handles input.
+## The two views read from here and draw.
+
+const STORY := preload("res://game/story.gd")
+const NAMING := preload("res://game/name_entry.gd")
+const KINDLE := preload("res://game/kindle.gd")
+const FRIEND := preload("res://game/friend.gd")
+const CAMP := preload("res://game/camp.gd")
+const LURE := preload("res://game/lure.gd")
+const BIRDS := preload("res://game/birds.gd")
+const MENU := preload("res://game/menu.gd")
+const FARM := preload("res://game/farm.gd")
+const BENCH := preload("res://game/bench.gd")
+const EVEN_TIME := preload("res://game/even_time.gd")
+const SAVE := preload("res://game/save.gd")
+const WALKER := preload("res://game/walker.gd")
+const PACKS := preload("res://shell/packs.gd")
+
+enum Mode { TITLE, PLAY, NAME, NAMED, HOLLOW, CHECK }
+
+const DIRECTIONS := {"move_up": Vector2.UP, "move_down": Vector2.DOWN, "move_left": Vector2.LEFT, "move_right": Vector2.RIGHT}
+
+var state: Mode = Mode.TITLE
+var story := STORY.new()
+var naming := NAMING.new()
+var hollow := KINDLE.new()
+var friend := FRIEND.new()
+var save: Dictionary
+var save_path := SAVE.FILE
+var camp := CAMP.new()
+var birds := BIRDS.new()
+var lures: Array[LURE] = [] # one for each bowl
+var farm := FARM.new()
+var menu_box := MENU.new() # the Bag and Party overlays
+var now := 0.0
+var mode_time := 0.0
+var menu := 0
+
+var _said := ""
+var _time := EVEN_TIME.new()
+var _clock := 0 # when the last frame began, in microseconds
+var _unsaved := 0.0 # seconds since something changed on the farm that isn't in the save yet
+var _said_for := 0.0
+var _saving := -1 # the task that is writing the save, if any
+var _save_again := false
+var _alive_for := 0.0
+var _confirmed := false
+var _typed_on_frame := -1
+
+@onready var top: Control = %TopView
+@onready var bottom: Control = %BottomView
+@onready var sound: Node = %Sound
+
+
+func _ready() -> void:
+	save = SAVE.read()
+	top.game = self
+	bottom.game = self
+	super._ready()
+	if BENCH.watching():
+		add_child(BENCH.Watcher.new(self))
+	elif BENCH.wanted():
+		var bench := BENCH.new()
+		bench.game = self
+		add_child(bench)
+
+
+func _process(delta: float) -> void:
+	# Godot's own delta now and then says 33 ms for a frame that took 17, and you would hop two steps at once.
+	var clock := Time.get_ticks_usec()
+	if _clock > 0:
+		delta = (clock - _clock) / 1000000.0
+	_clock = clock
+	delta = minf(_time.even(delta, DisplayServer.screen_get_refresh_rate()), 0.05)
+	now += delta
+	mode_time += delta
+	_alive_for += delta
+	if not _confirmed and _alive_for > 3.0:
+		_confirmed = true
+		PACKS.confirm() # this content version works, keep it
+	match state:
+		Mode.TITLE, Mode.CHECK:
+			_menu_input()
+		Mode.PLAY:
+			story.step(delta)
+			if Input.is_action_just_pressed("act"):
+				story.next_line()
+			elif Input.is_action_just_pressed("skip"):
+				story.skip_to_name()
+			if story.wants_name():
+				_go(Mode.NAME)
+		Mode.NAME:
+			_name_input()
+		Mode.NAMED:
+			if mode_time > 3.5:
+				enter_hollow()
+		Mode.HOLLOW:
+			if menu_box.open != "":
+				_overlay_input()
+			else:
+				_hollow_input()
+			live(delta, Vector2.ZERO if menu_box.open != "" else Input.get_vector("move_left", "move_right", "move_up", "move_down", 0.3))
+	top.step(delta)
+	sound.step(self)
+	# In the hollow the bottom screen only draws when camp_view.gd asks for it.
+	var often := Redraw.ON_CHANGE if state == Mode.HOLLOW else Redraw.ALWAYS
+	if bottom_redraw != often:
+		set_redraw(Screen.BOTTOM, often)
+	if _saving >= 0 and WorkerThreadPool.is_task_completed(_saving):
+		settle()
+		if _save_again:
+			keep()
+
+
+func _go(next: Mode) -> void:
+	state = next
+	mode_time = 0.0
+
+
+func _menu_input() -> void:
+	var items := menu_items()
+	if Input.is_action_just_pressed("move_down"):
+		menu = posmod(menu + 1, items.size())
+	elif Input.is_action_just_pressed("move_up"):
+		menu = posmod(menu - 1, items.size())
+	elif Input.is_action_just_pressed("act"):
+		items[mini(menu, items.size() - 1)].call.call()
+
+
+## Buttons for the title and the screen test: [{label, call}].
+func menu_items() -> Array[Dictionary]:
+	if state == Mode.CHECK:
+		var out: Array[Dictionary] = [{"label": "Swap screens", "call": Screens.swap}]
+		if Screens.mode == Screens.Mode.ANDROID:
+			out.append({"label": "Change how it's sent", "call": change_transport})
+		out.append({"label": "Back", "call": _to_title})
+		return out
+	var items: Array[Dictionary] = []
+	if save.name != "":
+		items.append({"label": "Return to Kindle Hollow", "call": resume})
+	items.append({"label": "Wake up", "call": start})
+	items.append({"label": "Screen test", "call": _to_check})
+	return items
+
+
+func _name_input() -> void:
+	if _typed_on_frame == Engine.get_process_frames():
+		return # W, A, S and D are letters here, not directions
+	for action: String in DIRECTIONS:
+		if Input.is_action_just_pressed(action):
+			naming.move(DIRECTIONS[action])
+	if Input.is_action_just_pressed("act"):
+		if naming.show_cursor:
+			press_key(naming.keys[naming.cursor].id)
+		else:
+			naming.move(Vector2.RIGHT)
+	elif Input.is_action_just_pressed("back"):
+		press_key("del")
+	elif Input.is_action_just_pressed("skip"):
+		press_key("ok")
+
+
+func _input(event: InputEvent) -> void:
+	if event is not InputEventJoypadMotion: # hundreds a second, and each would have both screens drawn again
+		super._input(event)
+	# Godot answers every direction by looking through all nodes for a button to move the focus to. In this forest that
+	# took the Thor 300 ms a press. Nothing here has focus: the game asks Input, so these events end here.
+	if (event is InputEventJoypadMotion or event is InputEventJoypadButton or event is InputEventKey) and not event.is_action("swap_screens") and not event.is_action("home"):
+		get_viewport().set_input_as_handled()
+	if state != Mode.NAME or not (event is InputEventKey and event.pressed):
+		return
+	if event.keycode in [KEY_ENTER, KEY_KP_ENTER] and not naming.show_cursor:
+		_typed_on_frame = Engine.get_process_frames()
+		press_key("ok")
+	elif event.unicode > 31:
+		_typed_on_frame = Engine.get_process_frames()
+		var letter := char(event.unicode)
+		if letter.to_upper() in NAMING.LETTERS + " " or (letter.to_upper() != letter.to_lower() and top.BOLD.has_char(event.unicode)):
+			naming.show_cursor = false
+			press_key(letter)
+
+
+# --- Called by buttons and touch ---
+
+func start() -> void:
+	story = STORY.new()
+	naming = NAMING.new()
+	_go(Mode.PLAY)
+
+
+func resume() -> void:
+	naming.text = save.name
+	enter_hollow()
+
+
+func press_key(id: String) -> void:
+	if naming.press(id):
+		_go(Mode.NAMED)
+		sound.bell()
+
+
+func enter_hollow() -> void:
+	if save.name != naming.text:
+		save.merge(SAVE.fresh(), true)
+	save.name = naming.text
+	camp = CAMP.new()
+	camp.load_from(save)
+	hollow = KINDLE.new()
+	friend = FRIEND.new()
+	lures = []
+	for i in KINDLE.BOWLS.size():
+		lures.append(LURE.new())
+		lures[i].which = i
+	farm = FARM.new()
+	farm.load_from(save)
+	birds = BIRDS.new()
+	birds.built = save.birdhouse
+	KINDLE.birdhouse = birds.built
+	menu_box = MENU.new()
+	_said = ""
+	keep()
+	if FRIEND.EEVEE in save.friends:
+		friend.join(hollow.at)
+	top.enter_hollow()
+	for dex: int in save.friends + LURE.COMERS.oran + LURE.COMERS.cheri + LURE.COMERS.lum + LURE.COMERS.wheat + [FRIEND.EEVEE]:
+		WALKER.prepare(dex)
+	_go(Mode.HOLLOW)
+
+
+func keep() -> void:
+	_unsaved = 0.0
+	camp.store_in(save)
+	farm.store_in(save)
+	save.birdhouse = birds.built
+	# Writing a file can take longer than a frame, so that happens next to the game.
+	_save_again = _saving >= 0
+	if not _save_again:
+		_saving = WorkerThreadPool.add_task(SAVE.write.bind(save.duplicate(true), save_path))
+
+
+## Waits until the save is on disk.
+func settle() -> void:
+	if _saving >= 0:
+		WorkerThreadPool.wait_for_task_completion(_saving)
+		_saving = -1
+
+
+## The same, with the last changes in it.
+func finish_saving() -> void:
+	settle()
+	if _save_again:
+		keep()
+		settle()
+
+
+func _exit_tree() -> void:
+	finish_saving()
+
+
+func _joins(dex: int) -> void:
+	save.friends.append(dex)
+	keep()
+	sound.bell()
+
+
+# --- Life in Kindle Hollow ---
+
+## One moment of the world, which goes on while an overlay is open.
+func live(delta: float, stick: Vector2) -> void:
+	_said_for -= delta
+	hollow.walk(stick, delta)
+	if hollow.snapped:
+		sound.snap()
+	camp.helpers = {"woods": FARM.how_many(party(), LURE.COMERS.lum), "river": FARM.how_many(party(), LURE.COMERS.oran)}
+	var before := camp.bag.hash()
+	say(camp.step(delta, hollow.walking))
+	if camp.finished != "":
+		_finish(camp.finished)
+	if camp.bag.hash() != before:
+		keep()
+	var looked := farm.version
+	say(farm.step(delta, hollow.at), 5)
+	# Growing changes little by little, so that is saved now and then instead of in the middle of every step.
+	if farm.version != looked or _unsaved > 0:
+		_unsaved += delta
+		if _unsaved > 10:
+			keep()
+	if friend.step(delta, hollow.at, hollow.walking):
+		_joins(FRIEND.EEVEE)
+	var brought := birds.step(delta, party(), camp)
+	if brought != "":
+		say(brought)
+		_unsaved += 0.01 # soon enough
+	for lure in lures:
+		var known := farm.everyone(party())
+		for other in lures: # nor one that is at the other bowl right now
+			if other != lure and other.phase != LURE.Phase.NONE:
+				known.append(other.dex)
+		var meal := lure.step(delta, camp, hollow.at, known)
+		if meal != "":
+			sound.snap(3) # several at once: someone was here
+			if meal == "caught":
+				_joins(lure.dex)
+				say(LURE.NAMES[lure.dex] + " trusts you. It joins your party.", 5)
+			else:
+				keep()
+
+
+func say(text: String, seconds := 3.5) -> void:
+	if text != "":
+		_said = text
+		_said_for = seconds
+
+
+func party() -> Array:
+	return save.friends
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST] and state == Mode.HOLLOW:
+		if _unsaved > 0:
+			keep()
+		finish_saving()
+
+
+## What A can do here, best first. Each is {id, label}. What you can't do yet comes last, so it never hides a search.
+func doings() -> Array:
+	var first := camp.action(hollow.at, friend.wants_berries())
+	if first.get("id", "") == "wait":
+		return [first]
+	var out := []
+	var not_yet := []
+	for what: Dictionary in farm.actions(hollow.at, camp, party()):
+		(out if _can(what) else not_yet).append(what)
+	if not first.is_empty():
+		if first.id == "search":
+			out.append(first)
+		else:
+			out.push_front(first)
+	return out + not_yet
+
+
+func _can(what: Dictionary) -> bool:
+	match what.id:
+		"burn":
+			return FARM.one_of(party(), LURE.COMERS.cheri)
+		"water":
+			return FARM.one_of(party(), LURE.COMERS.oran)
+		"raise":
+			return farm.house_needs(camp, party()) == ""
+		"plant":
+			return camp.count("wheat_seed") > 0 if camp.any_berry() == "" and not FARM.is_tree(what.plot) else camp.any_berry() != "" and (not FARM.is_tree(what.plot) or _tree_ready())
+	return true
+
+
+## A berry and a seed of the same kind.
+func _tree_ready() -> bool:
+	return CAMP.BERRIES.any(func(id: String) -> bool: return camp.count(id) > 0 and camp.count(id + "_seed") > 0)
+
+
+## The tree that X cuts down: {id, label, tree}, or empty.
+func cutting() -> Dictionary:
+	var tree := CAMP.tree_at(hollow.at)
+	if camp.searching not in [""] + CAMP.SEARCHES or tree.is_empty() or not FARM.one_of(party(), LURE.COMERS.lum):
+		return {}
+	return {"id": "cut", "label": "Cut down", "tree": tree}
+
+
+func cut() -> void:
+	var what := cutting()
+	if not what.is_empty():
+		_work("cut", what.tree)
+	elif camp.searching in [""] + CAMP.SEARCHES and not CAMP.tree_at(hollow.at).is_empty():
+		say("You need a grass Pokémon in your party to cut a tree.")
+
+
+## One button for each thing: A acts, X cuts, Y is the bag, B builds, Start is the party.
+func _hollow_input() -> void:
+	if Input.is_action_just_pressed("act"):
+		act()
+	elif Input.is_action_just_pressed("cut"):
+		cut()
+	elif Input.is_action_just_pressed("bag"):
+		open_bag()
+	elif Input.is_action_just_pressed("build"):
+		open_build()
+	elif Input.is_action_just_pressed("party"):
+		open_party()
+
+
+func act() -> void:
+	var all := doings()
+	var what: Dictionary = all[0] if not all.is_empty() else {}
+	match what.get("id", ""):
+
+		"burn":
+			if FARM.one_of(party(), LURE.COMERS.cheri):
+				_work("burn", what.road)
+			else:
+				say("You need a fire Pokémon in your party to burn a path.")
+			return
+		"raise":
+			var needs := farm.house_needs(camp, party())
+			if needs == "":
+				_work("build")
+			else:
+				say(needs, 5)
+			return
+		"confirm":
+			open_build()
+			menu_box.cursor = farm.projects().find("area")
+			return
+		"house", "crate":
+			hollow.goal = null
+			menu_box.show(what.id)
+			return
+		"plant":
+			if FARM.is_tree(what.plot) and not _tree_ready():
+				say("A berry tree takes a berry and a seed of the same kind. Each bush gives its own seeds.", 5)
+			elif camp.any_berry() == "" and camp.count("wheat_seed") < 1:
+				say("You need a berry or wheat seeds to plant.")
+			else:
+				open_bag(false)
+				menu_box.plot = what.plot
+				menu_box.note = "Choose what to plant."
+			return
+		"water":
+			if FARM.one_of(party(), LURE.COMERS.oran):
+				farm.water(what.plot)
+			else:
+				say("You need a water Pokémon in your party.")
+				return
+		"reap":
+			var got := farm.reap(what.plot)
+			for id: String in got:
+				camp.add(id, got[id])
+			say("You harvest %s." % " and ".join(got.keys().map(func(id: String) -> String: return "%d %s" % [got[id], CAMP.ITEMS[id].name])))
+		"scarecrow":
+			say(farm.put_scarecrow(camp), 5)
+		"flower":
+			say(farm.put_flower(what.spot, camp), 5)
+		"more":
+			say(camp.fill(camp.bowls[what.bowl].food, what.bowl))
+		"bag":
+			open_bag(true)
+		"fill":
+			open_bag(true)
+			menu_box.note = "Choose something for the bowl."
+		"place":
+			say(camp.place_bowl())
+		"feed":
+			camp.add(camp.any_berry(), -1)
+			friend.feed(hollow.at)
+		"stick":
+			say(camp.add_stick())
+		"pick":
+			say(camp.pick(what.bush))
+		"search":
+			hollow.goal = null
+			camp.search(what.where)
+			return
+		_:
+			return
+	keep()
+
+
+func _work(kind: String, on: Variant = null) -> void:
+	hollow.goal = null
+	camp.search(kind, on)
+
+
+func _finish(kind: String) -> void:
+	match kind:
+		"cut":
+			var logs := camp.dice.randi_range(CAMP.LOGS_FROM, CAMP.LOGS_TO)
+			farm.fell(camp.target)
+			top._hollow.fell(camp.target)
+			camp.add("log", logs)
+			var left := farm.in_way(farm.plan).size()
+			say("%d logs.%s" % [logs, "" if farm.plan == "" else " %d trees still in the way." % left if left > 0 else " Nothing is in the way any more."], 4.5)
+		"burn":
+			farm.burn(camp.target)
+			say("The grass is gone. A new road.", 4.5)
+		"build":
+			farm.raise_house(camp)
+			sound.bell()
+			say("The farmhouse stands. Send grass and water Pokémon to work in it.", 6)
+	keep()
+
+
+func open_build() -> void:
+	hollow.goal = null
+	menu_box.show("build")
+
+
+func open_bag(by_fire := hollow.at.distance_to(KINDLE.BAG) < CAMP.BAG_REACH) -> void:
+	hollow.goal = null
+	menu_box.show_bag(by_fire)
+
+
+func open_party() -> void:
+	hollow.goal = null
+	menu_box.show("party")
+
+
+func menu_entries() -> Array:
+	var out := menu_box.entries(camp, party(), farm)
+	if menu_box.open == "build" and not birds.built:
+		out.append("birdhouse")
+	return out
+
+
+func _overlay_input() -> void:
+	for action: String in DIRECTIONS:
+		if Input.is_action_just_pressed(action):
+			menu_box.move(DIRECTIONS[action], menu_entries().size())
+	if Input.is_action_just_pressed("back"):
+		menu_box.close()
+	elif Input.is_action_just_pressed("bag"): # the button that opened it also closes it
+		if menu_box.open == "bag":
+			menu_box.close()
+		else:
+			open_bag()
+	elif Input.is_action_just_pressed("party"):
+		if menu_box.open == "party":
+			menu_box.close()
+		else:
+			open_party()
+	elif Input.is_action_just_pressed("prev_tab"):
+		menu_box.turn(-1)
+	elif Input.is_action_just_pressed("next_tab"):
+		menu_box.turn(1)
+	elif Input.is_action_just_pressed("act"):
+		if menu_box.on_tabs:
+			menu_box.on_tabs = false
+		else:
+			use_chosen()
+
+
+func tap_menu(at: Vector2) -> void:
+	var hit := menu_box.hit(at, menu_entries().size())
+	match hit[0]:
+		"close":
+			menu_box.close()
+		"tab":
+			var plot := menu_box.plot
+			menu_box.turn(hit[1] - menu_box.tab)
+			menu_box.plot = plot
+		"use":
+			use_chosen()
+		"cell":
+			menu_box.on_tabs = false
+			menu_box.note = ""
+			menu_box.cursor = hit[1]
+
+
+func use_chosen() -> void:
+	var entries := menu_entries()
+	if menu_box.open == "party" or entries.is_empty():
+		return
+	var result: Array = _choose(entries[menu_box.cursor])
+	menu_box.note = result[1]
+	if result[0]:
+		keep()
+	menu_box.keep_in(menu_entries().size())
+
+
+## Does what the button in the overlay says. Returns [did it work, what to say].
+func _choose(entry: Variant) -> Array:
+	if entry is int:
+		return farm.assign(menu_box.cursor, party())
+	var id: String = entry
+	if id.begins_with("make_"):
+		return camp.craft(id.trim_prefix("make_"))
+	match menu_box.open:
+		"build":
+			if id == "birdhouse":
+				var missing := birds.needs(camp, farm.everyone(party()), hollow.at)
+				if missing != "":
+					return [false, missing]
+				birds.build(camp)
+				KINDLE.birdhouse = true
+				hollow.at = KINDLE.keep_off(hollow.at)
+				sound.bell()
+				menu_box.close()
+				say("The birdhouse stands. Birds in your party fly out from it now.", 6)
+				return [true, ""]
+			if id == "area" and farm.area_ready():
+				var made := farm.confirm_area()
+				menu_box.close()
+				say(made[1], 6)
+				return made
+			if id == "house":
+				return [false, "Stand by the pegs on the farm and build it there."]
+			if id.begins_with("torch_"):
+				return farm.put_torch(id.trim_prefix("torch_"), camp)
+			farm.point_out(id)
+			return [true, ""]
+		"house":
+			return farm.dig(camp, party())
+		"crate": # all of one kind at once
+			var taking: bool = menu_box.tab == 0
+			var amount: int = farm.crate.get(id, 0) if taking else camp.count(id)
+			camp.add(id, amount if taking else -amount)
+			farm.crate[id] = farm.crate.get(id, 0) + (-amount if taking else amount)
+			farm.version += 1
+			return [true, "%d %s %s." % [amount, CAMP.ITEMS[id].name, "into your bag" if taking else "into the crate"]]
+	if menu_box.plot >= 0:
+		if FARM.is_tree(menu_box.plot):
+			if camp.count(id + "_seed") < 1:
+				return [false, "You have no %s." % CAMP.ITEMS[id + "_seed"].name]
+			camp.add(id + "_seed", -1)
+		camp.add(id, -1)
+		farm.plant(menu_box.plot, "wheat" if id == "wheat_seed" else id)
+		menu_box.close()
+		say("Planted. Now it needs water.")
+		return [true, ""]
+	return camp.use(id, hollow.at)
+
+
+func tap_top(at: Vector2) -> void:
+	match state:
+		Mode.PLAY:
+			story.next_line()
+		Mode.HOLLOW:
+			if menu_box.open != "":
+				menu_box.close()
+			else:
+				hollow.goal = top.to_map(at)
+
+
+func change_transport() -> void:
+	var display: AndroidDisplay = Screens._android_display
+	display.open(AndroidDisplay.Transport.READBACK if display.transport == AndroidDisplay.Transport.GL else AndroidDisplay.Transport.GL)
+
+
+func _to_check() -> void:
+	menu = 0
+	_go(Mode.CHECK)
+
+
+func _to_title() -> void:
+	menu = 0
+	_go(Mode.TITLE)
+
+
+# --- What the views need to know ---
+
+## Which cutscene picture is up, and how far in: [key, seconds].
+func moment() -> Array:
+	match state:
+		Mode.TITLE:
+			return ["title", now]
+		Mode.NAMED:
+			return ["recall", 20.0]
+	return [story.key(), story.t]
+
+
+func caption() -> String:
+	match state:
+		Mode.PLAY:
+			return story.caption()
+		Mode.NAME:
+			return "Your name is " + naming.text if naming.text != "" else "Your name is..."
+		Mode.NAMED:
+			return naming.text + ". Yes. That was it." if mode_time < 2.2 else ""
+		Mode.HOLLOW:
+			return _said if _said_for > 0 else friend.line()
+	return ""
+
+
+func blackout() -> float:
+	match state:
+		Mode.PLAY:
+			return story.blackout()
+		Mode.NAMED:
+			return smoothstep(2.2, 3.4, mode_time)
+		Mode.HOLLOW:
+			return 1.0 - smoothstep(0.0, 0.8, mode_time)
+	return 0.0
+
+
+## Lines for the screen test.
+func screen_report() -> PackedStringArray:
+	var out := PackedStringArray()
+	out.append("Layout: " + ["one window", "two windows", "two displays"][Screens.mode])
+	out.append("Device: %s, profile %s" % [OS.get_model_name(), Screens.profile.display_name])
+	for i in DisplayServer.get_screen_count():
+		out.append("Display %d: %s at %d Hz" % [i, DisplayServer.screen_get_size(i), roundi(DisplayServer.screen_get_refresh_rate(i))])
+	out.append("Drawing: %d frames a second" % Engine.get_frames_per_second())
+	if Screens._android_display != null:
+		var display: AndroidDisplay = Screens._android_display
+		out.append("Sent by: %s" % ("shared texture" if display.transport == AndroidDisplay.Transport.GL else "copied frames"))
+		out.append("Second display: %d frames shown" % display.frames_shown())
+	return out
