@@ -12,28 +12,29 @@ const SCENES := [
 const LAST := 5
 const NAME_AT := 5.6 # seconds into "recall" before the keyboard opens
 
+var scenes: Array = SCENES # cave.gd puts its own here
 var index := 0
 var t := 0.0
 
 
 func key() -> String:
-	return SCENES[index].key
+	return scenes[index].key
 
 
 func step(delta: float) -> void:
 	t += delta
-	if index < LAST and t >= SCENES[index].length:
+	if index < scenes.size() - 1 and t >= scenes[index].length:
 		index += 1
 		t = 0.0
 
 
 ## Jumps to the next line, or to the next scene when this one has no lines left.
 func next_line() -> void:
-	for line: Array in SCENES[index].lines:
+	for line: Array in scenes[index].lines:
 		if line[0] > t:
 			t = line[0]
 			return
-	if index < LAST:
+	if index < scenes.size() - 1:
 		index += 1
 		t = 0.0
 
@@ -48,9 +49,9 @@ func wants_name() -> bool:
 
 
 func caption() -> String:
-	var lines: Array = SCENES[index].lines
+	var lines: Array = scenes[index].lines
 	for i in lines.size():
-		var end: float = lines[i + 1][0] if i + 1 < lines.size() else SCENES[index].length
+		var end: float = lines[i + 1][0] if i + 1 < lines.size() else scenes[index].length
 		if t >= lines[i][0] and t < end - 0.45:
 			return lines[i][1]
 	return ""
@@ -60,6 +61,6 @@ func caption() -> String:
 func blackout() -> float:
 	if key() in ["warm", "recall"]:
 		return 0.0
-	var left: float = SCENES[index].length - t
+	var left: float = scenes[index].length - t
 	var fade_out := 1.0 - left / 0.5 if left < 0.5 and key() != "spark" else 0.0
 	return clampf(maxf(1.0 - t / 0.6, fade_out), 0.0, 1.0)

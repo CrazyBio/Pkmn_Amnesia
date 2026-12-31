@@ -14,6 +14,12 @@ const BIRDS := preload("res://game/birds.gd")
 const FARM := preload("res://game/farm.gd")
 const FARM_VIEW := preload("res://game/farm_view.gd")
 const ART := preload("res://game/item_art.gd")
+const LAND := preload("res://game/land_art.gd")
+const SKY := preload("res://game/sky.gd")
+const HOME := preload("res://game/home.gd")
+const MINE := preload("res://game/mine.gd")
+const WILD := preload("res://game/wild.gd")
+const CAVE := preload("res://game/cave.gd")
 const DARK := preload("res://game/dark.gdshader")
 const GRASS := preload("res://game/grass.gdshader")
 const TREE := preload("res://game/tree.gdshader")
@@ -26,7 +32,7 @@ const TORCH := preload("res://game/torch.gdshader")
 const TORCH_REACH := 105.0
 const LIGHT_CELL := 6.0 # units of land per pixel in the picture of the torchlight
 const WATER_ROUND := 28900.0
-const BRIGHTNESS := 0.5 # owner's wish: half of what it was in 0.8.0
+const BRIGHTNESS := 0.5 # at night, see sky.gd for the day; owner's wish: half of what it was in 0.8.0
 const YOU := 0.95 # your size
 const PIXEL := 5 / 3.0 # base pixels per sprite pixel: five of the Thor's, so they stay square
 const TUFT := Vector2(9, 8) # room per tuft of grass
@@ -43,6 +49,11 @@ var camp: CAMP
 var lures: Array[LURE]
 var birds: BIRDS
 var farm: FARM
+var sky: SKY
+var home: HOME
+var mine: MINE
+var wilds: Array[WILD]
+var scene: CAVE # while the rock face comes down
 var here_for := 0.0
 var now := 0.0
 
@@ -56,6 +67,17 @@ var _friend: Dictionary
 var _visitors: Array[Dictionary] = []
 var _flock: Array[Dictionary] = []
 var _birdhouse: Node2D
+var _bag_node: Node2D
+var _home: Node2D
+var _table: Node2D
+var _chest: Node2D
+var _rock: Node2D
+var _rubble: Node2D
+var _rock_was := -1
+var _home_was := -1
+var _miners: Array[Dictionary] = []
+var _wild: Array[Dictionary] = []
+var _tone := Color.WHITE # the light of the day on everything
 var _you_were := Vector2.ZERO
 var _step := 0.0 # your walk cycle, moved on by distance
 var _pace := 0.0
@@ -81,14 +103,15 @@ var _water := ShaderMaterial.new()
 var _sways: Array[ShaderMaterial] = []
 var _dark := ColorRect.new()
 var _flames: Array[ShaderMaterial] = []
-var _torches: Array[Node2D] = []
-var _lit: Array[Vector2] = [] # torches that are in the picture of the light
+var _torches := {} # place -> what stands there
+var _lit: Array[Vector2] = [] # what is in the picture of the light: torches, and the windows of houses
 var _light_size := Vector2i(ceili(KINDLE.SIZE.x / LIGHT_CELL), ceili(KINDLE.SIZE.y / LIGHT_CELL))
 var _light := PackedByteArray()
 var _light_picture: ImageTexture
 var _post: ArrayMesh
 var _flame: ArrayMesh
 var _torch_version := -1
+var _lamps_were := []
 
 
 func _ready() -> void:
@@ -106,6 +129,10 @@ func _ready() -> void:
 	_world.add_child(_farm)
 	_flow()
 	_world.add_child(SHEET.make(_banks))
+	_world.add_child(SHEET.make(LAND.mountain))
+	_rock = SHEET.make(func(c: PEN) -> void: LAND.face(c, maxi(_rock_was, 0)))
+	_rock.position = Vector2(KINDLE.MINE_X, KINDLE.cliff(KINDLE.MINE_X))
+	_world.add_child(_rock)
 	_sorted.y_sort_enabled = true
 	_world.add_child(_sorted)
 	_sow()
@@ -113,7 +140,10 @@ func _ready() -> void:
 	_hearth = _place(KINDLE.CENTRE + Vector2(0, 7.9), _stones)
 	_place(KINDLE.CENTRE + Vector2(0, 8), _fire, true)
 	_added = _place(KINDLE.CENTRE + Vector2(0, 8.1), _sticks)
-	_place(KINDLE.BAG, _bag)
+	_bag_node = _place(KINDLE.BAG, _bag)
+	_home = _place(KINDLE.HOME, func(c: PEN) -> void: LAND.home(c, maxi(_home_was, 0)))
+	_table = _place(KINDLE.TABLE, LAND.table)
+	_chest = _place(KINDLE.CHEST, LAND.chest)
 	for i in KINDLE.BOWLS.size():
 		_bowls.append(_place(KINDLE.BOWLS[i], func(c: PEN) -> void:
 			if i < camp.bowls.size():
@@ -130,6 +160,12 @@ func _ready() -> void:
 		_visitors.append(_animal(FRIEND.EEVEE))
 	for dex: int in LURE.COMERS.wheat:
 		_flock.append(_animal(dex))
+	for kind: String in WILD.KINDS:
+		_wild.append(_animal(WILD.KINDS[kind][0]))
+	_rubble = SHEET.make(_falling_rock, true)
+	_rubble.position = Vector2(KINDLE.MINE_X, KINDLE.cliff(KINDLE.MINE_X))
+	_rubble.visible = false
+	_world.add_child(_rubble)
 	_dark.size = SCREEN
 	_dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dark.material = ShaderMaterial.new()
@@ -177,6 +213,8 @@ func enter() -> void:
 	_farm.farm = farm
 	_farm._version = -1
 	_torch_version = -1
+	_home_was = -1
+	scene = null
 	_falling.clear()
 	for k: int in _trees:
 		_trees[k].node.visible = not KINDLE.is_felled(_trees[k].tree)
@@ -223,6 +261,30 @@ func step(delta: float, clock: float) -> void:
 		_pose(_flock[i], b.at, b.heading, "Walk" if flying else "Idle", BIRDS.shown(b), delta)
 		_flock[i].sprite.position.y = -b.height
 		_flock[i].node.z_index = 1 if b.height > 30 else 0 # over the treetops
+	for i in wilds.size():
+		var wild := wilds[i]
+		_wild[i].node.visible = wild.here()
+		if not wild.here():
+			continue
+		if _wild[i].sprite.id != wild.dex:
+			_wild[i].sprite.become(wild.dex)
+			_wild[i].was = wild.at
+		doing = "Walk" if wild.moving else ("Eat" if wild.phase == WILD.Phase.EATING else "Idle")
+		_pose(_wild[i], wild.at, wild.heading, doing, wild.shown(), delta)
+		_wild[i].sprite.position.y = -13 + sin(now * 3) * 3 if wild.kind == "bee" else 0.0
+	_mining(delta)
+	if home.stage != _home_was:
+		_home_was = home.stage
+		_home.queue_redraw()
+		for one: Node2D in [_table, _chest]:
+			one.visible = home.stage > 0
+		_bag_node.visible = home.stage == 0
+	_home.modulate.a = move_toward(_home.modulate.a, 0.4 if home.stage > 0 and is_behind(KINDLE.HOME, 58, 100) else 1.0, delta * 4)
+	var rock_is := 5 if scene != null and scene.fallen() > 0.4 else mine.look() if scene == null else 4
+	if rock_is != _rock_was:
+		_rock_was = rock_is
+		_rock.queue_redraw()
+	_rubble.visible = scene != null and scene.fallen() > 0
 	var camp_is := [camp.sticks, camp.bowls.map(func(b: Dictionary) -> String: return b.food)]
 	if camp_is != _camp_was:
 		_camp_was = camp_is
@@ -253,9 +315,16 @@ func step(delta: float, clock: float) -> void:
 			_falling.erase(one)
 	_farm.step(delta, camp.count("flower") > 0)
 	_clear_grass()
-	if _torch_version != farm.version:
+	var lamps := [home.stage > 0, farm.house]
+	if _torch_version != farm.version or lamps != _lamps_were:
 		_torch_version = farm.version
-		_show_torches(farm.lit())
+		_lamps_were = lamps
+		var windows: Array[Vector2] = []
+		if lamps[0]:
+			windows.append(KINDLE.HOME + Vector2(0, 14))
+		if lamps[1]:
+			windows.append(FARM.HOUSE + Vector2(0, 14))
+		_show_torches(farm.lit(), windows)
 	for flame in _flames:
 		flame.set_shader_parameter("clock", now)
 	_grass.set_shader_parameter("clock", now)
@@ -268,10 +337,12 @@ func step(delta: float, clock: float) -> void:
 
 func _look(delta: float) -> void:
 	var intro := 1 - FIG.ease_io(here_for / 3.2)
-	var zoom := ZOOM + intro * 0.9
+	var zoom := ZOOM + intro * 0.9 + (0.5 if scene != null else 0.0)
 	var half := SCREEN / zoom / 2
 	# A spring that never overshoots. When you turn or bump into something, the land under you doesn't jerk along.
 	var target := hollow.at - Vector2(0, 20)
+	if scene != null:
+		target = Vector2(KINDLE.MINE_X, 128)
 	target = target.clamp(half, KINDLE.SIZE - half)
 	if _camera.distance_to(target) > JUMP:
 		_camera = target
@@ -283,13 +354,25 @@ func _look(delta: float) -> void:
 	var camera := _camera.lerp(KINDLE.CENTRE, intro).clamp(half, KINDLE.SIZE - half)
 	_world.scale = Vector2(zoom, zoom)
 	_world.position = SCREEN / 2 - camera * zoom
+	if scene != null:
+		_world.position += Vector2(sin(now * 61), sin(now * 47 + 1)) * scene.shaking() * 5
 	_switch_grass(Rect2(camera - half, half * 2))
 	var flick := 1 + sin(now * 9) * 0.012 + sin(now * 15) * 0.01
 	var fire := to_screen(KINDLE.CENTRE)
 	_warm.position = to_screen(KINDLE.CENTRE - Vector2(0, 8))
 	_warm.scale = Vector2.ONE * lerpf(2.1, 3.4, _glow) * zoom
+	var light := SKY.light(sky.hour()) # how dark, how bright, the colour, the glow
+	var tone: Color = light[2]
+	if absf(tone.r - _tone.r) + absf(tone.g - _tone.g) + absf(tone.b - _tone.b) > 0.004 or light[0] in [0.0, 1.0]:
+		if tone != _tone:
+			_tone = tone
+			_world.modulate = tone
+	_warm.modulate.a = lerpf(0.45, 1.0, light[0])
+	_dark.material.set_shader_parameter("brightness", light[1])
+	_dark.material.set_shader_parameter("sky", light[3])
+	_dark.material.set_shader_parameter("night", light[0])
 	var you := to_screen(hollow.at - Vector2(0, 16))
-	_dark.material.set_shader_parameter("strength", lerpf(0.66, 0.5, _glow))
+	_dark.material.set_shader_parameter("strength", lerpf(0.66, 0.5, _glow) * light[0] * (0.6 if scene != null else 1.0))
 	_dark.material.set_shader_parameter("fire", Vector3(fire.x, fire.y, lerpf(300, 480, _glow) * flick * zoom))
 	_dark.material.set_shader_parameter("origin", _world.position)
 	_dark.material.set_shader_parameter("land", Vector2(_light_size) * LIGHT_CELL * zoom)
@@ -358,18 +441,31 @@ func _kindle() -> void:
 	_light_picture = ImageTexture.create_from_image(Image.create_from_data(_light_size.x, _light_size.y, false, Image.FORMAT_RG8, _light))
 
 
-## Puts up the torches that are new. Only those are added to the light, so building one is quick.
-func _show_torches(places: Array[Vector2]) -> void:
-	if places == _lit:
+## Puts up the torches that are new and takes away the ones that are gone. Only the light round those is worked out
+## again, so either is quick. `windows` give light too, but have no torch.
+func _show_torches(places: Array[Vector2], windows: Array[Vector2]) -> void:
+	var wanted := places + windows
+	if wanted == _lit:
 		return
-	if _lit.any(func(p: Vector2) -> bool: return p not in places): # another game
-		_light.fill(0)
-		_lit.clear()
-		for node in _torches:
-			node.queue_free()
-		_torches.clear()
-	for at in places:
+	for at in _lit:
+		if at in wanted:
+			continue
+		if _torches.has(at):
+			_torches[at].queue_free()
+			_torches.erase(at)
+		var hole := _reach(at)
+		for y in range(hole.position.y, hole.end.y):
+			for x in range(hole.position.x, hole.end.x):
+				_light[(y * _light_size.x + x) * 2] = 0
+				_light[(y * _light_size.x + x) * 2 + 1] = 0
+		for other in wanted:
+			if other in _lit and _reach(other).intersects(hole):
+				_shine(other, hole)
+	for at in wanted:
 		if at in _lit:
+			continue
+		_shine(at, Rect2i(Vector2i.ZERO, _light_size))
+		if at in windows:
 			continue
 		var post := MeshInstance2D.new()
 		post.mesh = _post
@@ -380,17 +476,26 @@ func _show_torches(places: Array[Vector2]) -> void:
 		flame.position.y = -35
 		post.add_child(flame)
 		_sorted.add_child(post)
-		_torches.append(post)
-		_shine(at)
-	_lit = places.duplicate()
+		_torches[at] = post
+	_lit = wanted.duplicate()
 	_light_picture.update(Image.create_from_data(_light_size.x, _light_size.y, false, Image.FORMAT_RG8, _light))
 
 
-func _shine(at: Vector2) -> void:
-	var flame := at - Vector2(0, 42)
+## The part of the picture of the light that one torch can change.
+func _reach(at: Vector2) -> Rect2i:
 	var middle := at - Vector2(0, 14)
 	var from := Vector2i((middle - Vector2.ONE * TORCH_REACH) / LIGHT_CELL).max(Vector2i.ZERO)
 	var to := Vector2i((middle + Vector2.ONE * TORCH_REACH) / LIGHT_CELL).min(_light_size - Vector2i.ONE)
+	return Rect2i(from, to - from + Vector2i.ONE)
+
+
+## Adds the light of one torch, as far as it falls inside `only`.
+func _shine(at: Vector2, only: Rect2i) -> void:
+	var flame := at - Vector2(0, 42)
+	var middle := at - Vector2(0, 14)
+	var part := _reach(at).intersection(only)
+	var from := part.position
+	var to := part.end - Vector2i.ONE
 	for y in range(from.y, to.y + 1):
 		var off := absf((y + 0.5) * LIGHT_CELL - middle.y)
 		var half := sqrt(maxf(TORCH_REACH * TORCH_REACH - off * off, 0)) / LIGHT_CELL
@@ -414,7 +519,7 @@ func fell(tree: Dictionary) -> void:
 
 ## Takes the grass off new roads and beds, or puts it back when another game is loaded.
 func _clear_grass(all := false) -> void:
-	var bare: Array = farm.roads + (["area"] if farm.house else [])
+	var bare: Array = farm.roads + (["area"] if farm.house else []) + (["home"] if home.stage > 0 else [])
 	if bare == _cleared and not all:
 		return
 	for id: String in _on_farm:
@@ -477,6 +582,8 @@ func _sticks(c: PEN) -> void:
 
 
 func _over_the_dark(c: PEN) -> void:
+	if scene != null:
+		return
 	if friend.phase == FRIEND.Phase.EYES:
 		var p := to_screen(friend.at - Vector2(0, 14))
 		FIG.eyes(c, p.x, p.y, 0.8, 0.0 if absf(friend.time - 1.6) < 0.08 else 1.0)
@@ -490,6 +597,29 @@ func _over_the_dark(c: PEN) -> void:
 		c.round_rect(Rect2(p.x - 25, p.y - 2, 50, 4), 2, Color("3a4a45"))
 		if k > 0.05:
 			c.round_rect(Rect2(p.x - 25, p.y - 2, 50 * k, 4), 2, Color("ff8f45"))
+
+
+## The apes at the rock face: a short run at the wall, again and again, and stone that flies off.
+func _mining(delta: float) -> void:
+	while _miners.size() < mine.hands.size():
+		_miners.append(_animal(mine.hands[_miners.size()].dex))
+	for i in _miners.size():
+		_miners[i].node.visible = i < mine.hands.size() and scene == null
+		if not _miners[i].node.visible:
+			continue
+		var h := mine.hands[i]
+		if _miners[i].sprite.id != h.dex:
+			_miners[i].sprite.become(h.dex)
+			_miners[i].was = MINE.place(i)
+		var beat := fposmod(now * 0.9 + i * 0.37, 1.0)
+		var lunge := sin(clampf(beat / 0.35, 0, 1) * PI)
+		_pose(_miners[i], MINE.place(i) - Vector2(0, lunge * 7), Vector2.UP, "Walk" if beat < 0.35 else "Idle", 1.0, delta)
+		_miners[i].sprite.position.y = -lunge * 3
+
+
+func _falling_rock(c: PEN) -> void:
+	if scene != null:
+		LAND.crumble(c, scene.fallen(), maxf(scene.t - CAVE.FALLS_AT - 1.5, 0) if scene.key() == "crumble" else 9.0)
 
 
 # --- Still things ---
@@ -693,7 +823,7 @@ func _sow() -> void:
 				var tone := r.randi_range(0, 4)
 				var tall := r.randf()
 				var kind := 1 if r.randf() < 0.16 else 0
-				if KINDLE.on_first_soil(p, 1 + r.randf() * 5) or absf(p.x - KINDLE.river_x(p.y)) < KINDLE.RIVER_HALF + 5:
+				if p.y < KINDLE.cliff(p.x) + 3 or KINDLE.on_first_soil(p, 1 + r.randf() * 5) or absf(p.x - KINDLE.river_x(p.y)) < KINDLE.RIVER_HALF + 5:
 					continue
 				var deep := KINDLE.depth(p)
 				var size := lerpf(0.72, 1.05, deep) + tall * tall * 0.5
@@ -733,12 +863,18 @@ func _sow() -> void:
 
 ## Which new road or part of the farm a tuft would be in the way of, or "".
 func _region(p: Vector2) -> String:
-	if p.x < 890 or p.x > 1345 or p.y < 570 or p.y > 1065:
+	if Rect2(KINDLE.HOME - Vector2(56, 44), Vector2(112, 56)).has_point(p) or p.distance_to(KINDLE.TABLE) < 24 or p.distance_to(KINDLE.CHEST) < 18:
+		return "home"
+	if absf(p.x - KINDLE.MINE_X) < 128 and p.y < KINDLE.cliff(p.x) + 26 or p.y < 560 and KINDLE.gap_to_road("mine", p) < KINDLE.NEW_ROAD_HALF + 2:
+		return "mine"
+	if p.x < 890 or p.x > 1345 or p.y < 545 or p.y > 1065:
 		return ""
 	for i in FARM.BEDS.size():
 		if Rect2(FARM.BEDS[i] - Vector2(27, 25), Vector2(54, 50)).has_point(p):
-			return "area"
-	if Rect2(FARM.HOUSE - Vector2(52, 40), Vector2(104, 46)).has_point(p) or (absf(p.y - FARM.DITCH_Y) < 7 and p.x > 1105):
+			return "lane"
+	if absf(p.y - FARM.DITCH_Y) < 7 and p.x > 1060:
+		return "lane"
+	if Rect2(FARM.HOUSE - Vector2(52, 40), Vector2(104, 46)).has_point(p):
 		return "area"
 	for id: String in KINDLE.ROADS:
 		if KINDLE.gap_to_road(id, p) < KINDLE.NEW_ROAD_HALF + 2:
@@ -836,7 +972,7 @@ func _flow() -> void:
 func _banks(c: PEN) -> void:
 	var r := RAND.new(12)
 	for i in 95:
-		var y := r.next() * KINDLE.SIZE.y
+		var y := 160 + r.next() * (KINDLE.SIZE.y - 160)
 		var side := -1.0 if r.next() < 0.5 else 1.0
 		var x: float = KINDLE.river_x(y) + side * (KINDLE.RIVER_HALF - 4 + r.next() * 12)
 		if i % 9 == 0:
@@ -847,7 +983,7 @@ func _banks(c: PEN) -> void:
 		c.ellipse(x - s * 0.15, y - s * 0.2, s * 0.8, s * 0.46, Color("87938a"))
 		c.ellipse(x - s * 0.3, y - s * 0.32, s * 0.35, s * 0.18, Color("aeb8ac"))
 	for i in 70:
-		var y := r.next() * KINDLE.SIZE.y
+		var y := 170 + r.next() * (KINDLE.SIZE.y - 170)
 		if absf(y - KINDLE.road_y(KINDLE.ROAD_END)) < 60:
 			continue
 		var x: float = KINDLE.river_x(y) + (-1.0 if i % 2 else 1.0) * (KINDLE.RIVER_HALF + 1 + r.next() * 7)

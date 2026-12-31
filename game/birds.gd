@@ -8,7 +8,7 @@ const FARM := preload("res://game/farm.gd")
 
 const HOUSE := KINDLE.BIRDHOUSE
 const COST := {"plank": 8, "stick": 4}
-const PERCHES := [Vector2(-22, 8), Vector2(24, 10), Vector2(-8, 20), Vector2(12, 24), Vector2(-34, 22)]
+const PERCHES := [Vector2(-22, 8), Vector2(24, 10), Vector2(-8, 20), Vector2(12, 24), Vector2(-34, 22), Vector2(34, 26)]
 const REST := 15.0 # seconds at the birdhouse between two flights
 const SEARCH := 30.0 # seconds out of sight
 const FAR := 430.0 # how far off the forest is where they look
@@ -22,6 +22,7 @@ enum Phase { RESTING, LEAVING, AWAY, RETURNING }
 
 var built := false
 var flock: Array[Dictionary] = [] # {dex, phase, time, at, heading, height, goal}
+var earned := [] # what there is experience for, see skills.gd
 var dice := RandomNumberGenerator.new()
 
 
@@ -116,6 +117,7 @@ func _unload(dex: int, camp: CAMP) -> String:
 			var id: String = find[0] if find[0] == "stick" else SEEDS[dice.randi_range(0, SEEDS.size() - 1)]
 			var amount := dice.randi_range(1, MOST_STICKS) if id == "stick" else 1
 			camp.add(id, amount)
+			earned.append("item" if id == "stick" else "seed")
 			var thing: String = CAMP.ITEMS[id].name.to_lower()
 			return "%s brings you %d %s." % [name, amount, thing if amount > 1 else thing.trim_suffix("s")]
 	return "%s comes back with nothing." % name

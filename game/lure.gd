@@ -10,16 +10,20 @@ const PER_BERRY := 0.1 # for each one more, so 60% with five
 const EAT_TIME := 3.6
 const SPEED := 58.0
 const COMERS := {
-	"oran": [7, 158, 258, 393, 515],
-	"cheri": [4, 155, 255, 390, 513],
-	"lum": [1, 152, 252, 387, 511],
-	"wheat": [16, 21, 163, 276, 396],
+	"oran": [7, 158, 258, 393, 515, 501],
+	"cheri": [4, 155, 255, 390, 513, 498],
+	"lum": [1, 152, 252, 387, 511, 495],
+	"wheat": [16, 21, 163, 276, 396, 519],
 }
 const NAMES := {
 	1: "Bulbasaur", 4: "Charmander", 7: "Squirtle", 133: "Eevee", 152: "Chikorita", 155: "Cyndaquil", 158: "Totodile",
 	252: "Treecko", 255: "Torchic", 258: "Mudkip", 387: "Turtwig", 390: "Chimchar", 393: "Piplup",
 	511: "Pansage", 513: "Pansear", 515: "Panpour",
-	16: "Pidgey", 21: "Spearow", 163: "Hoothoot", 276: "Taillow", 396: "Starly",
+	16: "Pidgey", 21: "Spearow", 163: "Hoothoot", 276: "Taillow", 396: "Starly", 519: "Pidove",
+	495: "Snivy", 498: "Tepig", 501: "Oshawott",
+	10: "Caterpie", 13: "Weedle", 165: "Ledyba", 265: "Wurmple", 543: "Venipede",
+	52: "Meowth", 440: "Happiny", 190: "Aipom", 327: "Spinda", 531: "Audino",
+	74: "Geodude", 95: "Onix", 207: "Gligar", 299: "Nosepass", 524: "Roggenrola", 415: "Combee",
 }
 
 enum Phase { NONE, COMING, EATING, JOINING, LEAVING }

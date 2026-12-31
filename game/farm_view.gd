@@ -64,7 +64,7 @@ func _refresh() -> void:
 	_look(_roads, farm.roads.hash())
 	_look(_house, farm.house)
 	_look(_crate, ["oran", "cheri", "lum"].map(func(id: String) -> bool: return farm.crate.get(id, 0) > 0))
-	_look(_soil, [farm.house, farm.metres, range(FARM.BEDS.size()).map(func(i: int) -> bool: return farm.plots[i].wet or farm.irrigated(i))])
+	_look(_soil, [farm.usable(0), farm.metres, range(FARM.BEDS.size()).map(func(i: int) -> bool: return farm.plots[i].wet or farm.irrigated(i))])
 	for i in _plants.size():
 		_plants[i].visible = farm.usable(i)
 		_look(_plants[i], [farm.plots[i].what, farm.plots[i].stage, farm.thirsty(i)])
@@ -114,7 +114,7 @@ func _grit(c: PEN, id: String) -> void:
 
 
 func _field(c: PEN) -> void:
-	if not farm.house:
+	if not farm.usable(0):
 		return
 	# The channel, from the river inwards, with a branch round the beds it reaches.
 	var bank := KINDLE.river_x(FARM.DITCH_Y) - KINDLE.RIVER_HALF + 6

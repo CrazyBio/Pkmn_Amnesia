@@ -180,7 +180,7 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 				var at := Vector2.from_angle(k / 5.0 * TAU - 0.3) * 7
 				c.ellipse(at.x, at.y - 1, 5, 5, Color("e88aa8"))
 			c.ellipse(0, -1, 4.4, 4.4, Color("f2d25c"))
-		"farm", "lane":
+		"farm", "lane", "mine":
 			c.move(-14, 13)
 			c.quad(2, 6, -4, -2)
 			c.quad(-8, -10, 9, -14)
@@ -188,7 +188,7 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 			c.stroke(9, Color("8a7253"))
 			c.ellipse(-4, 2, 1.6, 1.1, Color("c3b18c"))
 			c.ellipse(-7, 9, 1.4, 1, Color("5b4933"))
-		"torch_main", "torch_farm", "torch_lane":
+		"torch", "make_torch":
 			c.line([[-3, 15], [1, -1]], 6, INK)
 			c.line([[-3, 15], [1, -1]], 4.4, Color("8a6a48"))
 			c.poly([[-6, -4], [8, -1], [4, 6], [-4, 4]], INK)
@@ -210,6 +210,12 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 			c.poly([[-17, -1], [-8, -15], [8, -15], [17, -1]], INK)
 			c.poly([[-15, -2], [-7.4, -14], [7.4, -14], [15, -2]], Color("9c553c"))
 			c.rect(-3, 3, 6, 9, Color("4a3524"))
+		"home":
+			c.poly([[-17, 13], [-2, -16], [2, -16], [17, 13]], INK)
+			c.poly([[-14.6, 12], [0, -14], [14.6, 12]], Color("8a6a48"))
+			for k in 5:
+				c.line([[-11 + k * 5.5, 12], [(k - 2) * 1.2, -13]], 1.6, Color("b89468"))
+			c.poly([[-5, 12.4], [0, -3], [5, 12.4]], Color("20160f"))
 		"ditch":
 			c.line([[-14, 2], [14, 2]], 13, INK)
 			c.line([[-14, 2], [14, 2]], 11, Color("57492f"))

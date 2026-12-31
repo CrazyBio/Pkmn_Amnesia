@@ -1,12 +1,14 @@
+![You and an Eevee by the fire in a dark forest](screenshots/hero.png)
+
 # Pokémon Amnesia
 
 A free Pokémon fan game for the AYN Thor, a handheld with two screens.
 
 You wake in a dark forest with no memory and no one beside you. You gather wood, light a fire, and remember one thing: your name. From there you win the trust of wild Pokémon and turn the clearing around your fire into a home.
 
-![The title screen: you and an Eevee by the fire](screenshots/title.png)
+![The title screen on both screens, with the logo](screenshots/title.png)
 
-**Status:** an early test version (0.12.0). The intro, the campfire and the farm are playable. There is no story after that yet, and no battles.
+**Status:** an early test version (0.13.0). The intro, the campfire, the farm, your own house and the mine are playable. You can open the cave under the mountain, but the dungeons behind it are not there yet, and there are no battles.
 
 ## Install it on your Thor
 
@@ -28,7 +30,8 @@ The game has only been tested on an AYN Thor with Android 13. It may not work we
 | B | Build menu, or close a menu |
 | Y | Bag |
 | Start | Party |
-| L1 / R1 | Change tab in a menu |
+| R1 | Skills |
+| L1 / R1 | Change tab inside a menu |
 
 Everything on the bottom screen also works by touch. In the intro, A goes to the next line and Start skips to the name.
 
@@ -41,18 +44,27 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 
 | Food in the bowl | Who comes |
 | --- | --- |
-| Oran Berries | Squirtle, Totodile, Mudkip, Piplup, Panpour |
-| Cheri Berries | Charmander, Cyndaquil, Torchic, Chimchar, Pansear |
-| Lum Berries | Bulbasaur, Chikorita, Treecko, Turtwig, Pansage |
-| Wheat | Pidgey, Spearow, Hoothoot, Taillow, Starly |
+| Oran Berries | Squirtle, Totodile, Mudkip, Piplup, Oshawott, Panpour |
+| Cheri Berries | Charmander, Cyndaquil, Torchic, Chimchar, Tepig, Pansear |
+| Lum Berries | Bulbasaur, Chikorita, Treecko, Turtwig, Snivy, Pansage |
+| Wheat | Pidgey, Spearow, Hoothoot, Taillow, Starly, Pidove |
 
-- **Build a farm.** A grass Pokémon lets you cut trees, a fire Pokémon burns the road clear, and Treecko or Chimchar helps you build the farmhouse. Then you can grow berries and wheat.
+- **Build a farm.** A grass Pokémon lets you cut trees, a fire Pokémon burns the road clear, and Treecko or Chimchar helps you build the farmhouse. The first farm road opens the berry plot, the second the wheat field. Berry trees grow from seeds, which bushes sometimes give.
 - **Wheat seeds** turn up now and then when you search deep in the forest.
+- **Build your own house** at the right end of the road: a tent of 40 sticks first, then wood, then stone. Sleep there to skip to the morning or the evening.
+- **Place torches** where you like: craft one, stand somewhere and use it from the bag.
+- **Mine the mountain** in the north. Build the road to it, then let Aipom, Chimchar, Pansage, Pansear or Panpour mine for stones. After 100 finds something happens to the wall.
+- **Watch for wild Pokémon.** Bug types come to berry trees, normal types to crops, Combee to flowers. Walk up to one and feed it.
+- **Level up** harvesting and mining for faster searches and double finds. What your Pokémon do counts too.
 - **Build a birdhouse** by the campfire (8 planks, 4 sticks, and Treecko or Chimchar in your party). Birds in your party then fly into the forest and bring back sticks and seeds.
 
 | The campfire | The farm |
 | --- | --- |
-| ![The campfire with the birdhouse and birds](screenshots/campfire.png) | ![The farm with wheat and berries](screenshots/farm.png) |
+| ![The campfire with the birdhouse and birds](screenshots/campfire.png) | ![The farmhouse between the berry trees by day](screenshots/farm.png) |
+
+| Your own house | The cave |
+| --- | --- |
+| ![The stone house with a crafting table and a chest](screenshots/house.png) | ![The cave under the mountain, with glowing crystals](screenshots/cave.png) |
 
 ## Found a bug?
 

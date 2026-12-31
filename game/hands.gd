@@ -49,7 +49,7 @@ static func draw(c: PEN, key: String, t: float, now: float) -> void:
 
 ## One of your hands with its sleeve, fingers up. `flip` 1 has the thumb on the left. `open` 1 is stretched, less is bent.
 ## `warmth` 0 is cold moonlight, 1 firelight. You see the palm, or else the back.
-static func _hand(c: PEN, x: float, y: float, turn: float, flip: float, open: float, warmth: float, palm: bool) -> void:
+static func _hand(c: PEN, x: float, y: float, turn: float, flip: float, open: float, warmth: float, palm: bool, thumbs := true) -> void:
 	var lit := COLD.lerp(Color(1.0, 0.97, 0.92), warmth)
 	var skin := TRAINER.SKIN * lit
 	var shade := TRAINER.SKIN_DARK * lit
@@ -64,7 +64,8 @@ static func _hand(c: PEN, x: float, y: float, turn: float, flip: float, open: fl
 	c.poly([[-23, 0], [23, 0], [25, 46], [-24, 46]], INK)
 	c.ellipse(0, 4, 33.6, 30.6, INK)
 	var thumb := [Vector2(-17, 16), Vector2(-39, 0), Vector2(-47, -10 - 14 * open)]
-	c.line(thumb, 19.6, INK)
+	if thumbs: # a hand that holds something has it in front, see _grip
+		c.line(thumb, 19.6, INK)
 	var tips: Array[Vector2] = []
 	for f: Array in FINGERS:
 		var root := Vector2(f[0], f[1])
@@ -72,7 +73,8 @@ static func _hand(c: PEN, x: float, y: float, turn: float, flip: float, open: fl
 		tips.append(tip)
 		c.line([root + Vector2(0, 8), root.lerp(tip, 0.5) + Vector2(-f[2] * 0.12, 0), tip], f[4] + 5, INK)
 	c.poly(wrist, skin)
-	c.line(thumb, 14.8, skin)
+	if thumbs:
+		c.line(thumb, 14.8, skin)
 	for i in 4:
 		var f: Array = FINGERS[i]
 		var root := Vector2(f[0], f[1])
@@ -110,6 +112,9 @@ static func _hand(c: PEN, x: float, y: float, turn: float, flip: float, open: fl
 			var nail := tips[i] - Vector2(0, 1.6)
 			c.ellipse(nail.x, nail.y, FINGERS[i][4] * 0.31, 5.2, shade)
 			c.ellipse(nail.x, nail.y - 0.3, FINGERS[i][4] * 0.25, 4.4, light)
+		if not thumbs:
+			c.restore()
+			return
 		var nail: Vector2 = thumb[2] - Vector2(0.6, 1)
 		c.ellipse(nail.x, nail.y, 4.6, 5.4, shade)
 		c.ellipse(nail.x, nail.y - 0.3, 3.8, 4.5, light)
@@ -201,17 +206,17 @@ static func _spark(c: PEN, t: float) -> void:
 	var away := FIG.ease_io((t - 7.4) / 1.4) * 330
 	c.save()
 	c.translate(-away * 0.5, away)
-	_hand(c, 108 - gap, 216, -0.55, -1, 0.72, lit, false)
+	_hand(c, 104 - gap, 190, -0.55, -1, 0.72, lit, false, false)
 	_stone(c, [Vector2(206 - gap, 120), Vector2(150 - gap, 98), Vector2(104 - gap, 134), Vector2(118 - gap, 184), Vector2(178 - gap, 188)],
 		[Vector2(206 - gap, 120), Vector2(150 - gap, 98), Vector2(156 - gap, 146)], Color("76847d"))
-	_grip(c, 108 - gap, 216, -0.55, -1, lit)
+	_grip(c, 104 - gap, 190, -0.55, -1, lit)
 	c.restore()
 	c.save()
 	c.translate(away * 0.5, away)
-	_hand(c, 304 + gap, 216, -0.55, 1, 0.72, lit, false)
+	_hand(c, 308 + gap, 190, -0.55, 1, 0.72, lit, false, false)
 	_stone(c, [Vector2(208 + gap, 112), Vector2(262 + gap, 104), Vector2(304 + gap, 146), Vector2(280 + gap, 188), Vector2(226 + gap, 180)],
 		[Vector2(208 + gap, 112), Vector2(262 + gap, 104), Vector2(250 + gap, 150)], Color("5c6963"))
-	_grip(c, 304 + gap, 216, -0.55, 1, lit)
+	_grip(c, 308 + gap, 190, -0.55, 1, lit)
 	c.restore()
 	for s: float in STRIKES:
 		var q := (t - s) * 1.8

@@ -3,6 +3,7 @@ extends Control
 
 const PEN := preload("res://game/pen.gd")
 const HANDS := preload("res://game/hands.gd")
+const CAVE_VIEW := preload("res://game/cave_view.gd")
 const SHEET := preload("res://game/sheet.gd")
 const CAMP_VIEW := preload("res://game/camp_view.gd")
 const FONT := preload("res://fonts/grenze-latin-400-normal.woff2")
@@ -73,6 +74,8 @@ func tap(at: Vector2) -> void:
 					return
 		game.Mode.PLAY:
 			game.story.next_line()
+		game.Mode.CAVE:
+			game.cave.next_line()
 		game.Mode.NAME:
 			var id: String = game.naming.key_at(at)
 			if id != "":
@@ -104,6 +107,9 @@ func _draw() -> void:
 			HANDS.draw(_pen, "recall", game.story.t, game.now)
 			_pen.rect(0, 0, 412, 360, Color(6 / 255.0, 14 / 255.0, 13 / 255.0, 0.9))
 			_draw_keys()
+		game.Mode.CAVE:
+			CAVE_VIEW.hand(_pen, game.cave, game.now)
+			_flush()
 		game.Mode.NAMED:
 			HANDS.draw(_pen, "recall", 20, game.now)
 			_flush()

@@ -10,6 +10,11 @@ const START := CENTRE + Vector2(-44, 34)
 const BAG := CENTRE + Vector2(-78, -14)
 const BOWLS := [CENTRE + Vector2(74, 34), CENTRE + Vector2(86, -22)]
 const BIRDHOUSE := CENTRE + Vector2(-118, 24)
+const HOME := Vector2(1270, 440) # your own house, above the end of the road
+const TABLE := Vector2(1216, 482)
+const CHEST := Vector2(1318, 480)
+const YARD := Rect2(1184, 372, 170, 160) # nothing grows there
+const MINE_X := 700.0 # where the road reaches the mountain
 const SPEED := 128.0
 const GET_GOING := 0.16 # seconds to full speed
 const STOPPING := 0.1 # and back. A stick that passes through the middle lets go for less than that
@@ -30,13 +35,17 @@ const SNAP_CHANCE := 0.08
 
 ## Roads that can be made. They are bent smoothly through these points.
 const ROADS := {
-	"farm": [Vector2(930, 577), Vector2(958, 660), Vector2(1010, 735), Vector2(1080, 795), Vector2(1088, 860), Vector2(1087, 925)],
-	"lane": [Vector2(1087, 925), Vector2(1084, 985), Vector2(1112, 1010), Vector2(1200, 1012), Vector2(1322, 1010)],
+	"farm": [Vector2(945, 574), Vector2(947, 640), Vector2(950, 712), Vector2(978, 762), Vector2(1036, 778), Vector2(1125, 780), Vector2(1215, 779), Vector2(1292, 778)],
+	"door": [Vector2(1125, 780), Vector2(1124, 725), Vector2(1125, 672)], # comes with the farm road
+	"lane": [Vector2(950, 712), Vector2(944, 790), Vector2(945, 880), Vector2(962, 965), Vector2(1015, 1006), Vector2(1110, 1012), Vector2(1220, 1012), Vector2(1322, 1010)],
+	"mine": [Vector2(702, 505), Vector2(694, 425), Vector2(716, 340), Vector2(706, 262), Vector2(700, 196)],
 }
 const NEW_ROAD_HALF := 15.0
 
 static var made_roads: Array = [] # these three are set by farm.gd
 static var birdhouse := false
+static var home := 0 # which house of yours stands, see home.gd
+static var _bounds := {}
 static var blocks: Array = [] # [place, radius] of what was built
 static var _felled := {}
 
@@ -123,6 +132,16 @@ static func river_x(y: float) -> float:
 	return 1400 + 42 * sin(y * 0.0058 + 0.6) + 14 * sin(y * 0.017)
 
 
+## The foot of the mountain that fills the top of the land.
+static func cliff(x: float) -> float:
+	return 150 + 13 * sin(x * 0.011) + 6 * sin(x * 0.031 + 1)
+
+
+## Where you craft: at the bag by the fire, or at the table once you have a house.
+static func bench() -> Vector2:
+	return TABLE if home > 0 else BAG
+
+
 ## How far it is to the water's edge.
 static func river_gap(p: Vector2) -> float:
 	return maxf(river_x(p.y) - RIVER_HALF - p.x, 0)
@@ -147,6 +166,13 @@ static func road_line(id: String) -> PackedVector2Array:
 
 static func gap_to_road(id: String, p: Vector2) -> float:
 	var line := road_line(id)
+	if not _bounds.has(id):
+		var box := Rect2(line[0], Vector2.ZERO)
+		for q in line:
+			box = box.expand(q)
+		_bounds[id] = box.grow(70)
+	if not _bounds[id].has_point(p): # far away; how far exactly makes no difference
+		return 999.0
 	var best := INF
 	for i in line.size() - 1:
 		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1])))
@@ -170,7 +196,7 @@ static func depth(p: Vector2) -> float:
 
 
 static func inside(p: Vector2) -> Vector2:
-	p.y = clampf(p.y, 70, SIZE.y - 24)
+	p.y = clampf(p.y, cliff(p.x) + 13, SIZE.y - 24)
 	p.x = clampf(p.x, 36, river_x(p.y) - RIVER_HALF - 5)
 	return p
 
@@ -178,7 +204,12 @@ static func inside(p: Vector2) -> Vector2:
 ## Moves a spot out of anything that can't be walked over.
 static func keep_off(spot: Vector2) -> Vector2:
 	spot = _push(spot, CENTRE + Vector2(0, 4), FIRE_R)
-	spot = _push(spot, BAG, 19)
+	if home > 0:
+		spot = _push(spot, HOME + Vector2(0, -14), 52)
+		spot = _push(spot, TABLE, 21)
+		spot = _push(spot, CHEST, 15)
+	else:
+		spot = _push(spot, BAG, 19)
 	for b: Dictionary in BUSHES:
 		spot = _push(spot, b.at, 25)
 	if birdhouse:
@@ -238,6 +269,10 @@ static func set_felled(keys: Array) -> void:
 	_felled.clear()
 	for k: int in keys:
 		_felled[k] = true
+	_sort_trees()
+
+
+static func _sort_trees() -> void:
 	_trees = _all.filter(func(t: Dictionary) -> bool: return not is_felled(t))
 	_cells.clear()
 	for t in _trees:
@@ -266,12 +301,18 @@ static func _grow() -> void:
 		if not _tree_fits(spot):
 			continue
 		var tree := {"at": spot, "size": size, "kind": kind}
-		_trees.append(tree)
 		_all.append(tree)
 		var cell := Vector2i(spot / CELL)
 		if not _cells.has(cell):
 			_cells[cell] = []
 		_cells[cell].append(tree)
+	_all = _all.filter(_in_the_open)
+	_sort_trees()
+
+
+## What grew where the mountain is now, or in the yard of your house, is not there.
+static func _in_the_open(tree: Dictionary) -> bool:
+	return tree.at.y > cliff(tree.at.x) + 30 and not YARD.has_point(tree.at)
 
 
 static func _tree_fits(p: Vector2) -> bool:

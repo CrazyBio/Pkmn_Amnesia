@@ -2,12 +2,14 @@ extends RefCounted
 ## The save lives in user://, apart from game content, so updates never touch it.
 ## It has its own file name: the old dungeon prototype wrote save.json, and that one is left alone.
 
-const VERSION := 3
+const VERSION := 4
+const SKY := preload("res://game/sky.gd")
 const FILE := "user://amnesia.json"
 
 
 static func fresh() -> Dictionary:
-	return {"version": VERSION, "name": "", "friends": [], "bag": {}, "sticks": 0, "bowls": [], "farm": {}, "birdhouse": false}
+	return {"version": VERSION, "name": "", "friends": [], "bag": {}, "sticks": 0, "bowls": [], "farm": {}, "birdhouse": false,
+		"skills": {}, "home": {}, "mine": {}, "hours": SKY.START}
 
 
 static func read(path := FILE) -> Dictionary:
@@ -38,6 +40,13 @@ static func migrate(data: Dictionary) -> Dictionary:
 	if data.get("version", 1) == 2 and data.get("bag", {}).has("wheat"): # there it meant the seeds
 		data.bag.wheat_seed = data.bag.wheat
 		data.bag.erase("wheat")
+	if data.get("farm", {}).get("torches") is Dictionary: # they stood in fixed places; now you put them down yourself
+		var lit := 0
+		for road: String in data.farm.torches:
+			lit += int(data.farm.torches[road])
+		data.farm.torches = []
+		if lit > 0:
+			data.bag.torch = data.bag.get("torch", 0) + lit
 	data.merge(fresh())
 	data.version = VERSION
 	data.friends = data.friends.map(func(dex: float) -> int: return int(dex)) # JSON only knows floats

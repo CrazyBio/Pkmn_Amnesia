@@ -244,13 +244,13 @@ func play() -> void:
 	for id: String in ["farm", "area", "lane"]:
 		while not land.in_way(id).is_empty():
 			land.fell(land.in_way(id)[0])
-	land.roads = ["farm", "lane"]
+	land.roads = ["farm", "door", "lane"]
 	land.made = true
 	land.house = true
 	land.scarecrow = true
 	land.metres = 5
 	for i in land.plots.size():
-		land.plant(i, ["oran", "cheri", "wheat" if i < 8 else "lum"][i % 3])
+		land.plant(i, "wheat" if i < 8 else ["oran", "cheri", "lum"][i % 3])
 		land.plots[i].stage = i % 3
 	land.flowers = range(10)
 	land.assign(0, [1])
@@ -270,32 +270,39 @@ func play() -> void:
 		RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
 	print("BENCH start")
 	var tree: Dictionary = KINDLE.trees_near(Vector2(420, 800))[0]
-	var light := func() -> void:
-		for id: String in FARM.TORCH_ROADS:
-			for i in 3:
-				game.farm.put_torch(id, game.camp)
-	var all_light := func() -> void:
-		for id: String in FARM.TORCH_ROADS:
-			while game.farm.put_torch(id, game.camp)[0]:
-				pass
+	var some := func(many: int) -> void:
+		var left := many
+		for x in range(860, 1300, 48):
+			for y: int in [545, 700, 755, 850, 990]:
+				if left > 0 and game.farm.no_torch(Vector2(x, y)) == "":
+					game.farm.put_torch(Vector2(x, y), game.camp)
+					left -= 1
 	for one: Array in [
 		["berries  ", Vector2(900, 562), func() -> void: game.act(), 0.8],
 		["bag      ", null, func() -> void: game.open_bag(true), 0.6],
 		["next tab ", null, func() -> void: game.menu_box.turn(1), 0.6],
 		["party    ", null, func() -> void: game.open_party(), 1.2],
 		["build    ", null, func() -> void: game.open_build(), 0.6],
-		["torch    ", null, func() -> void: game.farm.put_torch("main", game.camp), 0.6],
-		["nine more", null, light, 0.6],
+		["torch    ", null, func() -> void: some.call(1), 0.6],
+		["nine more", null, func() -> void: some.call(9), 0.6],
+		["take one ", null, func() -> void: game.farm.take_torch(0, game.camp), 0.6],
+		["skills   ", null, func() -> void: game.open_skills(), 0.6],
 		["close    ", null, func() -> void: game.menu_box.close(), 0.6],
 		["cutting  ", tree.at + Vector2(0, 16), func() -> void: game.cut(), 5.0],
 		["it falls ", null, func() -> void: pass, 2.0],
 		["visitor  ", Vector2(740, 640), func() -> void: game.lures[0]._appear(258), 3.5],
 		["birds fly", null, func() -> void: game.birds.flock.map(func(b: Dictionary) -> void: b.time = 99.0), 4.0],
 		["save     ", null, func() -> void: game.keep(), 0.6],
-		["main road", Vector2(850, 585), func() -> void: all_light.call(); game.hollow.goal = Vector2(1300, 560), 3.6],
-		["farm road", KINDLE.road_line("farm")[2], func() -> void: game.hollow.goal = Vector2(1085, 880), 3.2],
+		["main road", Vector2(850, 585), func() -> void: some.call(30); game.hollow.goal = Vector2(1300, 560), 3.6],
+		["farm road", KINDLE.road_line("farm")[2], func() -> void: game.hollow.goal = Vector2(1290, 778), 3.2],
 		["lane     ", KINDLE.road_line("lane")[7], func() -> void: game.hollow.goal = Vector2(1310, 1010), 2.4],
-		["farm     ", Vector2(1190, 938), func() -> void: pass, 2.0],
+		["farm     ", Vector2(1190, 960), func() -> void: pass, 2.0],
+		["tent     ", Vector2(1270, 480), func() -> void: game.home.stage = 1; game.KINDLE.home = 1, 1.5],
+		["sleep    ", null, func() -> void: game.asleep = 0.0; game._sleep_left = 360.0, 6.0],
+		["mountain ", Vector2(700, 230), func() -> void: game.hollow.goal = Vector2(700, 420), 2.0],
+		["visitors ", Vector2(1125, 760), func() -> void: game.wilds.map(func(x: RefCounted) -> void: x.appear(x.KINDS[x.kind][0])), 3.0],
+		["crack    ", Vector2(700, 190), func() -> void: game.mine.open = true; game.cave = game.CAVE.new(); game._go(game.Mode.CAVE), 13.0],
+		["cave     ", null, func() -> void: pass, 8.0],
 	]:
 		if one[1] != null:
 			game.hollow.at = KINDLE.keep_off(one[1])

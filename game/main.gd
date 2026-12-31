@@ -11,14 +11,21 @@ const LURE := preload("res://game/lure.gd")
 const BIRDS := preload("res://game/birds.gd")
 const MENU := preload("res://game/menu.gd")
 const FARM := preload("res://game/farm.gd")
+const SKILLS := preload("res://game/skills.gd")
+const SKY := preload("res://game/sky.gd")
+const HOME := preload("res://game/home.gd")
+const MINE := preload("res://game/mine.gd")
+const WILD := preload("res://game/wild.gd")
+const CAVE := preload("res://game/cave.gd")
 const BENCH := preload("res://game/bench.gd")
 const EVEN_TIME := preload("res://game/even_time.gd")
 const SAVE := preload("res://game/save.gd")
 const WALKER := preload("res://game/walker.gd")
 const PACKS := preload("res://shell/packs.gd")
 
-enum Mode { TITLE, PLAY, NAME, NAMED, HOLLOW, CHECK }
+enum Mode { TITLE, PLAY, NAME, NAMED, HOLLOW, CHECK, CAVE }
 
+const FALLING_ASLEEP := 1.2 # seconds; waking up takes as long
 const DIRECTIONS := {"move_up": Vector2.UP, "move_down": Vector2.DOWN, "move_left": Vector2.LEFT, "move_right": Vector2.RIGHT}
 
 var state: Mode = Mode.TITLE
@@ -32,12 +39,21 @@ var camp := CAMP.new()
 var birds := BIRDS.new()
 var lures: Array[LURE] = [] # one for each bowl
 var farm := FARM.new()
+var skills: Array[SKILLS] = [] # harvesting and mining
+var sky := SKY.new()
+var home := HOME.new()
+var mine := MINE.new()
+var wilds: Array[WILD] = [] # bugs, normal ones, rock and ground ones
+var cave := CAVE.new()
+var asleep := -1.0 # seconds since you lay down, or -1
 var menu_box := MENU.new() # the Bag and Party overlays
 var now := 0.0
 var mode_time := 0.0
 var menu := 0
 
+var _sleep_left := 0.0 # seconds of the world that still go by
 var _said := ""
+var _then := "" # to say when that is over
 var _time := EVEN_TIME.new()
 var _clock := 0 # when the last frame began, in microseconds
 var _unsaved := 0.0 # seconds since something changed on the farm that isn't in the save yet
@@ -98,9 +114,24 @@ func _process(delta: float) -> void:
 		Mode.HOLLOW:
 			if menu_box.open != "":
 				_overlay_input()
-			else:
+			elif asleep < 0:
 				_hollow_input()
-			live(delta, Vector2.ZERO if menu_box.open != "" else Input.get_vector("move_left", "move_right", "move_up", "move_down", 0.3))
+			_sleep(delta)
+			live(delta, Vector2.ZERO if menu_box.open != "" or asleep >= 0 else Input.get_vector("move_left", "move_right", "move_up", "move_down", 0.3))
+		Mode.CAVE:
+			cave.step(delta)
+			if cave.key() == "crumble" and hollow.at.y < KINDLE.cliff(KINDLE.MINE_X) + 80 and cave.t > 0.8: # get away from there
+				hollow.goal = Vector2(KINDLE.MINE_X + 6, KINDLE.cliff(KINDLE.MINE_X) + 88)
+			hollow.walk(Vector2.ZERO, delta)
+			if hollow.goal == null:
+				hollow.heading = Vector2.UP
+			if Input.is_action_just_pressed("act"):
+				cave.next_line()
+			elif Input.is_action_just_pressed("skip"):
+				cave.index = CAVE.CAVE.size() - 1
+				cave.t = 99.0
+			if cave.over():
+				_go(Mode.HOLLOW)
 	top.step(delta)
 	sound.step(self)
 	# In the hollow the bottom screen only draws when camp_view.gd asks for it.
@@ -217,13 +248,29 @@ func enter_hollow() -> void:
 	birds = BIRDS.new()
 	birds.built = save.birdhouse
 	KINDLE.birdhouse = birds.built
+	sky = SKY.new()
+	sky.hours = save.hours
+	home = HOME.new()
+	home.load_from(save)
+	mine = MINE.new()
+	mine.load_from(save)
+	wilds = []
+	for kind: String in WILD.KINDS:
+		wilds.append(WILD.make(kind))
+	asleep = -1.0
+	skills = []
+	for kind: String in SKILLS.KINDS:
+		skills.append(SKILLS.make(kind))
+		skills[-1].load_from(save)
+	_use_skills()
 	menu_box = MENU.new()
 	_said = ""
+	_then = ""
 	keep()
 	if FRIEND.EEVEE in save.friends:
 		friend.join(hollow.at)
 	top.enter_hollow()
-	for dex: int in save.friends + LURE.COMERS.oran + LURE.COMERS.cheri + LURE.COMERS.lum + LURE.COMERS.wheat + [FRIEND.EEVEE]:
+	for dex: int in save.friends + LURE.COMERS.oran + LURE.COMERS.cheri + LURE.COMERS.lum + LURE.COMERS.wheat + WILD.KINDS.bug + WILD.KINDS.normal + WILD.KINDS.rock + WILD.KINDS.bee + [FRIEND.EEVEE]:
 		WALKER.prepare(dex)
 	_go(Mode.HOLLOW)
 
@@ -233,6 +280,11 @@ func keep() -> void:
 	camp.store_in(save)
 	farm.store_in(save)
 	save.birdhouse = birds.built
+	for skill in skills:
+		skill.store_in(save)
+	home.store_in(save)
+	mine.store_in(save)
+	save.hours = sky.hours
 	# Writing a file can take longer than a frame, so that happens next to the game.
 	_save_again = _saving >= 0
 	if not _save_again:
@@ -269,6 +321,10 @@ func _joins(dex: int) -> void:
 ## One moment of the world, which goes on while an overlay is open.
 func live(delta: float, stick: Vector2) -> void:
 	_said_for -= delta
+	if _said_for <= 0 and _then != "":
+		say(_then, 4)
+		_then = ""
+	sky.step(delta)
 	hollow.walk(stick, delta)
 	if hollow.snapped:
 		sound.snap()
@@ -279,21 +335,25 @@ func live(delta: float, stick: Vector2) -> void:
 		_finish(camp.finished)
 	if camp.bag.hash() != before:
 		keep()
-	var looked := farm.version
-	say(farm.step(delta, hollow.at), 5)
+	_work_goes_on(delta)
 	# Growing changes little by little, so that is saved now and then instead of in the middle of every step.
-	if farm.version != looked or _unsaved > 0:
+	if _unsaved > 0:
 		_unsaved += delta
 		if _unsaved > 10:
 			keep()
+	for wild in wilds:
+		match wild.step(delta, farm, mine.open, camp, hollow.at, everyone()):
+			"came":
+				say(WILD.WORDS[wild.kind], 5)
+			"caught":
+				_joins(wild.dex)
+				say(LURE.NAMES[wild.dex] + " trusts you. It joins your party.", 5)
+			"left":
+				say(LURE.NAMES[wild.dex] + " eats and wanders off.")
 	if friend.step(delta, hollow.at, hollow.walking):
 		_joins(FRIEND.EEVEE)
-	var brought := birds.step(delta, party(), camp)
-	if brought != "":
-		say(brought)
-		_unsaved += 0.01 # soon enough
 	for lure in lures:
-		var known := farm.everyone(party())
+		var known := everyone()
 		for other in lures: # nor one that is at the other bowl right now
 			if other != lure and other.phase != LURE.Phase.NONE:
 				known.append(other.dex)
@@ -305,6 +365,70 @@ func live(delta: float, stick: Vector2) -> void:
 				say(LURE.NAMES[lure.dex] + " trusts you. It joins your party.", 5)
 			else:
 				keep()
+
+
+## What goes on by itself: growing, scouting and mining, also while you sleep.
+func _work_goes_on(delta: float) -> void:
+	var looked := farm.version
+	farm.bees = FARM.COMBEE in everyone()
+	say(farm.step(delta, hollow.at), 5)
+	var brought := birds.step(delta, party(), camp)
+	say(brought)
+	var mined := mine.step(delta, camp)
+	if mined != "" and (_said_for <= 0 or mine.cracked()):
+		say(mined, 6 if mine.strikes == MINE.CRACKS_AT else 3)
+	if farm.version != looked or brought != "" or mined != "":
+		_unsaved += 0.01 # soon enough
+	_learn()
+
+
+## Turns what everyone found and harvested into experience.
+func _learn() -> void:
+	for who: RefCounted in [camp, farm, birds, mine]:
+		for what: String in who.earned:
+			for skill in skills:
+				if skill.earn(what):
+					_use_skills()
+					sound.bell()
+					_then = "%s is level %d now." % [SKILLS.KINDS[skill.kind].name, skill.level]
+		who.earned.clear()
+
+
+func _use_skills() -> void:
+	camp.faster = skills[0].faster()
+	camp.double_chance = skills[0].double_chance()
+	farm.double_chance = skills[0].double_chance()
+	camp.double_stones = skills[1].double_chance()
+	mine.faster = skills[1].faster()
+	mine.double_chance = skills[1].double_chance()
+
+
+## While the picture is dark, the time you sleep goes by a second at a time, a part of it in every frame.
+func _sleep(delta: float) -> void:
+	if asleep < 0:
+		return
+	asleep += delta
+	if asleep < FALLING_ASLEEP:
+		return
+	if _sleep_left > 0:
+		asleep = FALLING_ASLEEP
+		for i in 12:
+			var part := minf(_sleep_left, 1.0)
+			_sleep_left -= part
+			sky.step(part)
+			camp.step(part, false)
+			_work_goes_on(part)
+			if _sleep_left <= 0:
+				sky.hours = roundf(sky.hours * 2) / 2
+				keep()
+				say("You slept. It is %s." % sky.words(), 5)
+				break
+	elif asleep > FALLING_ASLEEP * 2:
+		asleep = -1.0
+
+
+func everyone() -> Array:
+	return farm.everyone(party()) + mine.numbers()
 
 
 func say(text: String, seconds := 3.5) -> void:
@@ -331,6 +455,12 @@ func doings() -> Array:
 		return [first]
 	var out := []
 	var not_yet := []
+	var wants: Array = wilds.filter(func(wild: WILD) -> bool: return wild.can_feed(hollow.at)).map(func(wild: WILD) -> Dictionary: return {"id": "wild", "label": "Feed " + LURE.NAMES[wild.dex], "wild": wild})
+	if not camp.any_food():
+		not_yet = wants
+		wants = []
+	for what: Dictionary in home.actions(hollow.at, camp) + mine.actions(hollow.at, farm.roads):
+		(out if _can(what) else not_yet).append(what)
 	for what: Dictionary in farm.actions(hollow.at, camp, party()):
 		(out if _can(what) else not_yet).append(what)
 	if not first.is_empty():
@@ -338,7 +468,7 @@ func doings() -> Array:
 			out.append(first)
 		else:
 			out.push_front(first)
-	return out + not_yet
+	return wants + out + farm.torch_action(hollow.at) + not_yet
 
 
 func _can(what: Dictionary) -> bool:
@@ -350,13 +480,14 @@ func _can(what: Dictionary) -> bool:
 		"raise":
 			return farm.house_needs(camp, party()) == ""
 		"plant":
-			return camp.count("wheat_seed") > 0 if camp.any_berry() == "" and not FARM.is_tree(what.plot) else camp.any_berry() != "" and (not FARM.is_tree(what.plot) or _tree_ready())
+			return _has_seeds(what.plot)
+		"home":
+			return home.needs(camp, hollow.at) == ""
 	return true
 
 
-## A berry and a seed of the same kind.
-func _tree_ready() -> bool:
-	return CAMP.BERRIES.any(func(id: String) -> bool: return camp.count(id) > 0 and camp.count(id + "_seed") > 0)
+func _has_seeds(plot: int) -> bool:
+	return (CAMP.SEEDS if FARM.is_tree(plot) else ["wheat_seed"]).any(func(id: String) -> bool: return camp.count(id) > 0)
 
 
 ## The tree that X cuts down: {id, label, tree}, or empty.
@@ -387,13 +518,44 @@ func _hollow_input() -> void:
 		open_build()
 	elif Input.is_action_just_pressed("party"):
 		open_party()
+	elif Input.is_action_just_pressed("next_tab"):
+		open_skills()
 
 
 func act() -> void:
 	var all := doings()
 	var what: Dictionary = all[0] if not all.is_empty() else {}
 	match what.get("id", ""):
-
+		"wild":
+			if not camp.any_food():
+				say("It looks hungry. You have no berries or wheat with you.", 5)
+				return
+			camp.add(camp.any_berry() if camp.any_berry() != "" else "wheat", -1)
+			what.wild.feed(hollow.at)
+		"home":
+			var short := home.needs(camp, hollow.at)
+			if short == "":
+				_work("home")
+			else:
+				say(short, 5)
+			return
+		"sleep":
+			hollow.goal = null
+			asleep = 0.0
+			_sleep_left = sky.sleep_for() * SKY.HOUR
+			return
+		"crack":
+			hollow.goal = null
+			mine.open = true
+			cave = CAVE.new()
+			keep()
+			_go(Mode.CAVE)
+			return
+		"cave":
+			say("It goes down into the dark. The way in to the dungeons will open here.", 5)
+			return
+		"take":
+			say(farm.take_torch(what.torch, camp))
 		"burn":
 			if FARM.one_of(party(), LURE.COMERS.cheri):
 				_work("burn", what.road)
@@ -411,19 +573,17 @@ func act() -> void:
 			open_build()
 			menu_box.cursor = farm.projects().find("area")
 			return
-		"house", "crate":
+		"house", "crate", "mine", "chest":
 			hollow.goal = null
 			menu_box.show(what.id)
 			return
 		"plant":
-			if FARM.is_tree(what.plot) and not _tree_ready():
-				say("A berry tree takes a berry and a seed of the same kind. Each bush gives its own seeds.", 5)
-			elif camp.any_berry() == "" and camp.count("wheat_seed") < 1:
-				say("You need a berry or wheat seeds to plant.")
+			if not _has_seeds(what.plot):
+				say("A berry tree grows from berry seeds. You sometimes find one when you pick berries." if FARM.is_tree(what.plot) else "You need wheat seeds. Search for them in the deep woods.", 5)
 			else:
 				open_bag(false)
 				menu_box.plot = what.plot
-				menu_box.note = "Choose what to plant."
+				menu_box.note = "Choose which seeds to plant."
 			return
 		"water":
 			if FARM.one_of(party(), LURE.COMERS.oran):
@@ -477,6 +637,7 @@ func _finish(kind: String) -> void:
 			farm.fell(camp.target)
 			top._hollow.fell(camp.target)
 			camp.add("log", logs)
+			camp.earned.append("tree")
 			var left := farm.in_way(farm.plan).size()
 			say("%d logs.%s" % [logs, "" if farm.plan == "" else " %d trees still in the way." % left if left > 0 else " Nothing is in the way any more."], 4.5)
 		"burn":
@@ -486,6 +647,11 @@ func _finish(kind: String) -> void:
 			farm.raise_house(camp)
 			sound.bell()
 			say("The farmhouse stands. Send grass and water Pokémon to work in it.", 6)
+		"home":
+			home.build(camp)
+			hollow.at = KINDLE.keep_off(hollow.at)
+			sound.bell()
+			say(["Your tent stands. The bag has moved here, beside a crafting table and a chest.", "A real house, with a door that shuts.", "A house of stone. It will stand for a long time."][home.stage - 1], 6)
 	keep()
 
 
@@ -494,9 +660,14 @@ func open_build() -> void:
 	menu_box.show("build")
 
 
-func open_bag(by_fire := hollow.at.distance_to(KINDLE.BAG) < CAMP.BAG_REACH) -> void:
+func open_bag(by_fire := hollow.at.distance_to(KINDLE.bench()) < CAMP.BAG_REACH) -> void:
 	hollow.goal = null
 	menu_box.show_bag(by_fire)
+
+
+func open_skills() -> void:
+	hollow.goal = null
+	menu_box.show("skills")
 
 
 func open_party() -> void:
@@ -505,9 +676,11 @@ func open_party() -> void:
 
 
 func menu_entries() -> Array:
-	var out := menu_box.entries(camp, party(), farm)
+	var out := menu_box.entries(camp, party(), farm, home.chest, mine)
 	if menu_box.open == "build" and not birds.built:
 		out.append("birdhouse")
+	if menu_box.open == "build" and not home.finished():
+		out.append("home")
 	return out
 
 
@@ -568,6 +741,8 @@ func use_chosen() -> void:
 
 ## Does what the button in the overlay says. Returns [did it work, what to say].
 func _choose(entry: Variant) -> Array:
+	if entry is int and menu_box.open == "mine":
+		return mine.assign(menu_box.cursor, party())
 	if entry is int:
 		return farm.assign(menu_box.cursor, party())
 	var id: String = entry
@@ -576,7 +751,7 @@ func _choose(entry: Variant) -> Array:
 	match menu_box.open:
 		"build":
 			if id == "birdhouse":
-				var missing := birds.needs(camp, farm.everyone(party()), hollow.at)
+				var missing := birds.needs(camp, everyone(), hollow.at)
 				if missing != "":
 					return [false, missing]
 				birds.build(camp)
@@ -593,12 +768,20 @@ func _choose(entry: Variant) -> Array:
 				return made
 			if id == "house":
 				return [false, "Stand by the pegs on the farm and build it there."]
-			if id.begins_with("torch_"):
-				return farm.put_torch(id.trim_prefix("torch_"), camp)
+			if id == "home":
+				var short := home.needs(camp, hollow.at)
+				if short != "":
+					return [false, short]
+				menu_box.close()
+				_work("home")
+				return [false, ""]
 			farm.point_out(id)
 			return [true, ""]
 		"house":
 			return farm.dig(camp, party())
+		"chest":
+			var out: bool = menu_box.tab == 0
+			return [true, "%d %s %s." % [home.move(id, camp, out), CAMP.ITEMS[id].name, "into your bag" if out else "into the chest"]]
 		"crate": # all of one kind at once
 			var taking: bool = menu_box.tab == 0
 			var amount: int = farm.crate.get(id, 0) if taking else camp.count(id)
@@ -607,15 +790,19 @@ func _choose(entry: Variant) -> Array:
 			farm.version += 1
 			return [true, "%d %s %s." % [amount, CAMP.ITEMS[id].name, "into your bag" if taking else "into the crate"]]
 	if menu_box.plot >= 0:
-		if FARM.is_tree(menu_box.plot):
-			if camp.count(id + "_seed") < 1:
-				return [false, "You have no %s." % CAMP.ITEMS[id + "_seed"].name]
-			camp.add(id + "_seed", -1)
 		camp.add(id, -1)
-		farm.plant(menu_box.plot, "wheat" if id == "wheat_seed" else id)
+		farm.plant(menu_box.plot, id.trim_suffix("_seed"))
 		menu_box.close()
 		say("Planted. Now it needs water.")
 		return [true, ""]
+	if id == "torch":
+		var ahead := hollow.at + hollow.heading * 18 # in front of you if it can, or else where you stand
+		var put := farm.put_torch(ahead if farm.no_torch(ahead) == "" else hollow.at, camp)
+		if put[0]:
+			hollow.at = KINDLE.keep_off(hollow.at)
+			menu_box.close()
+			say(put[1])
+		return put
 	return camp.use(id, hollow.at)
 
 
@@ -623,10 +810,12 @@ func tap_top(at: Vector2) -> void:
 	match state:
 		Mode.PLAY:
 			story.next_line()
+		Mode.CAVE:
+			cave.next_line()
 		Mode.HOLLOW:
 			if menu_box.open != "":
 				menu_box.close()
-			else:
+			elif asleep < 0:
 				hollow.goal = top.to_map(at)
 
 
@@ -667,6 +856,8 @@ func caption() -> String:
 			return naming.text + ". Yes. That was it." if mode_time < 2.2 else ""
 		Mode.HOLLOW:
 			return _said if _said_for > 0 else friend.line()
+		Mode.CAVE:
+			return cave.caption()
 	return ""
 
 
@@ -677,7 +868,10 @@ func blackout() -> float:
 		Mode.NAMED:
 			return smoothstep(2.2, 3.4, mode_time)
 		Mode.HOLLOW:
-			return 1.0 - smoothstep(0.0, 0.8, mode_time)
+			var sleeping := clampf(minf(asleep, FALLING_ASLEEP * 2 - asleep) / FALLING_ASLEEP * 1.15, 0, 1) if asleep >= 0 else 0.0
+			return maxf(1.0 - smoothstep(0.0, 0.8, mode_time), sleeping)
+		Mode.CAVE:
+			return cave.blackout()
 	return 0.0
 
 

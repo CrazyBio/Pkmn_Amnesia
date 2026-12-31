@@ -9,25 +9,27 @@ const ITEMS := {
 	"lum": {"name": "Lum Berries", "tab": "Food", "text": "Green. Grass Pokémon like them."},
 	"wheat": {"name": "Wheat", "tab": "Food", "text": "From your farm. Birds like it."},
 	"stick": {"name": "Sticks", "tab": "Crafting", "text": "Put them round the fire. Each one helps a Pokémon trust you."},
-	"log": {"name": "Logs", "tab": "Crafting", "text": "For crafting, at your bag by the campfire."},
-	"stone": {"name": "Stones", "tab": "Crafting", "text": "For crafting, at your bag by the campfire."},
+	"log": {"name": "Logs", "tab": "Crafting", "text": "For crafting, at your bag or your crafting table."},
+	"stone": {"name": "Stones", "tab": "Crafting", "text": "For crafting, and for a house of stone."},
+	"torch": {"name": "Torches", "tab": "Crafting", "text": "Stand where you want the light and use one. A picks it up again."},
 	"plank": {"name": "Planks", "tab": "Crafting", "text": "For building. Treecko and Chimchar help with that."},
 	"scarecrow": {"name": "Scarecrow", "tab": "Crafting", "text": "Put it up on your farm to keep the beds safe."},
-	"oran_seed": {"name": "Oran Seeds", "tab": "Crafting", "text": "With an Oran Berry, one grows a tree beside a farm road."},
-	"cheri_seed": {"name": "Cheri Seeds", "tab": "Crafting", "text": "With a Cheri Berry, one grows a tree beside a farm road."},
-	"lum_seed": {"name": "Lum Seeds", "tab": "Crafting", "text": "With a Lum Berry, one grows a tree beside a farm road."},
-	"wheat_seed": {"name": "Wheat Seeds", "tab": "Crafting", "text": "From the deep woods. Plant them in a bed on your farm."},
+	"oran_seed": {"name": "Oran Seeds", "tab": "Crafting", "text": "Grows a berry tree at one of the holes round your farmhouse."},
+	"cheri_seed": {"name": "Cheri Seeds", "tab": "Crafting", "text": "Grows a berry tree at one of the holes round your farmhouse."},
+	"lum_seed": {"name": "Lum Seeds", "tab": "Crafting", "text": "Grows a berry tree at one of the holes round your farmhouse."},
+	"wheat_seed": {"name": "Wheat Seeds", "tab": "Crafting", "text": "From the deep woods. Sow them in the beds of your farm."},
 	"flower": {"name": "Flower Seeds", "tab": "Crafting", "text": "Plant them beside the roads. Each one helps the farm."},
 	"bowl": {"name": "Bowl", "tab": "Crafting", "text": "Put it by the campfire and fill it with berries or wheat."},
 }
 const WORDS := {
-	"river": "Searching...", "tree": "Searching...", "woods": "Searching...", "cut": "Cutting...", "burn": "Burning...", "build": "Building...",
+	"river": "Searching...", "tree": "Searching...", "woods": "Searching...", "cut": "Cutting...", "burn": "Burning...", "build": "Building...", "home": "Building...",
 }
 const SEARCHES := ["river", "tree", "woods"] # these start again by themselves
-const QUICKEST := 2.0 # seconds; no number of helpers makes a search shorter
-const TIMES := {"river": 10.0, "tree": 10.0, "woods": 10.0, "cut": 5.0, "burn": 5.0, "build": 8.0}
+const QUICKEST := 1.0 # seconds; nothing makes a search shorter
+const TIMES := {"river": 10.0, "tree": 10.0, "woods": 10.0, "cut": 5.0, "burn": 5.0, "build": 8.0, "home": 8.0}
 const RECIPES := {
 	"bowl": {"cost": {"log": 1, "stone": 2}, "makes": 1, "text": "1 log and 2 stones. Two bowls at most."},
+	"torch": {"cost": {"stick": 5, "log": 1}, "makes": 1, "text": "5 sticks and 1 log. Put it wherever you like."},
 	"plank": {"cost": {"log": 1, "stone": 4}, "makes": 4, "text": "1 log and 4 stones make 4 planks."},
 	"scarecrow": {"cost": {"stick": 5, "plank": 2}, "makes": 1, "text": "5 sticks and 2 planks. Keeps the beds safe."},
 }
@@ -61,6 +63,10 @@ var bag := {}
 var sticks := 0
 var bowls: Array[Dictionary] = [] # by the fire: {food: "empty" or a berry, meal: how many of them}
 var helpers := {} # search -> how many Pokémon help with it, each saves a second
+var faster := 0.0 # the part of a search that your skill saves, from skills.gd
+var double_chance := 0.0 # of a double harvest, also from there
+var double_stones := 0.0 # the same for stones
+var earned := [] # what there is experience for
 var bare := {} # bush -> seconds until there are berries again
 var searching := "" # what you are busy with, one of TIMES
 var finished := "" # work other than searching that was done this moment
@@ -125,15 +131,15 @@ func progress() -> float:
 
 ## Seconds that some work takes.
 func time_for(what: String) -> float:
-	return maxf(TIMES[what] - helpers.get(what, 0), QUICKEST)
+	return maxf((TIMES[what] - helpers.get(what, 0)) * (1 - faster if what in SEARCHES else 1.0), QUICKEST)
 
 
 ## What A or the button in the middle does here: {id, label}, or empty.
 func action(player: Vector2, hungry_friend: bool) -> Dictionary:
 	if searching != "":
 		return {"id": "wait", "label": WORDS[searching]}
-	if player.distance_to(KINDLE.BAG) < BAG_REACH:
-		return {"id": "bag", "label": "Open the bag"}
+	if player.distance_to(KINDLE.bench()) < BAG_REACH:
+		return {"id": "bag", "label": "Craft" if KINDLE.home > 0 else "Open the bag"}
 	for i: int in _bowls_from(player):
 		if player.distance_to(KINDLE.BOWLS[i]) >= BOWL_REACH:
 			break
@@ -178,11 +184,14 @@ static func tree_at(player: Vector2) -> Dictionary:
 
 func pick(bush: String) -> String:
 	bare[bush] = REGROW
-	add(bush, PICKED)
+	var amount := PICKED * (2 if double_chance > 0 and dice.randf() < double_chance else 1)
+	add(bush, amount)
+	earned.append("harvest")
 	if dice.randf() < SEED_CHANCE:
 		add(bush + "_seed", 1)
-		return "%d %s, and a seed!" % [PICKED, ITEMS[bush].name]
-	return "%d %s." % [PICKED, ITEMS[bush].name]
+		earned.append("seed")
+		return "%d %s, and a seed!" % [amount, ITEMS[bush].name]
+	return "%d %s." % [amount, ITEMS[bush].name]
 
 
 ## Starts something that takes a while: a search, or work on `on`.
@@ -209,7 +218,7 @@ func step(delta: float, walking: bool) -> String:
 		return ""
 	var where := searching
 	searching = ""
-	if where in ["cut", "burn", "build"]:
+	if where in ["cut", "burn", "build", "home"]:
 		finished = where
 		return ""
 	search(where) # and on to the next one, until you walk away
@@ -228,6 +237,8 @@ func _find(where: String) -> String:
 		return "You find nothing this time."
 	var id := "stone"
 	var amount := dice.randi_range(1, MOST)
+	if where == "river" and double_stones > 0 and dice.randf() < double_stones:
+		amount *= 2
 	if where == "tree":
 		id = "stick"
 		if dice.randf() < LOG_CHANCE:
@@ -238,6 +249,7 @@ func _find(where: String) -> String:
 
 func _found(id: String, amount: int) -> String:
 	add(id, amount)
+	earned.append({"flower": "seed", "wheat_seed": "seed", "stone": "stone"}.get(id, "item"))
 	var thing: String = ITEMS[id].name.to_lower()
 	return "You find %d %s." % [amount, thing if amount > 1 else thing.trim_suffix("s")]
 

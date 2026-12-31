@@ -1,0 +1,174 @@
+extends RefCounted
+## Wild Pokémon that come for what you made: bugs for the berry trees, normal ones for the crops, rock and ground ones
+## once the cave is open. They walk about for a while. Give one something to eat and it may stay. No drawing.
+
+const KINDLE := preload("res://game/kindle.gd")
+const CAMP := preload("res://game/camp.gd")
+const FARM := preload("res://game/farm.gd")
+
+const EVERY := 15.0
+const CHANCE := 0.05
+const PER_FLOWER := 0.001 # for the bee, instead of CHANCE
+const KINDS := {
+	"bug": [10, 13, 165, 265, 543],
+	"normal": [52, 440, 190, 327, 531],
+	"rock": [74, 95, 207, 299, 524],
+	"bee": [FARM.COMBEE],
+}
+const WORDS := {"bug": "Something rustles in the berry trees.", "normal": "Something walks between the crops.", "rock": "Something heavy moves through the hollow.", "bee": "Something hums between the flowers."}
+const STAYS := 75.0 # seconds that it walks about
+const SPEED := 46.0
+const EAT_TIME := 2.6
+const REACH := 42.0
+const FAR := 190.0
+
+enum Phase { NONE, ROAMING, EATING, JOINING, LEAVING }
+
+var kind := ""
+var phase: Phase = Phase.NONE
+var time := 0.0
+var dex := 0
+var at := Vector2.ZERO
+var heading := Vector2.DOWN
+var moving := false
+var dice := RandomNumberGenerator.new()
+
+var _clock := 0.0
+var _goal := Vector2.ZERO
+var _pause := 0.0
+var _flowers: Array = [] # the ones that are planted
+
+
+static func make(what: String) -> RefCounted:
+	var out: RefCounted = load("res://game/wild.gd").new()
+	out.kind = what
+	return out
+
+
+func here() -> bool:
+	return phase != Phase.NONE
+
+
+## Whether there is a reason for this kind to come.
+func draws(farm: FARM, cave: bool) -> bool:
+	match kind:
+		"bug":
+			return range(FARM.BEDS.size(), farm.plots.size()).any(func(i: int) -> bool: return farm.plots[i].what != "")
+		"normal":
+			return range(FARM.BEDS.size()).any(func(i: int) -> bool: return farm.plots[i].what != "")
+		"bee":
+			return not farm.flowers.is_empty()
+	return cave
+
+
+func chance(farm: FARM) -> float:
+	return PER_FLOWER * farm.flowers.size() if kind == "bee" else CHANCE
+
+
+## `owned` holds everyone you have. Returns "came", "caught", "left" or "".
+func step(delta: float, farm: FARM, cave: bool, camp: CAMP, player: Vector2, owned: Array) -> String:
+	time += delta
+	moving = false
+	if draws(farm, cave):
+		_clock += delta
+		if _clock >= EVERY:
+			_clock -= EVERY
+			var left: Array = KINDS[kind].filter(func(n: int) -> bool: return n not in owned)
+			if phase == Phase.NONE and not left.is_empty() and dice.randf() < chance(farm):
+				_flowers = farm.flowers
+				appear(left[dice.randi_range(0, left.size() - 1)])
+				return "came"
+	else:
+		_clock = 0.0
+	match phase:
+		Phase.ROAMING:
+			_pause -= delta
+			if _pause <= 0 and _move(_goal, SPEED, delta):
+				_pause = dice.randf_range(1.2, 3.5)
+				_goal = _spot()
+			if player.distance_to(at) < REACH: # it stops and looks at you
+				moving = false
+				heading = at.direction_to(player)
+			if time > STAYS:
+				_go(Phase.LEAVING)
+				_goal = at + Vector2(FAR, 0).rotated(dice.randf_range(0, TAU))
+		Phase.EATING:
+			if time > EAT_TIME:
+				var stays := dice.randf() < camp.trust()
+				_go(Phase.JOINING if stays else Phase.LEAVING)
+				_goal = at + Vector2(FAR, 0).rotated(dice.randf_range(0, TAU))
+				return "caught" if stays else "left"
+		Phase.JOINING:
+			if _move(player + Vector2(34 * signf(at.x - player.x), 4), 90, delta):
+				heading = at.direction_to(player)
+			if time > 4:
+				_go(Phase.NONE)
+		Phase.LEAVING:
+			_move(_goal, 95, delta)
+			if time > 2:
+				_go(Phase.NONE)
+	return ""
+
+
+func appear(number: int) -> void:
+	dex = number
+	at = _spot()
+	_goal = _spot()
+	_pause = 1.0
+	_go(Phase.ROAMING)
+
+
+func can_feed(player: Vector2) -> bool:
+	return phase == Phase.ROAMING and player.distance_to(at) < REACH
+
+
+func feed(player: Vector2) -> void:
+	heading = at.direction_to(player)
+	_go(Phase.EATING)
+
+
+func shown() -> float:
+	match phase:
+		Phase.NONE:
+			return 0.0
+		Phase.ROAMING:
+			return clampf(time / 1.0, 0, 1)
+		Phase.JOINING:
+			return clampf((4 - time) / 0.6, 0, 1)
+		Phase.LEAVING:
+			return clampf((2 - time) / 0.8, 0, 1)
+	return 1.0
+
+
+## Somewhere it likes to be, where it can stand.
+func _spot() -> Vector2:
+	var out := KINDLE.START
+	match kind:
+		"bug":
+			out = FARM.TREE_SPOTS[dice.randi_range(0, FARM.TREE_SPOTS.size() - 1)] + Vector2(dice.randf_range(-26, 26), dice.randf_range(12, 26))
+		"normal":
+			out = FARM.BEDS[dice.randi_range(0, FARM.BEDS.size() - 1)] + Vector2(29, dice.randf_range(-22, 22))
+		"bee":
+			if not _flowers.is_empty():
+				out = FARM.FLOWER_SPOTS[_flowers[dice.randi_range(0, _flowers.size() - 1)]].at + Vector2(dice.randf_range(-20, 20), 12)
+		"rock": # anywhere in the open: by the mountain, the fire or the road
+			var places := [Vector2(KINDLE.MINE_X, 235), KINDLE.CENTRE + Vector2(0, 110), Vector2(1000, 540), Vector2(500, 330), Vector2(1080, 420)]
+			out = places[dice.randi_range(0, places.size() - 1)] + Vector2(dice.randf_range(-60, 60), dice.randf_range(-24, 24))
+	return KINDLE.inside(KINDLE.keep_off(out))
+
+
+func _go(next: Phase) -> void:
+	phase = next
+	time = 0.0
+
+
+func _move(to: Vector2, speed: float, delta: float) -> bool:
+	if at.distance_to(to) < 5:
+		return true
+	var was := at
+	at = KINDLE.toward(at, to, speed * delta)
+	if at.distance_to(was) < speed * delta * 0.2: # stuck behind something: somewhere else, then
+		return true
+	moving = true
+	heading = at.direction_to(to)
+	return false

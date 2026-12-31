@@ -4,6 +4,7 @@ extends RefCounted
 const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
 const FARM := preload("res://game/farm.gd")
+const MINE := preload("res://game/mine.gd")
 
 const PANEL := Rect2(22, 22, 368, 278)
 const CROSS := Rect2(354, 28, 30, 30)
@@ -11,7 +12,7 @@ const USE := Rect2(294, 254, 84, 36)
 const COLUMNS := 4
 const ROWS := 2
 
-var open := "" # "", "bag", "party", "build" (what to make in the hollow), "house" or "crate"
+var open := "" # "", "bag", "party", "build" (what to make in the hollow), "skills", "house", "crate", "mine" or "chest"
 var plot := -1 # the bed or tree spot you are choosing a berry for
 var at_camp := false # opened at the bag by the fire, where you can craft
 var tab := 0
@@ -42,20 +43,31 @@ func tabs() -> Array:
 	if plot >= 0:
 		return [] # only what can be planted
 	match open:
-		"party", "build":
+		"party", "build", "mine":
 			return []
+		"skills":
+			return ["Harvesting", "Mining"]
 		"house":
 			return ["Workers", "Build"]
 		"crate":
 			return ["Crate", "Bag"]
+		"chest":
+			return ["Chest", "Bag"]
 	return ["Food", "Crafting", "Craft"] if at_camp else ["Food", "Crafting"]
 
 
 ## What the open tab holds: item ids, "make_" and an item id, projects, or Pokémon numbers.
-func entries(camp: CAMP, party: Array, farm: FARM) -> Array:
+func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = null) -> Array:
 	match open:
 		"party":
 			return party
+		"skills":
+			return []
+		"mine":
+			return mine.numbers() + MINE.eligible(party)
+		"chest":
+			var held: Dictionary = chest if tab == 0 else camp.bag
+			return CAMP.ITEMS.keys().filter(func(id: String) -> bool: return held.get(id, 0) > 0)
 		"build":
 			return farm.projects()
 		"house":
@@ -66,7 +78,7 @@ func entries(camp: CAMP, party: Array, farm: FARM) -> Array:
 			var there: Dictionary = farm.crate if tab == 0 else camp.bag
 			return (CAMP.BERRIES + CAMP.SEEDS + ["wheat", "wheat_seed"]).filter(func(id: String) -> bool: return there.get(id, 0) > 0)
 	if plot >= 0:
-		var things: Array = CAMP.BERRIES if FARM.is_tree(plot) else CAMP.BERRIES + ["wheat_seed"]
+		var things: Array = CAMP.SEEDS if FARM.is_tree(plot) else ["wheat_seed"]
 		return things.filter(func(id: String) -> bool: return camp.count(id) > 0)
 	if tab == 2:
 		return CAMP.RECIPES.keys().map(func(id: String) -> String: return "make_" + id)

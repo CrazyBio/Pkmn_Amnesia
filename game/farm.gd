@@ -9,31 +9,30 @@ const BUILDERS := [252, 390] # Treecko and Chimchar
 const HOUSE_COST := {"plank": 24}
 const DITCH_COST := {"stick": 10, "log": 5} # for one metre
 const METRES := 5
-const METRE := 46.0
-const DITCH_Y := 937.0
-const TORCH_COST := {"stick": 5, "log": 1} # for one metre of road, which is one torch
-const TORCH_ROADS := ["main", "farm", "lane"]
-const TORCH_FROM := 836.0 # the main road starts where the soil round the fire ends
-const TORCH_ASIDE := 11.0 # from the edge of the road
+const BEE_CYCLE := 45.0 # with a Combee
+const COMBEE := 415
+const METRE := 58.0
+const DITCH_Y := 899.0
+const TORCH_ROOM := 24.0 # between two torches
 
-const AREA := Rect2(945, 800, 355, 250)
-const HOUSE := Vector2(1000, 880)
-const CRATE := Vector2(1058, 900)
-const SCARECROW := Vector2(1199, 884)
+const AREA := Rect2(968, 596, 325, 166) # the farmhouse and the berry trees, between the two roads
+const FIELD := Rect2(985, 806, 322, 182) # the crops, inside the second road
+const HOUSE := Vector2(1125, 658)
+const CRATE := Vector2(1176, 686)
+const SCARECROW := Vector2(1175, 842)
 const BEDS := [ # from the river inwards, above and below the channel
-	Vector2(1268, 908), Vector2(1268, 966), Vector2(1222, 908), Vector2(1222, 966),
-	Vector2(1176, 908), Vector2(1176, 966), Vector2(1130, 908), Vector2(1130, 966),
+	Vector2(1262, 870), Vector2(1262, 928), Vector2(1204, 870), Vector2(1204, 928),
+	Vector2(1146, 870), Vector2(1146, 928), Vector2(1088, 870), Vector2(1088, 928),
 ]
 const TREE_SPOTS := [
-	{"at": Vector2(910, 675), "road": "farm"}, {"at": Vector2(1005, 640), "road": "farm"},
-	{"at": Vector2(960, 745), "road": "farm"}, {"at": Vector2(1060, 718), "road": "farm"},
-	{"at": Vector2(1130, 1050), "road": "lane"}, {"at": Vector2(1200, 1050), "road": "lane"},
+	Vector2(1004, 668), Vector2(1059, 676), Vector2(1004, 738), Vector2(1062, 742),
+	Vector2(1222, 652), Vector2(1272, 660), Vector2(1196, 740), Vector2(1256, 736),
 ]
 const FLOWER_SPOTS := [
 	{"at": Vector2(800, 614), "road": "main"}, {"at": Vector2(845, 545), "road": "main"},
-	{"at": Vector2(1115, 578), "road": "main"}, {"at": Vector2(1240, 580), "road": "main"},
-	{"at": Vector2(906, 622), "road": "farm"}, {"at": Vector2(978, 610), "road": "farm"}, {"at": Vector2(1116, 800), "road": "farm"},
-	{"at": Vector2(1050, 975), "road": "lane"}, {"at": Vector2(1165, 1044), "road": "lane"}, {"at": Vector2(1252, 1044), "road": "lane"},
+	{"at": Vector2(1000, 594), "road": "main"}, {"at": Vector2(1110, 506), "road": "main"},
+	{"at": Vector2(919, 640), "road": "farm"}, {"at": Vector2(921, 700), "road": "farm"}, {"at": Vector2(1060, 804), "road": "farm"},
+	{"at": Vector2(917, 830), "road": "lane"}, {"at": Vector2(1110, 1040), "road": "lane"}, {"at": Vector2(1230, 1040), "road": "lane"},
 ]
 
 const CYCLE := 60.0 # seconds of growing after each watering
@@ -62,12 +61,14 @@ var plots: Array[Dictionary] = [] # the beds, then the tree spots
 var flowers: Array = [] # numbers of the spots that have one
 var crate := {}
 var hands: Array[Dictionary] = [] # Pokémon that work here
-var torches := {} # road -> how many metres are lit
+var torches: Array[Vector2] = [] # where you put them
+var double_chance := 0.0 # of a double harvest, from skills.gd
+var bees := false # a Combee of yours makes everything grow faster
+var earned := [] # what there is experience for, see skills.gd
 var version := 0 # goes up when something looks different
 var dice := RandomNumberGenerator.new()
 
 static var _in_way := {} # road or area -> every tree that ever stood in it
-static var _torch_spots := {}
 
 
 func _init() -> void:
@@ -88,10 +89,9 @@ func load_from(save: Dictionary) -> void:
 	scarecrow = f.get("scarecrow", false)
 	metres = clampi(int(f.get("metres", 0)), 0, METRES)
 	plan = f.get("plan", "")
-	torches = {}
-	for id: String in f.get("torches", {}):
-		if id in TORCH_ROADS:
-			torches[id] = clampi(int(f.torches[id]), 0, torch_spots(id).size())
+	torches = []
+	for at: Array in f.get("torches", []):
+		torches.append(Vector2(at[0], at[1]))
 	flowers = f.get("flowers", []).map(func(i: float) -> int: return int(i))
 	crate = {}
 	for id: String in f.get("crate", {}):
@@ -102,12 +102,19 @@ func load_from(save: Dictionary) -> void:
 	hands = []
 	for dex: float in f.get("hands", []):
 		_hire(int(dex))
+	if "farm" in roads and "door" not in roads:
+		roads.append("door")
+	# The farm lay elsewhere before 0.13.0. What you had made stays made, so trees that are in the way now are gone.
+	for id: String in roads + (["area"] if made else []):
+		for tree: Dictionary in _all_in_way(id):
+			if KINDLE.key(tree) not in felled:
+				felled.append(KINDLE.key(tree))
 	_tell_land()
 
 
 func store_in(save: Dictionary) -> void:
 	save.farm = {"felled": felled.duplicate(), "roads": roads.duplicate(), "made": made, "house": house, "scarecrow": scarecrow,
-		"metres": metres, "plan": plan, "torches": torches.duplicate(), "flowers": flowers.duplicate(), "crate": crate.duplicate(), "plots": plots.duplicate(true),
+		"metres": metres, "plan": plan, "torches": torches.map(func(at: Vector2) -> Array: return [at.x, at.y]), "flowers": flowers.duplicate(), "crate": crate.duplicate(), "plots": plots.duplicate(true),
 		"hands": hands.map(func(h: Dictionary) -> int: return h.dex)}
 
 
@@ -124,8 +131,8 @@ func _tell_land() -> void:
 		KINDLE.blocks.append([SCARECROW, 8.0])
 	for i in TREE_SPOTS.size():
 		if plots[BEDS.size() + i].what != "":
-			KINDLE.blocks.append([TREE_SPOTS[i].at, 10.0])
-	for at in lit():
+			KINDLE.blocks.append([TREE_SPOTS[i], 10.0])
+	for at in torches:
 		KINDLE.blocks.append([at, 5.0])
 
 
@@ -146,7 +153,7 @@ func everyone(party: Array) -> Array:
 
 # --- Clearing and roads ---
 
-## What there is to make, in order: "farm" and "lane" are roads, "area" is the farm itself, "torch_" and a road its light.
+## What there is to make, in order: "farm", "lane" and "mine" are roads, "area" is the place for the farmhouse.
 func projects() -> Array:
 	var out := []
 	if "farm" not in roads:
@@ -158,27 +165,34 @@ func projects() -> Array:
 			out.append("house")
 		if "lane" not in roads:
 			out.append("lane")
-	for id: String in TORCH_ROADS:
-		if (id == "main" or id in roads) and torches.get(id, 0) < torch_spots(id).size():
-			out.append("torch_" + id)
+	if "mine" not in roads:
+		out.append("mine")
 	return out
 
 
 ## The trees that must go first.
 func in_way(id: String) -> Array:
+	return _all_in_way(id).filter(func(t: Dictionary) -> bool: return not KINDLE.is_felled(t))
+
+
+static func _all_in_way(id: String) -> Array:
 	if not _in_way.has(id):
 		_in_way[id] = KINDLE.all_trees().filter(func(t: Dictionary) -> bool: return _blocks(id, t.at))
-	return _in_way[id].filter(func(t: Dictionary) -> bool: return not KINDLE.is_felled(t))
+	return _in_way[id]
 
 
-func _blocks(id: String, at: Vector2) -> bool:
+static func _blocks(id: String, at: Vector2) -> bool:
 	if id == "area":
 		return AREA.grow(16).has_point(at)
 	if not KINDLE.ROADS.has(id):
 		return false
 	if KINDLE.gap_to_road(id, at) < 38:
 		return true
-	return (TREE_SPOTS + FLOWER_SPOTS).any(func(s: Dictionary) -> bool: return s.road == id and s.at.distance_to(at) < 32)
+	if id == "lane" and FIELD.grow(14).has_point(at):
+		return true
+	if id == "mine" and absf(at.x - KINDLE.MINE_X) < 145 and at.y < 318:
+		return true
+	return FLOWER_SPOTS.any(func(s: Dictionary) -> bool: return s.road == id and s.at.distance_to(at) < 32)
 
 
 func point_out(id: String) -> void:
@@ -193,6 +207,8 @@ func fell(tree: Dictionary) -> void:
 
 func burn(id: String) -> void:
 	roads.append(id)
+	if id == "farm":
+		roads.append("door")
 	if plan == id:
 		plan = ""
 	_tell_land()
@@ -254,104 +270,48 @@ func dig(camp: CAMP, party: Array) -> Array:
 	return [true, "Metre %d of %d, from the river inwards." % [metres, METRES]]
 
 
-# --- Torches ---
-
-## Lights the next metre of a road, from the fire outwards.
-func put_torch(id: String, camp: CAMP) -> Array:
-	var all := torch_spots(id).size()
-	if torches.get(id, 0) >= all:
-		return [false, "This road is lit from end to end."]
-	if not can_pay(camp, TORCH_COST):
-		return [false, "One metre takes 5 sticks and 1 log. You have %d and %d." % [camp.count("stick"), camp.count("log")]]
-	pay(camp, TORCH_COST)
-	torches[id] = torches.get(id, 0) + 1
-	_tell_land()
-	if torches[id] == all:
-		return [true, "The whole road is lit."]
-	return [true, "Metre %d of %d is lit. You have %d sticks and %d logs left." % [torches[id], all, camp.count("stick"), camp.count("log")]]
-
+# --- Torches: you make them and put them where you like ---
 
 ## Where torches burn.
 func lit() -> Array[Vector2]:
-	var out: Array[Vector2] = []
-	for id: String in TORCH_ROADS:
-		out.append_array(torch_spots(id).slice(0, torches.get(id, 0)))
-	return out
+	return torches
 
 
-## The places for torches along a road, one for each metre, on both sides in turn.
-static func torch_spots(id: String) -> Array:
-	if _torch_spots.is_empty():
-		var taken := []
-		for road: String in TORCH_ROADS:
-			_torch_spots[road] = _spread(road, taken)
-	return _torch_spots[id]
+## Why there can't be a torch here, or "".
+func no_torch(at: Vector2) -> String:
+	if KINDLE.keep_off(at).distance_to(at) > 1 or KINDLE.inside(at).distance_to(at) > 1:
+		return "Something is in the way here."
+	if torches.any(func(t: Vector2) -> bool: return t.distance_to(at) < TORCH_ROOM):
+		return "There is a torch here already."
+	if range(plots.size()).any(func(i: int) -> bool: return usable(i) and Rect2(place(i) - Vector2(22, 17), Vector2(44, 34)).has_point(at)):
+		return "Something is going to grow here."
+	return ""
 
 
-static func _middle(id: String) -> PackedVector2Array:
-	if id != "main":
-		return KINDLE.road_line(id)
-	var line := PackedVector2Array()
-	for i in 41:
-		var x := lerpf(TORCH_FROM, KINDLE.ROAD_END - 8, i / 40.0)
-		line.append(Vector2(x, KINDLE.road_y(x)))
-	return line
+func put_torch(at: Vector2, camp: CAMP) -> Array:
+	var why := no_torch(at)
+	if why != "":
+		return [false, why]
+	camp.add("torch", -1)
+	torches.append(at.round())
+	_tell_land()
+	return [true, "It burns. You have %d more." % camp.count("torch")]
 
 
-static func _spread(id: String, taken: Array) -> Array:
-	var line := _middle(id)
-	var length := 0.0
-	for i in line.size() - 1:
-		length += line[i].distance_to(line[i + 1])
-	var count := maxi(1, roundi(length / METRE))
-	var aside: float = TORCH_ASIDE + (KINDLE.ROAD_HALF if id == "main" else KINDLE.NEW_ROAD_HALF)
-	var out := []
-	for i in count:
-		var side := 1.0 if i % 2 else -1.0
-		var best: Variant = null
-		for k in int(length / 6) * 2: # further along the road if something is in the way, first a little
-			var along := (i + 0.5) * length / count + (k + 1) / 2 * 6 * (1 if k % 2 else -1)
-			for way: float in [side, -side]:
-				if best == null and along >= 0 and along <= length:
-					var at := _beside(line, along, way * aside)
-					if _free(at, taken):
-						best = at
-		if best != null: # always so with these roads: the tests check it
-			out.append(best)
-			taken.append(best)
-	return out
+## The nearest torch within reach, or -1.
+func torch_at(player: Vector2) -> int:
+	var best := -1
+	for i in torches.size():
+		if player.distance_to(torches[i]) < 28 and (best < 0 or player.distance_to(torches[i]) < player.distance_to(torches[best])):
+			best = i
+	return best
 
 
-static func _beside(line: PackedVector2Array, along: float, aside: float) -> Vector2:
-	for i in line.size() - 1:
-		var piece := line[i].distance_to(line[i + 1])
-		if along <= piece or i == line.size() - 2:
-			var way := line[i].direction_to(line[i + 1])
-			return (line[i] + way * along + way.orthogonal() * aside).round()
-		along -= piece
-	return line[0]
-
-
-static func _free(at: Vector2, taken: Array) -> bool:
-	if KINDLE.on_first_soil(at, 6) or KINDLE.river_gap(at) < 8:
-		return false
-	for id: String in KINDLE.ROADS:
-		if KINDLE.gap_to_road(id, at) < KINDLE.NEW_ROAD_HALF + 6:
-			return false
-	for b: Vector2 in BEDS:
-		if Rect2(b - Vector2(27, 24), Vector2(54, 48)).has_point(at):
-			return false
-	if absf(at.y - DITCH_Y) < 12 and at.x > 1100:
-		return false
-	for t in KINDLE.all_trees(): # those that go before the road or the farm is made don't count
-		if t.at.distance_to(at) < 24 and not AREA.grow(16).has_point(t.at) and not KINDLE.ROADS.keys().any(func(id: String) -> bool: return KINDLE.gap_to_road(id, t.at) < 38):
-			return false
-	var others := [[HOUSE + Vector2(0, -12), 64.0], [CRATE, 28.0], [SCARECROW, 20.0]]
-	others.append_array(KINDLE.BUSHES.map(func(b: Dictionary) -> Array: return [b.at, 40.0]))
-	others.append_array(FLOWER_SPOTS.map(func(s: Dictionary) -> Array: return [s.at, 20.0]))
-	others.append_array(TREE_SPOTS.map(func(s: Dictionary) -> Array: return [s.at, 26.0]))
-	others.append_array(taken.map(func(t: Vector2) -> Array: return [t, 26.0]))
-	return others.all(func(o: Array) -> bool: return at.distance_to(o[0]) >= o[1])
+func take_torch(i: int, camp: CAMP) -> String:
+	torches.remove_at(i)
+	camp.add("torch", 1)
+	_tell_land()
+	return "The torch is back in your bag."
 
 
 func put_scarecrow(camp: CAMP) -> String:
@@ -364,7 +324,7 @@ func put_scarecrow(camp: CAMP) -> String:
 # --- Growing ---
 
 static func place(i: int) -> Vector2:
-	return BEDS[i] if i < BEDS.size() else TREE_SPOTS[i - BEDS.size()].at
+	return BEDS[i] if i < BEDS.size() else TREE_SPOTS[i - BEDS.size()]
 
 
 static func is_tree(i: int) -> bool:
@@ -372,7 +332,7 @@ static func is_tree(i: int) -> bool:
 
 
 func usable(i: int) -> bool:
-	return house and (not is_tree(i) or TREE_SPOTS[i - BEDS.size()].road in roads)
+	return house and (is_tree(i) or "lane" in roads)
 
 
 func ripe(i: int) -> bool:
@@ -409,18 +369,17 @@ func water(i: int) -> void:
 	version += 1
 
 
-## What you put in the ground for a crop.
-static func sown(crop: String) -> String:
-	return "wheat_seed" if crop == "wheat" else crop
-
-
 ## Empties a ripe plot. Returns {id: amount}.
 func reap(i: int) -> Dictionary:
 	var out := {plots[i].what: TREE_YIELD if is_tree(i) else BED_YIELD}
-	if plots[i].what == "wheat":
+	if double_chance > 0 and dice.randf() < double_chance:
+		out[plots[i].what] *= 2
+	earned.append("harvest")
+	if plots[i].what == "wheat": # what you sowed comes back, that is no find
 		out.wheat_seed = 1
 	elif dice.randf() < CAMP.SEED_CHANCE:
 		out[plots[i].what + "_seed"] = 1
+		earned.append("seed")
 	if is_tree(i): # it stays, and fruits again after one more cycle
 		plots[i].stage = TREE_CYCLES - 1
 		plots[i].wet = false
@@ -445,7 +404,7 @@ func step(delta: float, player: Vector2) -> String:
 		if not p.wet:
 			continue
 		p.time += delta * growth()
-		if p.time < CYCLE:
+		if p.time < (BEE_CYCLE if bees else CYCLE):
 			continue
 		p.time = 0.0
 		p.wet = false
@@ -520,8 +479,8 @@ func _work(h: Dictionary, delta: float) -> void:
 		var got := reap(h.job)
 		for id: String in got:
 			crate[id] = crate.get(id, 0) + got[id]
-		if not is_tree(h.job): # and plants one of them again
-			crate[sown(berry)] -= 1
+		if berry == "wheat": # and sows it again
+			crate.wheat_seed -= 1
 			plant(h.job, berry)
 	else:
 		water(h.job)
@@ -532,8 +491,8 @@ func _work(h: Dictionary, delta: float) -> void:
 
 func actions(player: Vector2, camp: CAMP, party: Array) -> Array:
 	var out := []
-	for id: String in KINDLE.ROADS:
-		if id not in roads and (id == "farm" or made) and in_way(id).is_empty() and KINDLE.gap_to_road(id, player) < 40:
+	for id: String in ["farm", "lane", "mine"]:
+		if id not in roads and (id != "lane" or made) and in_way(id).is_empty() and KINDLE.gap_to_road(id, player) < 40:
 			out.append({"id": "burn", "label": "Burn a path", "road": id})
 	if area_ready() and AREA.has_point(player):
 		out.append({"id": "confirm", "label": "Make the farm here"})
@@ -545,7 +504,7 @@ func actions(player: Vector2, camp: CAMP, party: Array) -> Array:
 		out.append({"id": "crate", "label": "Open the crate"})
 	elif player.distance_to(HOUSE + Vector2(0, 10)) < 60:
 		out.append({"id": "house", "label": "Farmhouse"})
-	if not scarecrow and camp.count("scarecrow") > 0 and AREA.has_point(player):
+	if not scarecrow and camp.count("scarecrow") > 0 and "lane" in roads and FIELD.has_point(player):
 		out.append({"id": "scarecrow", "label": "Put up the scarecrow"})
 	var best := -1
 	for i in plots.size():
@@ -554,7 +513,7 @@ func actions(player: Vector2, camp: CAMP, party: Array) -> Array:
 			best = i
 	if best >= 0:
 		if plots[best].what == "":
-			out.append({"id": "plant", "label": "Plant a berry tree" if is_tree(best) else "Plant", "plot": best})
+			out.append({"id": "plant", "label": "Plant a berry tree" if is_tree(best) else "Sow wheat", "plot": best})
 		elif ripe(best):
 			out.append({"id": "reap", "label": "Harvest", "plot": best})
 		elif thirsty(best):
@@ -565,6 +524,12 @@ func actions(player: Vector2, camp: CAMP, party: Array) -> Array:
 				out.append({"id": "flower", "label": "Plant a flower", "spot": i})
 				break
 	return out
+
+
+## Picking up a torch comes after everything else you could do in the same place.
+func torch_action(player: Vector2) -> Array:
+	var i := torch_at(player)
+	return [] if i < 0 else [{"id": "take", "label": "Take the torch", "torch": i}]
 
 
 func flower_open(i: int) -> bool:

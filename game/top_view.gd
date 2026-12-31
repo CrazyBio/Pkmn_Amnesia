@@ -3,21 +3,22 @@ extends Control
 
 const FOREST := preload("res://game/forest.gd")
 const KINDLE_VIEW := preload("res://game/kindle_view.gd")
+const CAVE_VIEW := preload("res://game/cave_view.gd")
 const SHEET := preload("res://game/sheet.gd")
 const FONT := preload("res://fonts/grenze-latin-400-normal.woff2")
 const BOLD := preload("res://fonts/grenze-latin-700-normal.woff2")
+const LOGO := preload("res://game/logo.png")
 const BONE := Color("efe3cc")
-const MOSS := Color("8fa58a")
 const EMBER := Color("ff8f45")
 
 var game: Node
 
 var _forest := FOREST.new()
 var _hollow := KINDLE_VIEW.new()
+var _cave := CAVE_VIEW.new()
 var _shade := ColorRect.new()
 var _caption := Label.new()
-var _title := Label.new()
-var _subtitle := Label.new()
+var _logo := TextureRect.new()
 var _place := Label.new()
 var _check: Node2D
 var _report := Label.new()
@@ -27,15 +28,21 @@ func _ready() -> void:
 	add_child(_forest)
 	add_child(_hollow)
 	_hollow.visible = false
+	add_child(_cave)
+	_cave.visible = false
 	_shade.set_anchors_preset(PRESET_FULL_RECT)
 	_shade.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_shade)
 	_words(_caption, FONT, 21, BONE, Rect2(38, 300, 564, 48), VERTICAL_ALIGNMENT_BOTTOM)
-	_words(_title, BOLD, 60, BONE, Rect2(0, 44, 640, 64))
-	_words(_subtitle, FONT, 24, MOSS, Rect2(0, 106, 640, 32))
+	_logo.texture = LOGO
+	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_logo.mouse_filter = MOUSE_FILTER_IGNORE
+	_logo.position = Vector2(150, 8)
+	_logo.size = Vector2(340, 146)
+	add_child(_logo)
 	_words(_place, BOLD, 44, BONE, Rect2(0, 38, 640, 56))
-	_title.text = "Pokémon"
-	_subtitle.text = "Amnesia"
 	_place.text = "Kindle Hollow"
 	_caption.modulate.a = 0
 	_place.modulate.a = 0
@@ -74,6 +81,10 @@ func enter_hollow() -> void:
 	_hollow.lures = game.lures
 	_hollow.birds = game.birds
 	_hollow.farm = game.farm
+	_hollow.sky = game.sky
+	_hollow.home = game.home
+	_hollow.mine = game.mine
+	_hollow.wilds = game.wilds
 	_hollow.enter()
 	_place.modulate.a = 0
 
@@ -86,20 +97,24 @@ func step(delta: float) -> void:
 	var m := game.state as int
 	var in_hollow: bool = m == game.Mode.HOLLOW
 	var testing: bool = m == game.Mode.CHECK
-	_hollow.visible = in_hollow
-	_forest.visible = not in_hollow and not testing
-	_title.visible = m == game.Mode.TITLE
-	_subtitle.visible = _title.visible
+	var breaking: bool = m == game.Mode.CAVE and game.cave.key() != "deep" # the wall comes down where you stand
+	_hollow.visible = in_hollow or breaking
+	_hollow.scene = game.cave if breaking else null
+	_cave.visible = m == game.Mode.CAVE and not breaking
+	_forest.visible = not _hollow.visible and not _cave.visible and not testing
+	_logo.visible = m == game.Mode.TITLE
 	_check.visible = testing
 	_report.visible = testing
 	if testing:
 		_report.text = "TOP SCREEN\n" + "\n".join(game.screen_report())
-	elif in_hollow:
+	elif _hollow.visible:
 		_hollow.step(delta, game.now)
+	elif _cave.visible:
+		_cave.show_moment(game.cave.t, game.now)
 	else:
 		var moment: Array = game.moment()
 		_forest.show_moment(moment[0], moment[1], game.now)
-	_shade.color = Color(4 / 255.0, 10 / 255.0, 10 / 255.0, 0.22) if _title.visible else Color(Color("010303"), game.blackout())
+	_shade.color = Color(4 / 255.0, 10 / 255.0, 10 / 255.0, 0.22) if _logo.visible else Color(Color("010303"), game.blackout())
 	var line: String = game.caption()
 	if line != "":
 		_caption.text = line

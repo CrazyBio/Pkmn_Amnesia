@@ -16,6 +16,7 @@ var _strike: AudioStreamPlayer
 var _pops: Array[AudioStreamPlayer] = []
 var _river: AudioStreamPlayer
 var _leaves: AudioStreamPlayer
+var _rumble: AudioStreamPlayer # the mountain
 var _twigs: Array[AudioStreamPlayer] = []
 var _snaps: Array[float] = [] # seconds until each one
 var _struck := -1
@@ -40,10 +41,11 @@ func _ready() -> void:
 	for i in hiss.size():
 		hiss[i] = randf_range(-1, 1)
 	_river = _player(_wav(_gurgle(hiss), true))
+	_rumble = _player(_wav(_filter(noise, 75, 0.8, true), true))
 	_leaves = _player(_wav(_rustle(hiss), true))
 	for i in 3:
 		_twigs.append(_player(_wav(_twig(1500 + i * 420))))
-	for loop: AudioStreamPlayer in [_wind, _fire, _river, _leaves]:
+	for loop: AudioStreamPlayer in [_wind, _fire, _river, _leaves, _rumble]:
 		loop.volume_linear = 0
 		loop.play()
 
@@ -76,7 +78,8 @@ func leaves_move(delta: float) -> bool:
 
 
 func _outside(game: Node, ease_by: float) -> void:
-	var out: bool = game.state == game.Mode.HOLLOW
+	var out: bool = game.state in [game.Mode.HOLLOW, game.Mode.CAVE]
+	_rumble.volume_linear = lerpf(_rumble.volume_linear, game.cave.shaking() * 1.3 if game.state == game.Mode.CAVE else 0.0, minf(ease_by * 5, 1))
 	var gust := 0.7 + 0.3 * sin(game.now * 1.25)
 	_river.volume_linear = lerpf(_river.volume_linear, river_level(game.hollow.at) * RIVER_LOUD if out else 0.0, ease_by)
 	_leaves.volume_linear = lerpf(_leaves.volume_linear, KINDLE.depth(game.hollow.at) * gust * LEAVES_LOUD if out and leaves_move(get_process_delta_time()) else 0.0, ease_by)
@@ -99,7 +102,7 @@ func step(game: Node) -> void:
 	_outside(game, ease_by)
 	_wind.volume_linear = lerpf(_wind.volume_linear, 0.0 if quiet else (0.11 if lit else 0.3), ease_by)
 	var near := 1.0
-	if game.state == game.Mode.HOLLOW: # the fire fades behind you
+	if game.state in [game.Mode.HOLLOW, game.Mode.CAVE]: # the fire fades behind you
 		near = pow(clampf(1 - game.hollow.at.distance_to(KINDLE.CENTRE) / 420, 0, 1), 1.5)
 	_fire.volume_linear = lerpf(_fire.volume_linear, 0.17 * near if lit and not quiet else 0.0, ease_by)
 	if lit and not quiet and randf() < get_process_delta_time() * 5.4 * near:
