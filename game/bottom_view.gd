@@ -6,6 +6,7 @@ const HANDS := preload("res://game/hands.gd")
 const CAVE_VIEW := preload("res://game/cave_view.gd")
 const SHEET := preload("res://game/sheet.gd")
 const CAMP_VIEW := preload("res://game/camp_view.gd")
+const MARK := preload("res://game/github.svg")
 const FONT := preload("res://fonts/grenze-latin-400-normal.woff2")
 const BOLD := preload("res://fonts/grenze-latin-700-normal.woff2")
 const BONE := Color("efe3cc")
@@ -85,6 +86,8 @@ func tap(at: Vector2) -> void:
 
 
 func menu_box(i: int) -> Rect2:
+	if game.menu_items()[i].get("small", false):
+		return Rect2(312, 322, 92, 30)
 	return Rect2(66, (206 if game.state == game.Mode.CHECK else 150) + i * 50, 280, 42)
 
 
@@ -97,7 +100,7 @@ func _draw() -> void:
 			_flush()
 			_menu()
 			var note: String = Engine.get_meta("boot_note", "")
-			_text(note if note != "" else "A or tap: next line.  Start: skip to the name.", Rect2(0, 330, 412, 20), 14, MOSS)
+			_text(note if note != "" else "A or tap: next line.  Start: skip to the name.", Rect2(12, 327, 294, 20), 14, MOSS, FONT, HORIZONTAL_ALIGNMENT_LEFT)
 		game.Mode.CHECK:
 			_draw_check()
 		game.Mode.PLAY:
@@ -132,7 +135,13 @@ func _menu() -> void:
 		buttons.round_rect(menu_box(i), 4, EMBER if i == game.menu else Color("22332f"))
 	buttons.flush(get_canvas_item())
 	for i in items.size():
-		_text(items[i].label, menu_box(i), 19, INK if i == game.menu else BONE, BOLD)
+		var box := menu_box(i)
+		var color := INK if i == game.menu else BONE
+		if items[i].get("small", false):
+			draw_texture_rect(MARK, Rect2(box.position + Vector2(9, 6), Vector2(18, 18)), false, color)
+			_text(items[i].label, Rect2(box.position.x + 28, box.position.y, box.size.x - 34, box.size.y), 15, color, BOLD)
+			continue
+		_text(items[i].label, box, 19, color, BOLD)
 
 
 func _draw_check() -> void:

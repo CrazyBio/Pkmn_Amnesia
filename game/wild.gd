@@ -36,7 +36,7 @@ var dice := RandomNumberGenerator.new()
 var _clock := 0.0
 var _goal := Vector2.ZERO
 var _pause := 0.0
-var _flowers: Array = [] # the ones that are planted
+var _likes: Array = [] # the trees, beds or flowers it goes to
 
 
 static func make(what: String) -> RefCounted:
@@ -53,12 +53,17 @@ func here() -> bool:
 func draws(farm: FARM, cave: bool) -> bool:
 	match kind:
 		"bug":
-			return range(FARM.BEDS.size(), farm.plots.size()).any(func(i: int) -> bool: return farm.plots[i].what != "")
+			return not _growing(farm, "hole").is_empty()
 		"normal":
-			return range(FARM.BEDS.size()).any(func(i: int) -> bool: return farm.plots[i].what != "")
+			return not _growing(farm, "bed").is_empty()
 		"bee":
 			return not farm.flowers.is_empty()
 	return cave
+
+
+## The places of one kind where something grows.
+static func _growing(farm: FARM, plot: String) -> Array:
+	return farm.plots.filter(func(p: Dictionary) -> bool: return p.kind == plot and p.what != "").map(func(p: Dictionary) -> Vector2: return p.at)
 
 
 func chance(farm: FARM) -> float:
@@ -75,7 +80,7 @@ func step(delta: float, farm: FARM, cave: bool, camp: CAMP, player: Vector2, own
 			_clock -= EVERY
 			var left: Array = KINDS[kind].filter(func(n: int) -> bool: return n not in owned)
 			if phase == Phase.NONE and not left.is_empty() and dice.randf() < chance(farm):
-				_flowers = farm.flowers
+				look_round(farm)
 				appear(left[dice.randi_range(0, left.size() - 1)])
 				return "came"
 	else:
@@ -108,6 +113,11 @@ func step(delta: float, farm: FARM, cave: bool, camp: CAMP, player: Vector2, own
 			if time > 2:
 				_go(Phase.NONE)
 	return ""
+
+
+## Where it likes to be, as the farm is now.
+func look_round(farm: FARM) -> void:
+	_likes = Array(farm.flowers) if kind == "bee" else _growing(farm, "hole" if kind == "bug" else "bed") if kind in ["bug", "normal"] else []
 
 
 func appear(number: int) -> void:
@@ -143,14 +153,14 @@ func shown() -> float:
 ## Somewhere it likes to be, where it can stand.
 func _spot() -> Vector2:
 	var out := KINDLE.START
+	var liked: Vector2 = _likes[dice.randi_range(0, _likes.size() - 1)] if not _likes.is_empty() else KINDLE.START
 	match kind:
 		"bug":
-			out = FARM.TREE_SPOTS[dice.randi_range(0, FARM.TREE_SPOTS.size() - 1)] + Vector2(dice.randf_range(-26, 26), dice.randf_range(12, 26))
+			out = liked + Vector2(dice.randf_range(-26, 26), dice.randf_range(12, 26))
 		"normal":
-			out = FARM.BEDS[dice.randi_range(0, FARM.BEDS.size() - 1)] + Vector2(29, dice.randf_range(-22, 22))
+			out = liked + Vector2(29, dice.randf_range(-22, 22))
 		"bee":
-			if not _flowers.is_empty():
-				out = FARM.FLOWER_SPOTS[_flowers[dice.randi_range(0, _flowers.size() - 1)]].at + Vector2(dice.randf_range(-20, 20), 12)
+			out = liked + Vector2(dice.randf_range(-20, 20), 12)
 		"rock": # anywhere in the open: by the mountain, the fire or the road
 			var places := [Vector2(KINDLE.MINE_X, 235), KINDLE.CENTRE + Vector2(0, 110), Vector2(1000, 540), Vector2(500, 330), Vector2(1080, 420)]
 			out = places[dice.randi_range(0, places.size() - 1)] + Vector2(dice.randf_range(-60, 60), dice.randf_range(-24, 24))

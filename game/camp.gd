@@ -16,13 +16,13 @@ const ITEMS := {
 	"stone": {"name": "Stones", "tab": "Crafting", "text": "For crafting, and for a house of stone."},
 	"torch": {"name": "Torches", "tab": "Crafting", "text": "Stand where you want the light and use one. A picks it up again."},
 	"plank": {"name": "Planks", "tab": "Crafting", "text": "For building. Treecko and Chimchar help with that."},
-	"scarecrow": {"name": "Scarecrow", "tab": "Crafting", "text": "Put it up on your farm to keep the beds safe."},
-	"oran_seed": {"name": "Oran Seeds", "tab": "Crafting", "text": "Grows a berry tree at one of the holes round your farmhouse."},
-	"cheri_seed": {"name": "Cheri Seeds", "tab": "Crafting", "text": "Grows a berry tree at one of the holes round your farmhouse."},
-	"lum_seed": {"name": "Lum Seeds", "tab": "Crafting", "text": "Grows a berry tree at one of the holes round your farmhouse."},
+	"oran_seed": {"name": "Oran Seeds", "tab": "Crafting", "text": "Grows a berry tree in a tree hole. You dig those once you have a farmhouse."},
+	"cheri_seed": {"name": "Cheri Seeds", "tab": "Crafting", "text": "Grows a berry tree in a tree hole. You dig those once you have a farmhouse."},
+	"lum_seed": {"name": "Lum Seeds", "tab": "Crafting", "text": "Grows a berry tree in a tree hole. You dig those once you have a farmhouse."},
 	"wheat_seed": {"name": "Wheat Seeds", "tab": "Crafting", "text": "From the deep woods. Sow them in the beds of your farm."},
-	"flower": {"name": "Flower Seeds", "tab": "Crafting", "text": "Plant them beside the roads. Each one helps the farm."},
-	"bowl": {"name": "Bowl", "tab": "Crafting", "text": "Put it by the campfire and fill it with berries or wheat."},
+	"flower": {"name": "Flower Seeds", "tab": "Crafting", "text": "Plant them where you like, ten at most. Each one helps the farm."},
+	"bowl": {"name": "Bowl", "tab": "Crafting", "text": "Put it where you like and fill it with berries or wheat."},
+	"book": {"name": "Old book", "tab": "Crafting", "text": "Where to search, and what you can find there."},
 }
 const WORDS := {
 	"river": "Searching...", "tree": "Searching...", "woods": "Searching...", "cut": "Cutting...", "burn": "Burning...", "build": "Building...", "home": "Building...", "cook": "Cooking...",
@@ -34,7 +34,6 @@ const RECIPES := {
 	"bowl": {"cost": {"log": 1, "stone": 2}, "makes": 1, "text": "1 log and 2 stones. Two bowls at most."},
 	"torch": {"cost": {"stick": 5, "log": 1}, "makes": 1, "text": "5 sticks and 1 log. Put it wherever you like."},
 	"plank": {"cost": {"log": 1, "stone": 4}, "makes": 4, "text": "1 log and 4 stones make 4 planks."},
-	"scarecrow": {"cost": {"stick": 5, "plank": 2}, "makes": 1, "text": "5 sticks and 2 planks. Keeps the beds safe."},
 	"stick": {"cost": {"log": 1}, "makes": 20, "text": "Break 1 log into 20 sticks."},
 }
 ## Cooked in the pot by the fire.
@@ -46,6 +45,7 @@ const MEALS := {
 const BERRIES := ["oran", "cheri", "lum"]
 const FOODS := BERRIES + ["wheat", "stew"] # what can go in a bowl
 const SEEDS := ["oran_seed", "cheri_seed", "lum_seed"]
+const MOST_BOWLS := 2
 
 const SEARCH_CHANCE := 0.5
 const LOG_CHANCE := 0.1 # of a successful search at a tree
@@ -59,12 +59,14 @@ const FULL_BOWL := 5
 const MOST := 5
 const PICKED := 3 # berries from one bush
 const REGROW := 60.0
+const BUSH_REGROWS := 10 # times that a bush grows back; after that it is gone, and the last berries bring a seed
 const MAX_STICKS := 5
 const TRUST_PER_STICK := 0.1
 
 const BUSH_REACH := 58.0
 const BAG_REACH := 46.0
 const BOWL_REACH := 44.0
+const BOOK_REACH := 34.0
 const FIRE_REACH := 66.0
 const CAMP_REACH := 150.0 # for using things out of the bag
 const TREE_REACH := 38.0
@@ -72,12 +74,15 @@ const RIVER_REACH := 26.0
 
 var bag := {}
 var sticks := 0
-var bowls: Array[Dictionary] = [] # by the fire: {food: "empty" or a berry, meal: how many of them}
+var bowls: Array[Dictionary] = [] # {food: "empty" or a berry, meal: how many of them}
+var pointless: Array = [] # foods that nobody new comes for; main.gd keeps this up to date
+var book := false # whether you have picked up the book
 var helpers := {} # search -> how many Pokémon help with it, each saves a second
 var faster := 0.0 # the part of a search that your skill saves, from skills.gd
 var double_chance := 0.0 # of a double harvest, also from there
 var double_stones := 0.0 # the same for stones
 var earned := [] # what there is experience for
+var picks := {} # bush -> how often you picked it
 var bare := {} # bush -> seconds until there are berries again
 var searching := "" # what you are busy with, one of TIMES
 var finished := "" # work other than searching that was done this moment
@@ -93,8 +98,13 @@ func load_from(save: Dictionary) -> void:
 		if count > 0:
 			bag[id] = count
 	sticks = clampi(int(save.sticks), 0, MAX_STICKS)
+	book = save.book
+	picks = {}
+	for b: Dictionary in KINDLE.BUSHES:
+		picks[b.id] = int(save.get("picks", {}).get(b.id, 0))
+	_tell_bushes()
 	bowls = []
-	for b: Dictionary in save.bowls.slice(0, KINDLE.BOWLS.size()):
+	for b: Dictionary in save.bowls.slice(0, MOST_BOWLS):
 		var full: bool = b.food in FOODS
 		bowls.append({"food": b.food if full else "empty", "meal": clampi(int(b.meal), 1, FULL_BOWL) if full else 0})
 
@@ -102,6 +112,8 @@ func load_from(save: Dictionary) -> void:
 func store_in(save: Dictionary) -> void:
 	save.bag = bag.duplicate()
 	save.sticks = sticks
+	save.book = book
+	save.picks = picks.duplicate()
 	save.bowls = bowls.duplicate(true)
 
 
@@ -126,9 +138,9 @@ func any_food() -> bool:
 	return any_berry() != "" or count("wheat") > 0
 
 
-## Anything that can go in a bowl.
-func any_filling() -> bool:
-	return FOODS.any(func(id: String) -> bool: return count(id) > 0)
+## What you have that someone may still come for.
+func fillings() -> Array:
+	return FOODS.filter(func(id: String) -> bool: return count(id) > 0 and id not in pointless)
 
 
 func has_food(which := 0) -> bool:
@@ -155,23 +167,21 @@ func action(player: Vector2, hungry_friend: bool) -> Dictionary:
 	if searching != "":
 		return {"id": "wait", "label": WORDS[searching]}
 	if player.distance_to(KINDLE.bench()) < BAG_REACH:
-		return {"id": "bag", "label": "Craft" if KINDLE.home > 0 else "Open the bag"}
+		return {"id": "bag", "label": "Craft" if KINDLE.spots.has("table") else "Open the bag"}
+	if not book and player.distance_to(KINDLE.BOOK) < BOOK_REACH:
+		return {"id": "book", "label": "Pick up the book"}
 	for i: int in _bowls_from(player):
-		if player.distance_to(KINDLE.BOWLS[i]) >= BOWL_REACH:
+		if player.distance_to(KINDLE.spot("bowl%d" % i)) >= BOWL_REACH:
 			break
-		if i == bowls.size() and count("bowl") > 0:
-			return {"id": "place", "label": "Put the bowl down"}
-		if i >= bowls.size():
-			continue
-		if not has_food(i) and any_filling():
-			return {"id": "fill", "label": "Fill the bowl"}
-		if has_food(i) and bowls[i].meal < FULL_BOWL and count(bowls[i].food) > 0:
+		if not has_food(i) and not fillings().is_empty():
+			return {"id": "fill", "label": "Fill the bowl", "bowl": i}
+		if has_food(i) and bowls[i].meal < FULL_BOWL and bowls[i].food in fillings():
 			return {"id": "more", "label": "%s (%d of %d)" % [{"wheat": "Add wheat", "stew": "Add stew"}.get(bowls[i].food, "Add a berry"), bowls[i].meal, FULL_BOWL], "bowl": i}
 	if hungry_friend and any_berry() != "" and player.distance_to(KINDLE.CENTRE) < CAMP_REACH:
 		return {"id": "feed", "label": "Put berries down"}
 	if player.distance_to(KINDLE.CENTRE) < FIRE_REACH and sticks < MAX_STICKS and count("stick") > 0:
 		return {"id": "stick", "label": "Add a stick"}
-	for b: Dictionary in KINDLE.BUSHES:
+	for b: Dictionary in KINDLE.bushes:
 		if not bare.has(b.id) and player.distance_to(b.at) < BUSH_REACH:
 			return {"id": "pick", "label": "Pick " + ITEMS[b.id].name, "bush": b.id}
 	if KINDLE.river_gap(player) < RIVER_REACH:
@@ -181,11 +191,28 @@ func action(player: Vector2, hungry_friend: bool) -> Dictionary:
 	return {}
 
 
-## The places for bowls, nearest first.
-static func _bowls_from(player: Vector2) -> Array:
-	var out := range(KINDLE.BOWLS.size())
-	out.sort_custom(func(a: int, b: int) -> bool: return player.distance_to(KINDLE.BOWLS[a]) < player.distance_to(KINDLE.BOWLS[b]))
+## The bowls, nearest first.
+func _bowls_from(player: Vector2) -> Array:
+	var out := range(bowls.size())
+	out.sort_custom(func(a: int, b: int) -> bool: return player.distance_to(KINDLE.spot("bowl%d" % a)) < player.distance_to(KINDLE.spot("bowl%d" % b)))
 	return out
+
+
+## The full bowl within reach, or -1.
+func full_bowl_at(player: Vector2) -> int:
+	for i: int in _bowls_from(player):
+		if player.distance_to(KINDLE.spot("bowl%d" % i)) < BOWL_REACH and has_food(i):
+			return i
+	return -1
+
+
+## What is in a bowl goes back into your bag.
+func take_out(which: int) -> String:
+	var food: String = bowls[which].food
+	var amount: int = bowls[which].meal
+	add(food, amount)
+	empty_bowl(which)
+	return "The bowl is empty. %d %s back in your bag." % [amount, ITEMS[food].name]
 
 
 ## The nearest tree within reach, or empty.
@@ -198,16 +225,26 @@ static func tree_at(player: Vector2) -> Dictionary:
 	return best
 
 
+func _tell_bushes() -> void:
+	KINDLE.set_bushes(picks.keys().filter(func(id: String) -> bool: return picks[id] > BUSH_REGROWS))
+
+
 func pick(bush: String) -> String:
-	bare[bush] = REGROW
+	picks[bush] = picks.get(bush, 0) + 1
+	var left: int = BUSH_REGROWS + 1 - picks[bush]
+	if left > 0:
+		bare[bush] = REGROW
+	else:
+		_tell_bushes()
 	var amount := PICKED * (2 if double_chance > 0 and dice.randf() < double_chance else 1)
 	add(bush, amount)
 	earned.append("harvest")
-	if dice.randf() < SEED_CHANCE:
+	var seed_too := dice.randf() < SEED_CHANCE or left <= 0
+	if seed_too:
 		add(bush + "_seed", 1)
 		earned.append("seed")
-		return "%d %s, and a seed!" % [amount, ITEMS[bush].name]
-	return "%d %s." % [amount, ITEMS[bush].name]
+	return "%d %s%s %s" % [amount, ITEMS[bush].name, ", and a seed!" if seed_too else ".",
+		"That was the last of this bush." if left <= 0 else "The bush grows back %d more time%s." % [left, "" if left == 1 else "s"]]
 
 
 ## Starts something that takes a while: a search, or work on `on`.
@@ -278,10 +315,11 @@ func add_stick() -> String:
 	return "%d of %d sticks round the fire." % [sticks, MAX_STICKS]
 
 
-func place_bowl() -> String:
+func place_bowl(at: Vector2) -> String:
 	add("bowl", -1)
+	KINDLE.spots["bowl%d" % bowls.size()] = at.round()
 	bowls.append({"food": "empty", "meal": 0})
-	return "The bowl stands by the fire. Fill it with berries or wheat."
+	return "The bowl is down. Fill it with berries or wheat."
 
 
 func fill(berry: String, which := 0) -> String:
@@ -301,30 +339,28 @@ func use(id: String, player: Vector2) -> Array:
 	if count(id) < 1:
 		return [false, ""]
 	if id in FOODS:
+		if id in pointless:
+			return [false, "Everyone who comes for this lives with you already."]
 		if bowls.is_empty():
-			return [false, "You need a bowl by the campfire first."]
-		if not at_camp:
-			return [false, "The bowl is by the campfire."]
+			return [false, "You need a bowl first. You can craft one."]
 		var full := false
 		for i: int in _bowls_from(player):
-			if i >= bowls.size():
-				continue
+			if player.distance_to(KINDLE.spot("bowl%d" % i)) > CAMP_REACH:
+				return [false, "Go to the bowl first."]
 			if not has_food(i) or (bowls[i].food == id and bowls[i].meal < FULL_BOWL):
 				return [true, fill(id, i)]
 			full = full or bowls[i].food == id
 		return [false, "The bowl is full." if full else "There is something else in the bowl."]
-	if id in ["stick", "bowl"] and not at_camp:
-		return [false, "Go to the campfire to use this."]
 	if id == "stick":
+		if not at_camp:
+			return [false, "Go to the campfire to use this."]
 		return [sticks < MAX_STICKS, add_stick()]
-	if id == "bowl":
-		return [true, place_bowl()]
 	return [false, ITEMS[id].text]
 
 
 ## As many as there are places for.
 func enough_bowls() -> bool:
-	return bowls.size() + count("bowl") >= KINDLE.BOWLS.size()
+	return bowls.size() + count("bowl") >= MOST_BOWLS
 
 
 static func recipe_for(id: String) -> Dictionary:

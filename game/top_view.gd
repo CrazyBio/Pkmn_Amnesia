@@ -20,6 +20,7 @@ var _shade := ColorRect.new()
 var _caption := Label.new()
 var _logo := TextureRect.new()
 var _place := Label.new()
+var _version := Label.new()
 var _check: Node2D
 var _report := Label.new()
 
@@ -44,6 +45,9 @@ func _ready() -> void:
 	add_child(_logo)
 	_words(_place, BOLD, 44, BONE, Rect2(0, 38, 640, 56))
 	_place.text = "Kindle Hollow"
+	_words(_version, BOLD, 16, BONE, Rect2(500, 332, 130, 22))
+	_version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_version.text = game.version_words() if game != null else ""
 	_caption.modulate.a = 0
 	_place.modulate.a = 0
 	_check = SHEET.make(func(c: RefCounted) -> void:
@@ -70,8 +74,13 @@ func _words(label: Label, font: Font, px: int, color: Color, box: Rect2, vertica
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch and event.pressed:
-		game.tap_top(event.position)
+	if event is InputEventScreenTouch and event.index == 0:
+		if event.pressed:
+			game.tap_top(event.position)
+		else:
+			game.lift_top(event.position)
+	elif event is InputEventScreenDrag and event.index == 0:
+		game.drag_top(event.position)
 
 
 func enter_hollow() -> void:
@@ -87,12 +96,18 @@ func enter_hollow() -> void:
 	_hollow.wilds = game.wilds
 	_hollow.town = game.town
 	_hollow.board = game.board
+	_hollow.game = game
 	_hollow.enter()
 	_place.modulate.a = 0
 
 
 func to_map(at: Vector2) -> Vector2:
 	return _hollow.to_map(at)
+
+
+## The nearest point that the middle of the picture can show.
+func within(at: Vector2) -> Vector2:
+	return _hollow.within(at)
 
 
 func step(delta: float) -> void:
@@ -105,6 +120,8 @@ func step(delta: float) -> void:
 	_cave.visible = m == game.Mode.CAVE and not breaking
 	_forest.visible = not _hollow.visible and not _cave.visible and not testing
 	_logo.visible = m == game.Mode.TITLE
+	_version.visible = _logo.visible
+	_version.text = game.version_words()
 	_check.visible = testing
 	_report.visible = testing
 	if testing:

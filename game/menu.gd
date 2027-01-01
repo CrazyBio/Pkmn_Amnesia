@@ -1,6 +1,7 @@
 extends RefCounted
 ## The Bag and Party overlays on the bottom screen: what is in them, where it is and how the D-pad moves. No drawing.
 
+const BOOK := preload("res://game/book.gd")
 const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
 const FARM := preload("res://game/farm.gd")
@@ -12,8 +13,9 @@ const USE := Rect2(294, 254, 84, 36)
 const COLUMNS := 4
 const ROWS := 2
 
-var open := "" # "", "bag", "party", "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board" or "pot"
-var plot := -1 # the bed or tree spot you are choosing a berry for
+var open := "" # "", "bag", "party", "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot" or "book"
+var plot := -1 # the bed or tree hole you are choosing a seed for
+var bowl := -1 # the bowl you are choosing food for
 var at_camp := false # opened at the bag by the fire, where you can craft
 var tab := 0
 var cursor := 0
@@ -24,6 +26,7 @@ var note := ""
 
 func show_bag(by_fire: bool, first_tab := 0) -> void:
 	plot = -1
+	bowl = -1
 	open = "bag"
 	at_camp = by_fire
 	_turn_to(first_tab)
@@ -32,6 +35,7 @@ func show_bag(by_fire: bool, first_tab := 0) -> void:
 func show(what: String) -> void:
 	open = what
 	plot = -1
+	bowl = -1
 	_turn_to(0)
 
 
@@ -40,11 +44,15 @@ func close() -> void:
 
 
 func tabs() -> Array:
-	if plot >= 0:
-		return [] # only what can be planted
+	if plot >= 0 or bowl >= 0:
+		return [] # only what can go in there
 	match open:
-		"party", "build", "mine", "board", "pot":
+		"party", "mine", "board", "pot":
 			return []
+		"build":
+			return ["Build", "Roads"]
+		"book":
+			return BOOK.PAGES.map(func(page: Dictionary) -> String: return page.tab)
 		"skills":
 			return ["Harvesting", "Mining"]
 		"house":
@@ -63,24 +71,22 @@ func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = nul
 			return party
 		"pot":
 			return CAMP.MEALS.keys().map(func(id: String) -> String: return "make_" + id)
-		"skills":
+		"skills", "book":
 			return []
 		"mine":
 			return mine.numbers() + MINE.eligible(party)
 		"chest":
 			var held: Dictionary = chest if tab == 0 else camp.bag
 			return CAMP.ITEMS.keys().filter(func(id: String) -> bool: return held.get(id, 0) > 0)
-		"build":
-			return farm.projects() + farm.to_pave()
 		"house":
-			if tab == 1:
-				return ["ditch", "make_scarecrow", "make_plank"]
 			return farm.hands.map(func(h: Dictionary) -> int: return h.dex) + FARM.eligible(party)
 		"crate":
 			var there: Dictionary = farm.crate if tab == 0 else camp.bag
 			return (CAMP.BERRIES + CAMP.SEEDS + ["wheat", "wheat_seed"]).filter(func(id: String) -> bool: return there.get(id, 0) > 0)
+	if bowl >= 0:
+		return camp.fillings().filter(func(id: String) -> bool: return not camp.has_food(bowl) or camp.bowls[bowl].food == id)
 	if plot >= 0:
-		var things: Array = CAMP.SEEDS if FARM.is_tree(plot) else ["wheat_seed"]
+		var things: Array = CAMP.SEEDS if farm.is_tree(plot) else ["wheat_seed"]
 		return things.filter(func(id: String) -> bool: return camp.count(id) > 0)
 	if tab == 2:
 		return CAMP.RECIPES.keys().map(func(id: String) -> String: return "make_" + id)

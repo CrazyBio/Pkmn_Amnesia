@@ -114,11 +114,11 @@ func heap() -> int:
 	return 0 if stones == 0 else 1 if stones < 15 else 2 if stones < 60 else 3
 
 
-func actions(player: Vector2, roads: Array) -> Array:
+func actions(player: Vector2) -> Array:
 	var x := player.x - KINDLE.MINE_X
-	if "mine" in roads and stones > 0 and player.distance_to(KINDLE.STONE_CRATE) < CRATE_REACH:
+	if stones > 0 and player.distance_to(KINDLE.spot("stones")) < CRATE_REACH:
 		return [{"id": "stones", "label": "Take %d stone%s" % [stones, "" if stones == 1 else "s"]}]
-	if "mine" not in roads or absf(x) > WIDE or player.y > KINDLE.cliff(player.x) + 62:
+	if absf(x) > WIDE or player.y > KINDLE.cliff(player.x) + 62:
 		return []
 	if absf(x) < MIDDLE and cracked():
 		return [{"id": "crack", "label": "Touch the crack"}]

@@ -1,5 +1,5 @@
 extends RefCounted
-## The birdhouse by the fire, and the birds in your party that fly out from it to look for sticks and seeds. No drawing.
+## The birdhouse, and the birds in your party that fly out from it to look for sticks and seeds. No drawing.
 
 const KINDLE := preload("res://game/kindle.gd")
 const CAMP := preload("res://game/camp.gd")
@@ -7,7 +7,6 @@ const LURE := preload("res://game/lure.gd")
 const FARM := preload("res://game/farm.gd")
 const BOARD := preload("res://game/board.gd")
 
-const HOUSE := KINDLE.BIRDHOUSE
 const COST := {"plank": 8, "stick": 4}
 const PERCHES := [Vector2(-22, 8), Vector2(24, 10), Vector2(-8, 20), Vector2(12, 24), Vector2(-34, 22), Vector2(34, 26)]
 const REST := 15.0 # seconds at the birdhouse between two flights
@@ -30,14 +29,16 @@ var dice := RandomNumberGenerator.new()
 
 
 ## Why it can't be built now, or "".
-func needs(camp: CAMP, everyone: Array, player: Vector2) -> String:
+func needs(camp: CAMP, everyone: Array) -> String:
 	if not FARM.one_of(everyone, FARM.BUILDERS):
 		return "You need a Treecko or a Chimchar to help you build."
 	if not FARM.can_pay(camp, COST):
 		return "It takes 8 planks and 4 sticks. You have %d and %d." % [camp.count("plank"), camp.count("stick")]
-	if player.distance_to(KINDLE.CENTRE) > CAMP.CAMP_REACH:
-		return "It goes by the campfire. Build it there."
 	return ""
+
+
+static func house() -> Vector2:
+	return KINDLE.spot("birdhouse")
 
 
 func build(camp: CAMP) -> void:
@@ -57,15 +58,16 @@ func step(delta: float, party: Array, camp: CAMP) -> String:
 	for dex: int in party:
 		if is_bird(dex) and not flock.any(func(b: Dictionary) -> bool: return b.dex == dex):
 			# Not all at once: each new one waits a little longer.
-			flock.append({"dex": dex, "phase": Phase.RESTING, "time": -4.0 * flock.size(), "at": HOUSE + PERCHES[flock.size() % PERCHES.size()], "heading": Vector2.DOWN, "height": 0.0, "goal": Vector2.ZERO})
+			flock.append({"dex": dex, "phase": Phase.RESTING, "time": -4.0 * flock.size(), "at": house() + PERCHES[flock.size() % PERCHES.size()], "heading": Vector2.DOWN, "height": 0.0, "goal": Vector2.ZERO})
 	var words := ""
 	for i in flock.size():
 		var b := flock[i]
-		var perch: Vector2 = HOUSE + PERCHES[i % PERCHES.size()]
+		var perch: Vector2 = house() + PERCHES[i % PERCHES.size()]
 		b.time += delta * (BOARD.pace(hearts, b.dex, hurry) if b.phase in [Phase.RESTING, Phase.AWAY] else 1.0)
 		match b.phase:
 			Phase.RESTING:
 				b.heading = Vector2.DOWN
+				b.at = perch # also when you moved the birdhouse
 				if b.time > REST:
 					b.goal = _forest()
 					_go(b, Phase.LEAVING)
@@ -84,7 +86,7 @@ func step(delta: float, party: Array, camp: CAMP) -> String:
 
 ## 0 out of sight in the forest, 1 here.
 static func shown(b: Dictionary) -> float:
-	return 0.0 if b.phase == Phase.AWAY else clampf((FAR - b.at.distance_to(HOUSE)) / 60 + 0.1, 0, 1)
+	return 0.0 if b.phase == Phase.AWAY else clampf((FAR - b.at.distance_to(house())) / 60 + 0.1, 0, 1)
 
 
 func _go(b: Dictionary, next: Phase) -> void:
@@ -108,7 +110,7 @@ func _fly(b: Dictionary, to: Vector2, delta: float) -> bool:
 
 func _forest() -> Vector2:
 	var angle := dice.randf_range(0, TAU)
-	return HOUSE + Vector2.from_angle(angle) * FAR
+	return house() + Vector2.from_angle(angle) * FAR
 
 
 func _unload(dex: int, camp: CAMP) -> String:

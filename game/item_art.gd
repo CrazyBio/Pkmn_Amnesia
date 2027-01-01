@@ -73,7 +73,8 @@ static func leaf(c: PEN, x: float, y: float, dx: float, dy: float, color: Color)
 	c.poly([Vector2(x, y), Vector2(x + dx * 0.45, y + dy * 0.45) + side, tip, Vector2(x + dx * 0.45, y + dy * 0.45) - side], color)
 
 
-static func bowl(c: PEN, x: float, y: float, s: float, food: String) -> void:
+## With as many berries in it as there are, up to five.
+static func bowl(c: PEN, x: float, y: float, s: float, food: String, amount := 5) -> void:
 	c.save()
 	c.translate(x, y)
 	c.scale(s, s)
@@ -89,21 +90,58 @@ static func bowl(c: PEN, x: float, y: float, s: float, food: String) -> void:
 	c.line([[-9, 3], [-5, 6.6], [2, 7]], 1.4, Color("6b4d33"))
 	c.ellipse(0, -4, 12.8, 4, Color("b58c60"))
 	c.ellipse(0, -3.4, 10.6, 2.9, Color("4c3423"))
+	filling(c, food, amount)
+	c.restore()
+
+
+## What lies in a bowl whose rim is at 0, -4 and 21 wide. Each one that is added makes the heap higher; stew rises.
+static func filling(c: PEN, food: String, amount: int) -> void:
 	if food == "stew":
-		c.ellipse(0, -4, 10.8, 3.3, Color("7a4a2a"))
-		c.ellipse(-1, -4.8, 8.6, 2.2, Color("a5683a"))
-		for b: Array in [[-5, -5, Color("d63a35")], [4, -5.4, Color("67b84a")], [0, -3.6, Color("5aa9e6")], [7, -4, Color("e2b750")]]:
+		var full := amount / 5.0
+		c.ellipse(0, -3.2 - full * 0.8, 6.8 + full * 4, 1.7 + full * 1.6, Color("7a4a2a"))
+		c.ellipse(-1, -3.6 - full * 1.2, 5 + full * 3.6, 1 + full * 1.2, Color("a5683a"))
+		for i in amount:
+			var b: Array = [[0, -3.8, Color("5aa9e6")], [-5, -4.2, Color("d63a35")], [4, -4.8, Color("67b84a")], [7, -4, Color("e2b750")], [-1, -5.6, Color("d63a35")]][i]
 			c.ellipse(b[0], b[1], 1.9, 1.3, b[2])
 	elif food != "":
-		for b: Array in [[-6, -5], [6, -5], [0, -4], [-3, -8], [3.4, -8.4]]:
+		var places := [[[0, -4.4]], [[-4, -4.6], [4, -4.6]], [[-6, -4.8], [6, -4.8], [0, -4]], [[-6, -5], [6, -5], [0, -4], [0, -8.6]], [[-6, -5], [6, -5], [0, -4], [-3.4, -8.6], [3.6, -8.8]]]
+		for b: Array in places[clampi(amount, 1, 5) - 1]:
 			berry(c, food, b[0], b[1], 3.6)
-	c.restore()
 
 
 static func stick(c: PEN, x: float, y: float, dx: float, dy: float, w := 2.6) -> void:
 	c.line([[x - dx, y - dy], [x + dx, y + dy]], w + 1.4, INK)
 	c.line([[x - dx, y - dy], [x + dx, y + dy]], w, Color("8a6a48"))
 	c.line([[x - dx, y - dy - w * 0.2], [x + dx * 0.7, y + dy * 0.7 - w * 0.2]], w * 0.35, Color("b89468"))
+
+
+## The old book, lying open.
+static func open_book(c: PEN) -> void:
+	c.poly([[-16, -5], [0, -2], [16, -5], [17, 5], [0, 8], [-17, 5]], INK)
+	c.poly([[-15, -4], [0, -1], [15, -4], [15.8, 4.2], [0, 7], [-15.8, 4.2]], Color("3f6a70"))
+	for side: float in [-1.0, 1.0]:
+		c.move(0, -2.4)
+		c.quad(side * 7, -7.4, side * 13.6, -5)
+		c.to(side * 14, 2.6)
+		c.quad(side * 7, 0.6, 0, 5)
+		c.fill(Color("efe3cc") if side < 0 else Color("ded0b2"))
+		for k in 3:
+			c.line([[side * 3, -1.8 + k * 1.9 - 0.6], [side * 11, -3.6 + k * 1.9]], 0.8, Color("8a7a62"))
+	c.line([[0, -2.4], [0, 5]], 1, Color("8a7a62"))
+	c.poly([[3, 5], [6, 4.4], [6.4, 11], [4.8, 9.4], [3.2, 11.4]], Color("c8372f"))
+
+
+static func _pencil(c: PEN) -> void:
+	c.line([[6, 9], [13, -6]], 6.4, INK)
+	c.line([[6.6, 7.6], [13, -6]], 4.2, Color("e0b455"))
+	c.poly([[4.6, 7], [8.6, 8.8], [4.6, 13]], Color("efe3cc"))
+
+
+static func _cross(c: PEN) -> void:
+	for way: float in [-1.0, 1.0]:
+		c.line([[3, 8 - way * 5], [13, 8 + way * 5]], 5.6, INK)
+	for way: float in [-1.0, 1.0]:
+		c.line([[3, 8 - way * 5], [13, 8 + way * 5]], 3.4, Color("d63a35"))
 
 
 static func draw(c: PEN, id: String, x: float, y: float) -> void:
@@ -148,13 +186,7 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 				var row := -8 + k * 7.0
 				c.poly([[-15 + k * 2, row + 3], [12 + k * 2, row - 4], [15 + k * 2, row], [-12 + k * 2, row + 7.6]], INK)
 				c.poly([[-13.6 + k * 2, row + 3.2], [11.8 + k * 2, row - 3], [13.4 + k * 2, row], [-11.6 + k * 2, row + 6.2]], [Color("b58c60"), Color("a57d53"), Color("c69c6b")][k])
-		"scarecrow", "make_scarecrow":
-			c.line([[0, 15], [0, -6]], 3, Color("8a6a48"))
-			c.line([[-12, 0], [12, -1]], 3, Color("8a6a48"))
-			c.poly([[-9, -3], [9, -4], [8, 10], [0, 7], [-7, 11]], Color("4d6f7a"))
-			c.ellipse(0, -9, 6.6, 6.6, INK)
-			c.ellipse(0, -9, 5.6, 5.6, Color("dcc685"))
-			c.poly([[-10, -12], [10, -12], [4, -15], [2, -20], [-4, -19], [-4, -15]], Color("7c5b34"))
+
 		"oran_seed", "cheri_seed", "lum_seed":
 			for s: Array in [[-6, 3], [5, -3], [4, 8]]:
 				c.ellipse(s[0], s[1], 4.6, 6, INK)
@@ -191,38 +223,112 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 				var at := Vector2.from_angle(k / 5.0 * TAU - 0.3) * 7
 				c.ellipse(at.x, at.y - 1, 5, 5, Color("e88aa8"))
 			c.ellipse(0, -1, 4.4, 4.4, Color("f2d25c"))
-		"farm", "lane", "mine":
+		"book":
+			open_book(c)
+		"build_road", "design_road", "cancel_road", "remove_road":
 			c.move(-14, 13)
 			c.quad(2, 6, -4, -2)
 			c.quad(-8, -10, 9, -14)
-			c.stroke(11, INK)
-			c.stroke(9, Color("8a7253"))
-			c.ellipse(-4, 2, 1.6, 1.1, Color("c3b18c"))
-			c.ellipse(-7, 9, 1.4, 1, Color("5b4933"))
-		"pave_main", "pave_farm", "pave_lane", "pave_mine":
-			c.move(-14, 13)
-			c.quad(2, 6, -4, -2)
-			c.quad(-8, -10, 9, -14)
-			c.stroke(13, INK)
-			for s: Array in [[-13, 10], [-6, 13], [-8, 6], [-1, 8], [-6, 0], [1, 2], [-7, -6], [0, -4], [-3, -12], [3, -9], [6, -15], [9, -10]]:
-				c.ellipse(s[0], s[1], 3.5, 2.9, Color("77817a"))
-				c.ellipse(s[0] - 0.6, s[1] - 0.8, 2.3, 1.5, Color("a3ada1"))
+			if id in ["build_road", "remove_road"]:
+				c.stroke(11, INK)
+				c.stroke(9, Color("8a7253"))
+				c.ellipse(-4, 2, 1.6, 1.1, Color("c3b18c"))
+				c.ellipse(-7, 9, 1.4, 1, Color("5b4933"))
+			else:
+				for i in range(0, c._path.size() - 1, 3):
+					c.line([c._path[i], c._path[i + 1]], 4, Color("ffc073"))
+			if id == "design_road":
+				_pencil(c)
+			elif id == "build_road":
+				c.ellipse(8, 7, 5.4, 6.4, Color("d9482a"))
+				c.poly([[3, 6], [8, -7], [13, 6]], Color("d9482a"))
+				c.ellipse(8, 8, 3, 4, Color("ffb95c"))
+			else:
+				_cross(c)
+		"design_ditch", "cancel_ditch", "fill_ditch", "build_ditch":
+			c.line([[-14, 2], [14, 2]], 14, INK)
+			c.line([[-14, 2], [14, 2]], 12, Color("a5805a"))
+			c.line([[-14, 2], [14, 2]], 6.6, Color("2f6f86"))
+			c.line([[-10, 1], [-2, 1]], 1.4, Color("86c6d6"))
+			c.line([[3, 3], [10, 3]], 1.4, Color("86c6d6"))
+			for side: float in [-1.0, 1.0]:
+				for joint: float in [-9.0, 7.0]:
+					c.line([[joint, 2 + side * 3.8], [joint, 2 + side * 7]], 2, Color("5f452d"))
+			if id == "design_ditch":
+				_pencil(c)
+			elif id != "build_ditch":
+				_cross(c)
+		"bed":
+			c.round_rect(Rect2(-15, -11, 30, 23), 5, INK)
+			c.round_rect(Rect2(-13.6, -9.6, 27.2, 20), 4, Color("70543a"))
+			for k in 3:
+				c.line([[-10, -5 + k * 6], [10, -5 + k * 6]], 2.2, Color("886a4a"))
+			for k in 3:
+				leaf(c, -8 + k * 8, 2, 3, -7, Color("8bcf6d"))
+		"hole":
+			c.ellipse(0, 7.6, 15, 8, INK)
+			c.ellipse(0, 6.6, 13.8, 7, Color("6a4c34"))
+			c.ellipse(0, 6, 8, 3.8, Color("3a2a1d"))
+			for l: Array in [[-10, 9], [7, 11], [10, 5], [-5, 12]]:
+				leaf(c, l[0], l[1], 3, -2, Color("a5683a") if l[0] > 0 else Color("4f8a4a"))
+			c.line([[0, 7], [0, -6]], 2, Color("5d7a3a"))
+			leaf(c, 0, -2, -8, -6, Color("4f8f4a"))
+			leaf(c, 0, -5, 8, -7, Color("6fb65a"))
+		"move":
+			for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				var side := way.orthogonal()
+				c.line([way * 3, way * 11], 5.4, INK)
+				c.poly([way * 17, way * 9 + side * 6.6, way * 9 - side * 6.6], INK)
+			for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				var side := way.orthogonal()
+				c.line([Vector2.ZERO, way * 11], 3.4, Color("efe3cc"))
+				c.poly([way * 15.4, way * 9.8 + side * 4.6, way * 9.8 - side * 4.6], Color("efe3cc"))
+		"lay_wood":
+			c.save()
+			c.rotate(-0.5)
+			c.rect(-17, -8, 34, 16, INK)
+			for k in 4:
+				c.rect(-15.8, -5.6 + k * 2.9, 31.6, 2.5, Color("b08a5c") if k % 2 else Color("a37d51"))
+				c.line([[-8 + k * 11 % 20, -5.6 + k * 2.9], [-8 + k * 11 % 20, -3.1 + k * 2.9]], 1, Color("4a3524"))
+			for side: float in [-1.0, 1.0]:
+				c.line([[-15.4, side * 7], [15.4, side * 7]], 1.8, Color("7a5c3e"))
+			c.restore()
+		"lay_stone":
+			c.save()
+			c.rotate(-0.5)
+			c.rect(-17, -9, 34, 18, INK)
+			for row in 3:
+				for k in 6:
+					var from := maxf(-15.6 + k * 6 - row % 2 * 3, -15.6)
+					var to := minf(-10.2 + k * 6 - row % 2 * 3, 15.6)
+					c.rect(from, -5.1 + row * 3.5, to - from, 3, [Color("b3a58c"), Color("bfb199"), Color("a5977f")][(k + row) % 3])
+			for side: float in [-1.0, 1.0]:
+				c.line([[-15.6, side * 7], [15.6, side * 7]], 2.2, Color("8b9890"))
+			c.restore()
+		"restyle":
+			c.rect(-14, 0, 19, 14, INK)
+			c.rect(-12.8, 1, 16.6, 11.8, Color("b98a55"))
+			c.poly([[-18, 2], [-10, -11], [1, -11], [9, 2]], INK)
+			c.poly([[-15.6, 1], [-9.4, -9.6], [0.4, -9.6], [6.6, 1]], Color("9c553c"))
+			c.poly([[-4.5, -9.6], [0.4, -9.6], [6.6, 1], [-4.5, 1]], Color("4a7d86"))
+			c.rect(-7, 5, 5, 8, Color("4a3524"))
+			c.line([[7, 6], [15, -10]], 5.4, INK)
+			c.line([[8.4, 3], [15, -10]], 3.2, Color("e0b455"))
+			c.poly([[3.4, 6], [8.6, 8.8], [3, 15]], INK)
+			c.poly([[4.4, 7], [7.6, 8.6], [4, 13]], Color("7fb9bb"))
 		"torch", "make_torch":
-			c.line([[-3, 15], [1, -1]], 6, INK)
-			c.line([[-3, 15], [1, -1]], 4.4, Color("8a6a48"))
-			c.poly([[-6, -4], [8, -1], [4, 6], [-4, 4]], INK)
-			c.poly([[-4.6, -3], [6.4, -0.4], [3.4, 4.6], [-3.2, 3]], Color("5b4933"))
+			for edge: Array in [[5.6, INK], [3.8, Color("7a5c3e")]]:
+				c.line([[2, 16], [0, 11], [1, 6]], edge[0], edge[1])
+				c.line([[-6, -5], [-6, 2], [1, 7], [8, 2], [8, -5]], edge[0], edge[1])
+			leaf(c, 2, 11, 7, -3, Color("6fa655"))
+			c.ellipse(1, -1, 5.4, 2.6, Color("5b4933"))
 			for f: Array in [[6.4, 15.0, Color("d9482a")], [4.6, 11.0, Color("ff8f45")], [2.6, 6.4, Color("ffdf8f")]]:
 				c.move(1 - f[0], -2)
 				c.quad(1 - f[0] * 1.3, -2 - f[1] * 0.5, 2, -2 - f[1])
 				c.quad(1 + f[0] * 1.3, -2 - f[1] * 0.5, 1 + f[0], -2)
 				c.quad(1, 2, 1 - f[0], -2, 5)
 				c.fill(f[2])
-		"area":
-			c.round_rect(Rect2(-15, -11, 30, 24), 4, INK)
-			c.round_rect(Rect2(-14, -10, 28, 22), 3, Color("4d8a50"))
-			for k in 3:
-				c.line([[-10, -5 + k * 6], [10, -5 + k * 6]], 3, Color("70543a"))
+
 		"house":
 			c.rect(-12, -3, 24, 16, INK)
 			c.rect(-11, -2, 22, 14, Color("98744e"))
@@ -235,12 +341,7 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 			for k in 5:
 				c.line([[-11 + k * 5.5, 12], [(k - 2) * 1.2, -13]], 1.6, Color("b89468"))
 			c.poly([[-5, 12.4], [0, -3], [5, 12.4]], Color("20160f"))
-		"ditch":
-			c.line([[-14, 2], [14, 2]], 13, INK)
-			c.line([[-14, 2], [14, 2]], 11, Color("57492f"))
-			c.line([[-14, 2], [14, 2]], 6, Color("2b6670"))
-			c.line([[-10, 1], [-2, 1]], 1.4, Color("9fd0d0"))
-			c.line([[3, 3], [10, 3]], 1.4, Color("9fd0d0"))
+
 		"stew", "make_stew":
 			bowl(c, 0, 3, 1.05, "stew")
 			for s: float in [-5.0, 1.0, 7.0]:
@@ -266,16 +367,16 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 			c.line([[-4.6, -3], [4.6, -3]], 2.6, Color("c98a4b"))
 		"board":
 			for s: float in [-9.0, 9.0]:
-				c.line([[s, 15], [s, -8]], 4, INK)
-				c.line([[s, 15], [s, -8]], 2.6, Color("7a5c3e"))
-			c.round_rect(Rect2(-15, -12, 30, 20), 2, INK)
-			c.round_rect(Rect2(-13.8, -10.8, 27.6, 17.6), 1.6, Color("98744e"))
+				c.line([[s, 15], [s, -12], [s * 1.3, -17]], 4, INK)
+				c.line([[s, 15], [s, -12], [s * 1.3, -17]], 2.6, Color("7a5c3e"))
+				leaf(c, s * 1.3, -16, s * 0.6, -3, Color("5da862"))
+				leaf(c, s * 1.3, -15, -s * 0.5, -4, Color("4f8a4a"))
+			c.poly([[-16, -11], [-4, -12], [5, -10], [16, -12], [14.6, 1], [16, 6], [3, 9], [-14, 7]], INK)
+			c.poly([[-14.6, -9.8], [-4, -10.8], [5, -8.8], [14.6, -10.6], [13.4, 1], [14.4, 5], [3, 7.8], [-12.8, 6]], Color("a07a51"))
 			for s: float in [-6.5, 6.5]:
 				c.rect(s - 4, -8, 8, 11, Color("efe3cc"))
 				c.line([[s - 2, -3], [s + 2, -3]], 1, Color("8a7a62"))
 				c.ellipse(s, -7, 1.3, 1.3, Color("c8372f"))
-			c.line([[-17, -11], [0, -19], [17, -11]], 4, INK)
-			c.line([[-16, -11], [0, -18.4], [16, -11]], 2.4, Color("9c553c"))
 		"pot":
 			c.move(-10, -3)
 			c.quad(0, -22, 10, -3)

@@ -19,10 +19,7 @@ const ASKS := {
 const MEALS := ["bread", "ration"]
 ## Where they may want a torch.
 const PLACES := {
-	"river": {"at": Vector2(1290, 552), "text": "by the river"},
-	"birdhouse": {"at": KINDLE.BIRDHOUSE, "text": "by the birdhouse"},
-	"house": {"at": Vector2(1125, 690), "text": "by the farmhouse"},
-	"mountain": {"at": Vector2(700, 230), "text": "by the mountain"},
+	"river": {"text": "by the river"}, "birdhouse": {"text": "by the birdhouse"}, "house": {"text": "by the farmhouse"}, "mountain": {"text": "by the mountain"},
 }
 const LIT := 90.0 # how near to that place a torch counts
 const FAVOURITE := 0.5 # the chance that one asks for what its kind likes best
@@ -115,8 +112,19 @@ static func _dark(has: Dictionary) -> Array:
 	return has.places.filter(func(id: String) -> bool: return not is_lit(id, has.torches))
 
 
+static func where(place: String) -> Vector2:
+	match place:
+		"river":
+			return Vector2(1290, 552)
+		"mountain":
+			return Vector2(KINDLE.MINE_X, 230)
+		"house":
+			return KINDLE.spot("house") + Vector2(0, 32)
+	return KINDLE.spot(place)
+
+
 static func is_lit(place: String, torches: Array) -> bool:
-	return torches.any(func(at: Vector2) -> bool: return at.distance_to(PLACES[place].at) < LIT)
+	return torches.any(func(at: Vector2) -> bool: return at.distance_to(where(place)) < LIT)
 
 
 func _note(dex: int, what: String, has: Dictionary) -> Dictionary:

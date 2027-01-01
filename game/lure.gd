@@ -49,6 +49,11 @@ static func coming(berry: String, owned: Array) -> Array:
 
 
 ## `owned` holds the numbers of all Pokémon you have, wherever they are.
+## With nobody left to come for a food, there is no reason to put it in a bowl.
+static func nobody_left(owned: Array) -> Array:
+	return COMERS.keys().filter(func(food: String) -> bool: return coming(food, owned).is_empty())
+
+
 ## Returns "caught" or "left" at the moment a meal is finished, otherwise "".
 func step(delta: float, camp: CAMP, player: Vector2, owned: Array = []) -> String:
 	time += delta
@@ -62,10 +67,12 @@ func step(delta: float, camp: CAMP, player: Vector2, owned: Array = []) -> Strin
 				_appear(left[dice.randi_range(0, left.size() - 1)])
 	else:
 		_clock = 0.0
-	var bowl: Vector2 = KINDLE.BOWLS[which]
+	var bowl := KINDLE.spot("bowl%d" % which)
 	match phase:
 		Phase.COMING:
-			if _move(bowl + Vector2(17 * signf(_from.x - bowl.x), 1), SPEED, delta):
+			if not camp.has_food(which): # you took it out again
+				_go(Phase.LEAVING)
+			elif _move(bowl + Vector2(17 * signf(_from.x - bowl.x), 1), SPEED, delta):
 				heading = Vector2(signf(bowl.x - at.x), 0)
 				_go(Phase.EATING)
 		Phase.EATING:
@@ -105,9 +112,9 @@ func shown() -> float:
 
 func _appear(number: int) -> void:
 	dex = number
-	# Out of the trees above or below the camp, not across the river.
+	# Out of the trees above or below the bowl, not across the river.
 	var angle := dice.randf_range(0.15, 0.85) * PI * (1 if dice.randf() < 0.5 else -1)
-	_from = KINDLE.keep_off(KINDLE.CENTRE + Vector2.from_angle(angle) * Vector2(300, 235))
+	_from = KINDLE.keep_off(KINDLE.inside(KINDLE.spot("bowl%d" % which).lerp(KINDLE.CENTRE, 0.3) + Vector2.from_angle(angle) * Vector2(300, 235)))
 	at = _from
 	_go(Phase.COMING)
 

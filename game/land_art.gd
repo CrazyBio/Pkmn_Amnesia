@@ -111,12 +111,6 @@ static func face(c: PEN, look: int) -> void:
 
 static func home(c: PEN, stage: int) -> void:
 	match stage:
-		0:
-			for p: Vector2 in [Vector2(-42, -30), Vector2(42, -30), Vector2(42, 0), Vector2(-42, 0)]:
-				c.line([p, p - Vector2(0, 9)], 4, INK)
-				c.line([p, p - Vector2(0, 9)], 2.6, Color("a5805a"))
-			c.line([[-42, -7], [42, -7]], 0.9, Color("efe3cc"))
-			c.line([[-42, -37], [42, -37]], 0.9, Color("efe3cc"))
 		1:
 			_tent(c)
 		2:
@@ -238,11 +232,7 @@ static func chest(c: PEN) -> void:
 	c.round_rect(Rect2(-2.5, -17, 5, 6), 1.2, Color("e0b455"))
 
 
-## The open crate at the mountain, `heap` from 0, empty, to 3, piled high.
-static func stone_crate(c: PEN, heap: int) -> void:
-	c.ellipse(2, 1, 23, 6, SHADE)
-	c.poly([[-19, -17], [-15, -25], [15, -25], [19, -17]], INK)
-	c.poly([[-17, -17], [-13.8, -23.6], [13.8, -23.6], [17, -17]], Color("2a2019"))
+static func heap_of_stones(c: PEN, heap: int) -> void:
 	var rocks := [[-9, -19, 5.6], [0, -20, 6.2], [9, -19, 5.4], [-5, -24, 5.6], [5, -24.4, 5.8], [-12, -22, 4.6], [12, -22, 4.6], [0, -29, 5.6], [-8, -27, 4.4], [8, -27.4, 4.2]]
 	for i: int in [0, 3, 7, 10][heap]:
 		var rock: Array = rocks[i]
@@ -251,38 +241,6 @@ static func stone_crate(c: PEN, heap: int) -> void:
 		c.poly(shape.call(1.22), INK)
 		c.poly(shape.call(1.0), Color("76847d") if i % 2 else Color("67756f"))
 		c.poly([[rock[0] - s * 0.5, rock[1] - s * 0.7], [rock[0] + s * 0.4, rock[1] - s * 0.8], [rock[0] + s * 0.1, rock[1] - s * 0.1]], Color("a3afa4"))
-	c.rect(-19, -18, 38, 19, INK)
-	for k in 3:
-		c.rect(-17.6, -16.6 + k * 5.7, 35.2, 5, Color("a5805a") if k % 2 else Color("957150"))
-	for x: float in [-17.6, 13.8]:
-		c.rect(x, -16.6, 3.8, 16.4, Color("7a5a3c"))
-
-
-## The notice board, with `papers` notes on it.
-static func board(c: PEN, papers: int) -> void:
-	c.ellipse(3, 0, 30, 7, SHADE)
-	for x: float in [-21.0, 21.0]:
-		c.line([[x, 2], [x, -50]], 6.4, INK)
-		c.line([[x, 2], [x, -50]], 4.4, Color("7a5c3e"))
-		c.line([[x - 1, 0], [x - 1, -48]], 1.1, Color("a5805a"))
-	c.round_rect(Rect2(-27, -49, 54, 35), 3, INK)
-	for k in 4:
-		c.rect(-25.4, -47.4 + k * 8, 50.8, 7.4, Color("98744e") if k % 2 else Color("8a6844"))
-		c.line([[-24, -46.4 + k * 8], [24, -46.4 + k * 8]], 0.8, Color("b58c60"))
-	for i in papers:
-		c.save()
-		c.translate(-16 + i * 16, -41 + [0, 3, 1][i])
-		c.rotate([-0.08, 0.06, -0.04][i])
-		c.rect(-6.6, -1.6, 13.2, 19.2, INK)
-		c.rect(-5.6, -0.6, 11.2, 17.2, Color("efe3cc"))
-		for k in 3:
-			c.line([[-3.6, 5 + k * 3.6], [3.6 - k % 2 * 2, 5 + k * 3.6]], 1, Color("8a7a62"))
-		c.ellipse(0, 1, 1.9, 1.9, Color("c8372f"))
-		c.restore()
-	for side: float in [-1.0, 1.0]:
-		c.line([[side * 32, -46], [0, -62.6]], 5.8, INK)
-	c.line([[-31, -46.6], [0, -62.6]], 3.6, Color("9c553c"))
-	c.line([[31, -46.6], [0, -62.6]], 3.6, Color("8e4a35"))
 
 
 ## A black pot on three legs, over embers of its own.

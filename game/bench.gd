@@ -15,6 +15,9 @@ const WALK := 2.5
 
 const MARKER := "/sdcard/Android/data/io.github.crazybio.hollowkin/files/bench"
 
+const FARM := preload("res://game/farm.gd")
+const KINDLE := preload("res://game/kindle.gd")
+
 var game: Node
 var _delta := 0.0
 var _clock := 0
@@ -238,25 +241,21 @@ func intro() -> void:
 
 ## Everything there is to do, one after the other, in a hollow where all is built.
 func play() -> void:
-	const FARM := preload("res://game/farm.gd")
-	const KINDLE := preload("res://game/kindle.gd")
+	game.save = game.SAVE.migrate({"version": 4, "name": "Bench", "birdhouse": true, "town": {"built": ["board", "pot"]}, "bowls": [{}, {}],
+		"farm": {"roads": ["farm", "door", "lane", "mine"], "made": true, "house": true, "metres": 5, "paved": ["main", "farm"], "flowers": range(10)}})
+	KINDLE.load_spots(game.save)
+	KINDLE.spots.home = KINDLE.SPOTS.home + Vector2(0, -18)
+	KINDLE.store_spots(game.save)
 	var land := FARM.new()
-	for id: String in ["farm", "area", "lane"]:
-		while not land.in_way(id).is_empty():
-			land.fell(land.in_way(id)[0])
-	land.roads = ["farm", "door", "lane"]
-	land.made = true
-	land.house = true
-	land.scarecrow = true
-	land.metres = 5
+	land.load_from(game.save)
+	land.surface.lane = "wood"
 	for i in land.plots.size():
-		land.plant(i, "wheat" if i < 8 else ["oran", "cheri", "lum"][i % 3])
+		land.plant(i, ["oran", "cheri", "lum"][i % 3] if land.is_tree(i) else "wheat")
 		land.plots[i].stage = i % 3
-	land.flowers = range(10)
 	land.assign(0, [1])
 	land.assign(1, [7])
 	land.store_in(game.save)
-	game.save.bag = {"oran": 9, "cheri": 9, "lum": 9, "stick": 400, "log": 90, "stone": 9, "oran_seed": 3}
+	game.save.bag = {"oran": 9, "cheri": 9, "lum": 9, "stick": 400, "log": 200, "stone": 400, "oran_seed": 3}
 	game.save.sticks = 5
 	game.save.bowls = [{"food": "oran", "meal": 3}, {"food": "lum", "meal": 2}]
 	game.save.friends = [133, 252, 4, 7, 152, 393, 255, 387, 155, 16, 163, 396]
@@ -289,9 +288,9 @@ func play() -> void:
 		["take one ", null, func() -> void: game.farm.take_torch(0, game.camp), 0.6],
 		["skills   ", null, func() -> void: game.open_skills(), 0.6],
 		["close    ", null, func() -> void: game.menu_box.close(), 0.6],
-		["board    ", game.KINDLE.BOARD + Vector2(0, 22), func() -> void: game.act(), 1.0],
+		["board    ", KINDLE.SPOTS.board + Vector2(0, 22), func() -> void: game.act(), 1.0],
 		["a note   ", null, func() -> void: game.use_chosen(), 0.6],
-		["cooking  ", game.KINDLE.POT + Vector2(6, 18), func() -> void: game.menu_box.close(); game._work("cook", "stew"), 7.0],
+		["cooking  ", KINDLE.SPOTS.pot + Vector2(6, 18), func() -> void: game.menu_box.close(); game._work("cook", "stew"), 7.0],
 		["cutting  ", tree.at + Vector2(0, 16), func() -> void: game.cut(), 5.0],
 		["it falls ", null, func() -> void: pass, 2.0],
 		["visitor  ", Vector2(740, 640), func() -> void: game.lures[0]._appear(258), 3.5],
@@ -301,7 +300,17 @@ func play() -> void:
 		["farm road", KINDLE.road_line("farm")[2], func() -> void: game.hollow.goal = Vector2(1290, 778), 3.2],
 		["lane     ", KINDLE.road_line("lane")[7], func() -> void: game.hollow.goal = Vector2(1310, 1010), 2.4],
 		["farm     ", Vector2(1190, 960), func() -> void: pass, 2.0],
-		["tent     ", Vector2(1270, 480), func() -> void: game.home.stage = 1; game.KINDLE.home = 1, 1.5],
+		["tent     ", Vector2(1270, 480), func() -> void: game.home.stage = 1; game.farm.version += 1, 1.5],
+		["draw road", null, func() -> void: game.start_tool("road"), 0.8],
+		["a stroke ", null, func() -> void: game.farm.add_plan("road", KINDLE.bend([Vector2(1250, 560), Vector2(1240, 640), Vector2(1180, 700), Vector2(1060, 690)])), 1.0],
+		["build it ", null, func() -> void: game.leave_tool(); game.farm.build_roads(), 2.0],
+		["lay wood ", null, func() -> void: game.farm.lay("road1", "wood", game.camp), 2.0],
+		["lay stone", null, func() -> void: game.farm.lay("road1", "stone", game.camp), 2.0],
+		["move it  ", null, func() -> void: game.start_tool("move"); game._grab("house"), 1.0],
+		["put down ", null, func() -> void: game.aim += Vector2(0, 2); game.LAYOUT.move("house", game.aim, game.farm); game.tool = "", 1.5],
+		["design   ", null, func() -> void: game.start_design("house"), 1.0],
+		["next one ", null, func() -> void: game.next_design(), 1.0],
+		["choose it", null, func() -> void: game.take_design(); game.tool = "", 1.5],
 		["sleep    ", null, func() -> void: game.asleep = 0.0; game._sleep_left = 360.0, 6.0],
 		["mountain ", Vector2(700, 230), func() -> void: game.hollow.goal = Vector2(700, 420), 2.0],
 		["visitors ", Vector2(1125, 760), func() -> void: game.wilds.map(func(x: RefCounted) -> void: x.appear(x.KINDS[x.kind][0])), 3.0],

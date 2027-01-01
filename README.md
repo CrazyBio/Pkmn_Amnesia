@@ -8,7 +8,7 @@ You wake in a dark forest with no memory and no one beside you. You gather wood,
 
 ![The title screen on both screens, with the logo](screenshots/title.png)
 
-**Status:** an early test version (0.14.0). The intro, the campfire, the farm, your own house and the mine are playable. You can open the cave under the mountain, but the dungeons behind it are not there yet, and there are no battles.
+**Status:** an early test version (v0.15). The intro, the campfire, the farm, your own house and the mine are playable. You can open the cave under the mountain, but the dungeons behind it are not there yet, and there are no battles.
 
 ## Install it on your Thor
 
@@ -26,7 +26,7 @@ The game has only been tested on an AYN Thor with Android 13. It may not work we
 | --- | --- |
 | Stick or D-pad | Walk. You can also tap the map. |
 | A | Do what the orange button says: pick, search, feed, plant, build |
-| X | Cut down the tree next to you |
+| X | Cut down the tree next to you, or empty the bowl next to you |
 | B | Build menu, or close a menu |
 | Y | Bag |
 | Start | Party |
@@ -37,9 +37,10 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 
 ## How to get going
 
+- **Pick up the book** by the fire. It tells you where to search and what you can find there.
 - **Eevee** shows up a few seconds after you arrive. Pick berries along the road, feed it near the fire, then keep still.
 - **Search** beside trees for sticks and logs, and at the river for stones. It repeats until you walk away.
-- **Craft a bowl** at the bag by the fire (1 log, 2 stones) and put food in it. You can have two.
+- **Craft a bowl** at the bag by the fire (1 log, 2 stones), put it where you like and fill it. You can have two. A food disappears from the list once everyone it brings lives with you.
 - **Put sticks round the fire.** Each one makes it more likely that a visitor stays.
 
 | Food in the bowl | Who comes |
@@ -50,22 +51,29 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 | Wheat | Pidgey, Spearow, Hoothoot, Taillow, Starly, Pidove |
 | Forest Stew (from the cooking pot) | Dratini, Togepi, Larvitar, Ralts, Riolu, Zorua |
 
-- **Build a notice board** by the fire (6 planks, 4 sticks). Every morning at 07:00 your Pokémon ask for two or three things on it. They pay in seeds or experience, and each one you help gains a heart: with more hearts it works faster.
-- **Build a cooking pot** by the fire (15 stones, 6 sticks). Cook Forest Stew for the bowl, Berry Bread that makes your workers faster for a day, or a Trail Bundle for the dungeons that are still to come.
-- **Build a farm.** A grass Pokémon lets you cut trees, a fire Pokémon burns the road clear, and Treecko or Chimchar helps you build the farmhouse. The first farm road opens the berry plot, the second the wheat field. Berry trees grow from seeds, which bushes sometimes give.
+- **Build the town your way.** You choose the place for everything you build, and for many things also one of two or three designs (X shows the next one). "Move things" in the Build menu puts something somewhere else for free, and "Change design" gives it another look for half of what it took to build.
+- **Draw your own roads.** Choose "Design roads" in the Build menu and draw on the top screen with your finger, or hold A and steer. Cut the trees in the way, then build the road with a fire Pokémon, or choose "Cancel roadplan".
+- **Build a notice board** (6 planks, 4 sticks). Every morning at 07:00 your Pokémon ask for two or three things on it. They pay in seeds or experience, and each one you help gains a heart: with more hearts it works faster.
+- **Build a cooking pot** (15 stones, 6 sticks). Cook Forest Stew for the bowl, Berry Bread that makes your workers faster for a day, or a Trail Bundle for the dungeons that are still to come.
+- **Build a farm.** A grass Pokémon lets you cut trees, and Treecko or Chimchar helps you build the farmhouse. Then place up to 4 wheat beds, 9 tree holes and some flowers, and draw a water channel from the river. Every step of growing takes two and a half minutes after watering. Wheat always gives a seed back, sometimes two. Berry trees grow from seeds and fruit again 5 times.
+- **Berry bushes** grow back 10 times and are then gone. The last harvest of a bush or a berry tree always gives a seed.
 - **Trees** give logs and sticks when you cut them, and grow back after a day where you built nothing. One log breaks into 20 sticks.
-- **Pave your roads** with stones from the Build menu. You walk slower on grass and faster on stone.
+- **Cover your roads** with wood or stone from the Build menu. You walk at 0.75 speed on grass, 1 on dirt, 1.25 on wood and 1.5 on stone.
 - **Wheat seeds** turn up now and then when you search deep in the forest.
-- **Build your own house** at the right end of the road: a tent of 40 sticks first, then wood, then stone. Sleep there to skip to the morning or the evening.
+- **Build your own house:** a tent of 40 sticks first, then wood, then stone. Sleep there to skip to the morning or the evening.
 - **Place torches** where you like: craft one, stand somewhere and use it from the bag.
-- **Mine the mountain** in the north. Build the road to it, then let Aipom, Chimchar, Pansage, Pansear or Panpour mine for stones, which go into the crate beside the rock. After 100 finds something happens to the wall.
+- **Mine the mountain** in the north. Let Aipom, Chimchar, Pansage, Pansear or Panpour mine for stones, which go into the crate beside the rock. After 100 finds something happens to the wall.
 - **Watch for wild Pokémon.** Bug types come to berry trees, normal types to crops, Combee to flowers. Walk up to one and feed it.
 - **Level up** harvesting and mining for faster searches and double finds. What your Pokémon do counts too.
-- **Build a birdhouse** by the campfire (8 planks, 4 sticks, and Treecko or Chimchar in your party). Birds in your party then fly into the forest and bring back sticks and seeds.
+- **Build a birdhouse** (8 planks, 4 sticks, and Treecko or Chimchar in your party). Birds in your party then fly into the forest and bring back sticks and seeds.
 
 | The campfire | The farm |
 | --- | --- |
-| ![The campfire with the birdhouse and birds](screenshots/campfire.png) | ![The farmhouse between the berry trees by day](screenshots/farm.png) |
+| ![The campfire with the birdhouse and birds](screenshots/campfire.png) | ![A red barn between the berry trees by day](screenshots/farm.png) |
+
+| Choosing a design |
+| --- |
+| ![The farmhouse with a thatched roof, design 3 of 3](screenshots/design.png) |
 
 | The notice board | The cooking pot |
 | --- | --- |

@@ -19,6 +19,7 @@ const HOME := preload("res://game/home.gd")
 const MINE := preload("res://game/mine.gd")
 const TOWN := preload("res://game/town.gd")
 const BOARD := preload("res://game/board.gd")
+const BOOK := preload("res://game/book.gd")
 const FONT := preload("res://fonts/grenze-latin-400-normal.woff2")
 const BOLD := preload("res://fonts/grenze-latin-700-normal.woff2")
 const BONE := Color("efe3cc")
@@ -46,6 +47,9 @@ var _woods: Node2D
 var _lights: Node2D
 var _tree_order := []
 var _farm_was := []
+var _land := [] # what the map shows of what you made, looked up again when farm.version goes up
+var _land_version := -1
+var _tool_was := ""
 var _open_was := ""
 var _alpha_was := -1.0
 var _crowns: Array[ArrayMesh] = []
@@ -98,7 +102,10 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	modulate.a = 1 - game.blackout()
-	var farm_is := [[game.farm.get_instance_id(), game.farm.roads.size() + game.farm.paved.size() * 10, game.farm.made, game.farm.house, game.home.stage, game.mine.look() / 4],
+	if game.farm.version != _land_version or _farm_was.is_empty() or _farm_was[1][0] != game.farm.get_instance_id():
+		_land_version = game.farm.version
+		_land = [game.farm.lines.hash(), game.farm.surface.hash(), game.farm.ditches.hash(), KINDLE.spots.hash(), game.farm.plots.map(func(p: Dictionary) -> Vector2: return p.at).hash()]
+	var farm_is := [[game.farm.get_instance_id(), _land, game.home.stage, game.mine.look() / 4],
 		[game.farm.get_instance_id(), game.farm.woods], [game.farm.get_instance_id(), game.farm.torches.hash()]]
 	if farm_is != _farm_was:
 		for i in 3:
@@ -122,9 +129,10 @@ func _process(delta: float) -> void:
 	_wait -= delta
 	var fading: bool = modulate.a != _alpha_was
 	_alpha_was = modulate.a
-	if _wait <= 0 or menu.open != _open_was or Input.is_anything_pressed() and menu.open != "":
+	if _wait <= 0 or menu.open != _open_was or game.tool != _tool_was or Input.is_anything_pressed() and menu.open != "":
 		_wait = 0.05
 		_open_was = menu.open
+		_tool_was = game.tool
 		queue_redraw()
 		game.request_redraw(game.Screen.BOTTOM)
 	elif fading or not party.is_empty():
@@ -135,7 +143,15 @@ func tap(at: Vector2) -> void:
 	_wait = 0.0
 	if game.asleep >= 0:
 		return
-	if game.menu_box.open != "":
+	if game.tool != "":
+		var buttons: Array = game.tool_buttons()
+		for i in buttons.size():
+			if _tool_box(i, buttons.size()).has_point(at):
+				buttons[i].call.call()
+				return
+		if at.y < MAP_BOTTOM:
+			game.look_at_map(at / MAP_SCALE)
+	elif game.menu_box.open != "":
 		game.tap_menu(at)
 	elif PARTY.has_point(at):
 		game.open_party()
@@ -147,7 +163,7 @@ func tap(at: Vector2) -> void:
 		game.open_build()
 	elif ACTION.has_point(at) and game.doings().size() > 0:
 		game.act()
-	elif SECOND.has_point(at) and not game.cutting().is_empty():
+	elif SECOND.has_point(at) and not game.second().is_empty():
 		game.cut()
 	elif at.y < MAP_BOTTOM:
 		game.hollow.goal = at / MAP_SCALE
@@ -165,6 +181,9 @@ func _draw() -> void:
 		_warm_up()
 	_pen.clear()
 	_marks()
+	if game.tool != "":
+		_tool()
+		return
 	var actions: Array = game.doings()
 	var action: Dictionary = actions[0] if not actions.is_empty() else {}
 	if not action.is_empty():
@@ -174,7 +193,8 @@ func _draw() -> void:
 			var k: float = game.camp.progress()
 			_pen.round_rect(Rect2(ACTION.position + Vector2(12, 34), Vector2(ACTION.size.x - 24, 5)), 2.5, Color("0d1a18"))
 			_pen.round_rect(Rect2(ACTION.position + Vector2(12, 34), Vector2(maxf((ACTION.size.x - 24) * k, 5), 5)), 2.5, EMBER)
-	var cutting: bool = not game.cutting().is_empty()
+	var second: Dictionary = game.second()
+	var cutting: bool = not second.is_empty()
 	if cutting:
 		_pen.round_rect(SECOND.grow(2.5), 8, Color("0d1a18"))
 		_pen.round_rect(SECOND, 6, Color("c98a4b"))
@@ -196,7 +216,7 @@ func _draw() -> void:
 			box = _beside_key(ACTION, "A")
 		_text(action.label, box, 21 if action.label.length() < 17 else 18, BONE if action.id == "wait" else INK, BOLD)
 	if cutting:
-		_text("Cut down", _beside_key(SECOND, "X"), 18, INK, BOLD)
+		_text(second.label, _beside_key(SECOND, "X"), 18, INK, BOLD)
 	_text("Party", _beside_key(PARTY, "Start"), 18, BONE, BOLD)
 	_text("Bag", _beside_key(BAG, "Y"), 18, BONE, BOLD)
 	_text("Skills", _beside_key(SKILL, "R1"), 18, BONE, BOLD)
@@ -206,6 +226,28 @@ func _draw() -> void:
 	_status()
 	if game.menu_box.open != "":
 		_overlay()
+
+
+static func _tool_box(i: int, of: int) -> Rect2:
+	var wide := (392.0 - (of - 1) * 8) / of
+	return Rect2(10 + i * (wide + 8), 308, wide, 42)
+
+
+## While you place something or draw a road: what to do, and the buttons for it.
+func _tool() -> void:
+	var buttons: Array = game.tool_buttons()
+	for i in buttons.size():
+		var box := _tool_box(i, buttons.size())
+		_pen.round_rect(box, 6, EMBER if buttons[i].key == "A" and (game.tool != "place" or game.ghost.why == "") else BUTTON)
+		_pen.round_rect(_key_box(box, buttons[i].key), 9, Color("0d1a18"))
+	_pen.flush(get_canvas_item())
+	for i in buttons.size():
+		var box := _tool_box(i, buttons.size())
+		_text(buttons[i].label, _beside_key(box, buttons[i].key), 19, INK if buttons[i].key == "A" and (game.tool != "place" or game.ghost.why == "") else BONE, BOLD)
+		_text(buttons[i].key, _key_box(box, buttons[i].key), 14, BONE, BOLD)
+	var words: Array = game.tool_words()
+	_text(words[0], Rect2(12, 255, 388, 26), 20, BONE, BOLD)
+	_text(words[1], Rect2(12, 280, 388, 22), 15, EMBER if game.tool == "place" and game.ghost.why != "" else MOSS)
 
 
 ## The little sign on a button that says which key does the same.
@@ -226,7 +268,7 @@ func _status() -> void:
 		var food: String = camp.bowls[i].food
 		if not camp.has_food(i):
 			each.append("empty")
-		elif LURE.coming(food, game.farm.everyone(game.party())).is_empty():
+		elif food in camp.pointless:
 			each.append("%s, you have all of these" % CAMP.ITEMS[food].name)
 		else:
 			each.append("%d %s, %d%%" % [camp.bowls[i].meal, CAMP.ITEMS[food].name, roundi(LURE.spawn_chance(camp.bowls[i].meal) * 100)])
@@ -249,7 +291,7 @@ func _warm_up() -> void:
 		for px: int in one[1]:
 			draw_string(one[0], Vector2(0, 100), letters + "é", HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(1, 1, 1, 0))
 	var pen := PEN.new()
-	for id: String in CAMP.ITEMS.keys() + (CAMP.RECIPES.keys() + CAMP.MEALS.keys()).map(func(r: String) -> String: return "make_" + r) + ["board", "pot", "farm", "lane", "mine", "home", "area", "house", "ditch", "birdhouse", "pave_main", "pave_farm", "pave_lane", "pave_mine"]:
+	for id: String in CAMP.ITEMS.keys() + (CAMP.RECIPES.keys() + CAMP.MEALS.keys()).map(func(r: String) -> String: return "make_" + r) + PROJECTS.keys() + ["home", "house", "birdhouse", "board", "pot"]:
 		ART.stamp(pen, id, 206, 60)
 
 
@@ -263,8 +305,11 @@ func _draw_map(c: PEN) -> void:
 	for i in 32:
 		var x := lerpf(KINDLE.CENTRE.x, KINDLE.ROAD_END, i / 31.0)
 		road.append([x * s, KINDLE.road_y(x) * s])
+	if game != null:
+		for line: PackedVector2Array in game.farm.ditches:
+			c.line(_thin(line), 3, Color("3a7c82"))
 	# All edges first and then all soil, so every road runs into the next.
-	var made := KINDLE.made_roads.map(func(id: String) -> Array: return Array(KINDLE.road_line(id)).map(func(p: Vector2) -> Vector2: return p * s))
+	var made := KINDLE.made_roads.map(func(id: String) -> Array: return _thin(KINDLE.road_line(id)))
 	for line: Array in made:
 		c.line(line, 7.6, Color("2f3a29"))
 	c.line(road, 10, Color("2f3a29"))
@@ -272,8 +317,8 @@ func _draw_map(c: PEN) -> void:
 	c.line(road, 7, Color("6d5840"))
 	for line: Array in made:
 		c.line(line, 4.8, Color("6d5840"))
-	for id: String in KINDLE.paved:
-		c.line(Array(KINDLE.middle_of(id)).map(func(p: Vector2) -> Vector2: return p * s), 6 if id == "main" else 4.4, Color("99a39b"))
+	for id: String in KINDLE.surface:
+		c.line(_thin(KINDLE.road_line(id)), 6 if id == "main" else 4.4, Color("99a39b") if KINDLE.surface[id] == "stone" else Color("b58c60"))
 	c.ellipse(KINDLE.CENTRE.x * s, KINDLE.CENTRE.y * s, 27, 18, Color("6d5840"))
 	var river := []
 	for i in 30:
@@ -284,20 +329,30 @@ func _draw_map(c: PEN) -> void:
 	_map_mountain(c)
 	if game == null:
 		return
-	if game.farm.usable(0):
-		for b: Vector2 in FARM.BEDS:
-			c.round_rect(Rect2(b * s - Vector2(4.4, 3.2), Vector2(8.8, 6.4)), 1.4, Color("8a6a48"))
-	if game.farm.house:
-		for t: Vector2 in FARM.TREE_SPOTS:
-			c.ellipse(t.x * s, t.y * s, 3.4, 3, Color("10241c"))
-			c.ellipse(t.x * s, t.y * s - 0.6, 2.6, 2.3, Color("7fb556"))
-		_map_house(c, FARM.HOUSE * s, Color("98744e"), Color("9c553c"))
+	for p: Dictionary in game.farm.plots:
+		var at: Vector2 = p.at * s
+		if p.kind == "bed":
+			c.round_rect(Rect2(at - Vector2(4.4, 3.2), Vector2(8.8, 6.4)), 1.4, Color("8a6a48"))
+		else:
+			c.ellipse(at.x, at.y, 3.4, 3, Color("10241c"))
+			c.ellipse(at.x, at.y - 0.6, 2.6, 2.3, Color("7fb556"))
+	if KINDLE.spots.has("house"):
+		_map_house(c, KINDLE.spot("house") * s, Color("98744e"), Color("9c553c"))
 	if game.home.stage == 1:
-		var tent := KINDLE.HOME * s
+		var tent := KINDLE.spot("home") * s
 		c.poly([[tent.x - 9, tent.y], [tent.x, tent.y - 14], [tent.x + 9, tent.y]], Color("a08158"))
 		c.poly([[tent.x - 3, tent.y], [tent.x, tent.y - 7], [tent.x + 3, tent.y]], Color("20160f"))
 	elif game.home.stage > 1:
-		_map_house(c, KINDLE.HOME * s, Color("98744e") if game.home.stage == 2 else Color("8b9890"), Color("647f49") if game.home.stage == 2 else Color("4a6d76"))
+		_map_house(c, KINDLE.spot("home") * s, Color("98744e") if game.home.stage == 2 else Color("8b9890"), Color("647f49") if game.home.stage == 2 else Color("4a6d76"))
+
+
+## A line as the map shows it. A third of the points is enough there.
+static func _thin(line: PackedVector2Array) -> Array:
+	var out := []
+	for i in range(0, line.size(), 3):
+		out.append(line[i] * MAP_SCALE)
+	out.append(line[-1] * MAP_SCALE)
+	return out
 
 
 func _map_house(c: PEN, at: Vector2, wall: Color, roof: Color) -> void:
@@ -356,35 +411,42 @@ func _marks() -> void:
 	var bag := KINDLE.bench() * s
 	_pen.round_rect(Rect2(bag.x - 4.5, bag.y - 5, 9, 8), 2, ART.INK)
 	_pen.round_rect(Rect2(bag.x - 3.6, bag.y - 4, 7.2, 6), 1.6, Color("b98a55"))
+	if not camp.book:
+		var book := KINDLE.BOOK * s
+		_pen.round_rect(Rect2(book.x - 4, book.y - 3, 8, 6), 1, ART.INK)
+		_pen.round_rect(Rect2(book.x - 3, book.y - 2.2, 6, 4.4), 0.8, Color("c8563a"))
 	for i in camp.bowls.size():
-		ART.bowl(_pen, KINDLE.BOWLS[i].x * s, KINDLE.BOWLS[i].y * s, 0.36, camp.bowls[i].food if camp.has_food(i) else "")
+		var at := KINDLE.spot("bowl%d" % i) * s
+		ART.bowl(_pen, at.x, at.y, 0.36, camp.bowls[i].food if camp.has_food(i) else "", camp.bowls[i].meal)
 	if game.birds.built:
-		var home := KINDLE.BIRDHOUSE * s
+		var home := KINDLE.spot("birdhouse") * s
 		_pen.poly([[home.x - 5, home.y - 1], [home.x, home.y - 7], [home.x + 5, home.y - 1]], Color("9c553c"))
 		_pen.rect(home.x - 3, home.y - 1, 6, 5, Color("b98a55"))
 	if "board" in game.town.built:
-		var board := KINDLE.BOARD * s
+		var board := KINDLE.spot("board") * s
 		_pen.rect(board.x - 5.6, board.y - 7, 11.2, 7.4, ART.INK)
 		_pen.rect(board.x - 4.6, board.y - 6, 9.2, 5.4, Color("a5805a"))
 		for i: int in game.board.open_notes():
 			_pen.rect(board.x - 3.8 + i * 2.8, board.y - 5, 2, 3, BONE)
 	if "pot" in game.town.built:
-		var pot := KINDLE.POT * s
+		var pot := KINDLE.spot("pot") * s
 		_pen.ellipse(pot.x, pot.y - 2, 4.6, 4, ART.INK)
 		_pen.ellipse(pot.x, pot.y - 2, 3.6, 3, Color("66736f"))
 		_pen.ellipse(pot.x, pot.y - 3.4, 3, 1.1, Color("a5683a"))
-	for b: Dictionary in KINDLE.BUSHES:
+	for b: Dictionary in KINDLE.bushes:
 		var p: Vector2 = b.at * s
 		_pen.ellipse(p.x, p.y, 6.5, 5.6, Color("10241c"))
 		_pen.ellipse(p.x, p.y, 5.6, 4.7, Color("37704a"))
 		if not camp.bare.has(b.id):
 			for d: Array in [[-2.2, 0.6], [2.2, 0.8], [0, -1.8]]:
 				_pen.ellipse(p.x + d[0], p.y + d[1], 1.6, 1.5, ART.BERRY[b.id][0])
-	if game.farm.plan != "":
-		if KINDLE.ROADS.has(game.farm.plan):
-			_pen.line(Array(KINDLE.road_line(game.farm.plan)).map(func(p: Vector2) -> Vector2: return p * s), 2, Color(1, 0.75, 0.45, 0.7))
-		for t: Dictionary in game.farm.in_way(game.farm.plan):
+	for kind: String in game.farm.plans:
+		for line: PackedVector2Array in game.farm.plans[kind]:
+			_pen.line(_thin(line), 2, Color(1, 0.75, 0.45, 0.8) if kind == "road" else Color(0.55, 0.85, 0.95, 0.85))
+		for t: Dictionary in game.farm.in_way(kind):
 			_pen.ring(t.at.x * s, t.at.y * s - 3, 6.4, 2, EMBER)
+	if game.tool != "":
+		_pen.ring(game.aim.x * s, game.aim.y * s, 6, 2, Color("ffdf8f"))
 	if hollow.goal != null:
 		_pen.ring(hollow.goal.x * s, hollow.goal.y * s, 5, 1.6, EMBER)
 	for wild: RefCounted in game.wilds:
@@ -405,6 +467,32 @@ func _dot(at: Vector2, r: float, color: Color) -> void:
 ## Whether what is open shows Pokémon and not things.
 static func _shows_party(menu: MENU) -> bool:
 	return menu.open in ["party", "mine", "board"] or (menu.open == "house" and menu.tab == 0)
+
+
+## A page of the book: what you can find in one place, and how often.
+func _pages(pen: PEN, letters: bool) -> void:
+	var page: int = game.menu_box.tab
+	var rows := BOOK.rows(page)
+	if not letters:
+		pen.round_rect(Rect2(30, 94, 352, 196), 6, Color("b9a37c"))
+		pen.round_rect(Rect2(32, 94, 348, 193), 5, Color("efe3cc"))
+	else:
+		_text(BOOK.PAGES[page].title, Rect2(46, 98, 322, 24), 18, INK, BOLD, HORIZONTAL_ALIGNMENT_LEFT)
+	for i in rows.size():
+		var y := 124.0 + i * 24
+		if not letters:
+			pen.line([[46, y + 24], [366, y + 24]], 0.8, Color("cdbb97"))
+			if rows[i][0] != "":
+				pen.save()
+				pen.translate(58, y + 12)
+				pen.scale(0.66, 0.66)
+				ART.stamp(pen, rows[i][0], 0, 0)
+				pen.restore()
+			continue
+		_text(rows[i][1], Rect2(76, y, 210, 24), 16, INK if rows[i][0] != "" else Color("7d6c50"), FONT, HORIZONTAL_ALIGNMENT_LEFT)
+		_text(rows[i][2], Rect2(276, y, 90, 24), 16, INK if rows[i][0] != "" else Color("7d6c50"), BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	if letters:
+		draw_multiline_string(FONT, Vector2(46, 259), BOOK.words(page), HORIZONTAL_ALIGNMENT_LEFT, 322, 14, 2, Color("5b4630"))
 
 
 ## One skill: the level, how far to the next, what it does now and what gives experience.
@@ -492,15 +580,20 @@ func _overlay() -> void:
 				ART.heart(pen, box.position.x + 9, box.position.y + 48 - k * 9, 3.6, Color("e0524a"))
 	if menu.open == "skills":
 		_skills(pen, false)
+	elif menu.open == "book":
+		_pages(pen, false)
 	var usable: bool = menu.open != "party" and not entries.is_empty() and not (on_board and game.board.notes[menu.cursor].done)
 	if usable:
 		pen.round_rect(MENU.USE, 6, EMBER)
 	pen.flush(get_canvas_item())
-	_text({"party": "Party", "bag": "Bag", "build": "Build", "house": "Farmhouse", "crate": "Crate", "skills": "Skills", "mine": "Mining", "chest": "Chest", "board": "Notice board", "pot": "Cooking pot"}[menu.open] if menu.plot < 0 else "Plant", Rect2(34, 28, 200, 32), 24, BONE, BOLD, HORIZONTAL_ALIGNMENT_LEFT)
+	_text({"party": "Party", "bag": "Bag", "build": "Build", "house": "Farmhouse", "crate": "Crate", "skills": "Skills", "mine": "Mining", "chest": "Chest", "board": "Notice board", "pot": "Cooking pot", "book": "Old book"}[menu.open] if menu.plot < 0 and menu.bowl < 0 else "Plant" if menu.plot >= 0 else "Fill the bowl", Rect2(34, 28, 200, 32), 24, BONE, BOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	for i in tabs.size():
 		_text(tabs[i], menu.tab_box(i), 16, INK if i == menu.tab else BONE, BOLD if i == menu.tab else FONT)
 	if menu.open == "skills":
 		_skills(pen, true)
+		return
+	if menu.open == "book":
+		_pages(pen, true)
 		return
 	if on_board:
 		_notes(pen, true)
@@ -540,7 +633,18 @@ func _name(id: String) -> String:
 		return CAMP.ITEMS[id.trim_prefix("make_")].name
 	if TOWN.BUILDINGS.has(id):
 		return TOWN.BUILDINGS[id].name
-	return {"birdhouse": "Birdhouse", "farm": "Farm road", "area": "The farm", "house": "Farmhouse", "lane": "Crop road", "mine": "Mountain road", "pave_main": "Main road", "pave_farm": "Farm road", "pave_lane": "Crop road", "pave_mine": "To the mine", "ditch": "Irrigation"}.get(id, CAMP.ITEMS.get(id, {}).get("name", id))
+	if PROJECTS.has(id):
+		return PROJECTS[id][0]
+	return {"birdhouse": "Birdhouse", "house": "Farmhouse"}.get(id, CAMP.ITEMS.get(id, {}).get("name", id))
+
+
+## Work that is not a building: [its name, what the button says].
+const PROJECTS := {
+	"bed": ["Wheat bed", "Place"], "hole": ["Tree hole", "Place"], "move": ["Move things", "Start"], "restyle": ["Change design", "Start"],
+	"design_road": ["Design roads", "Draw"], "build_road": ["Build road", "Build"], "cancel_road": ["Cancel roadplan", "Cancel"],
+	"lay_wood": ["Lay wood", "Lay"], "lay_stone": ["Lay stone", "Lay"], "remove_road": ["Remove road", "Remove"],
+	"design_ditch": ["Design channel", "Draw"], "build_ditch": ["Dig channel", "Dig"], "cancel_ditch": ["Cancel channel", "Cancel"], "fill_ditch": ["Fill in", "Fill in"],
+}
 
 
 func _button(entry: Variant) -> String:
@@ -553,41 +657,63 @@ func _button(entry: Variant) -> String:
 		return "Recall" if menu.cursor < _at_work(menu) else "Send"
 	if entry.begins_with("make_"):
 		return "Craft"
+	if PROJECTS.has(entry):
+		return PROJECTS[entry][1]
 	match menu.open:
 		"build":
-			if entry.begins_with("pave_"):
-				return "Pave"
-			if entry in ["birdhouse", "home"] or TOWN.BUILDINGS.has(entry):
-				return "Build"
-			if entry == "area" and game.farm.area_ready():
-				return "Confirm"
-			return "Where?" if entry == "house" else "Hide" if game.farm.plan == entry else "Show"
-		"house":
-			return "Dig"
+			return "Build" if entry == "home" and game.home.stage > 0 else "Place"
 		"crate", "chest":
 			return "Take" if menu.tab == 0 else "Store"
-	return "Plant" if menu.plot >= 0 else "Use"
+	if menu.plot >= 0:
+		return "Plant"
+	return "Add" if menu.bowl >= 0 else "Read" if entry == "book" else "Place" if entry in ["bowl", "flower", "torch"] else "Use"
 
 
 func _project(id: String) -> String:
 	var farm: FARM = game.farm
-	var left := farm.in_way(id).size()
-	var trees := "%d trees in the way. A grass Pokémon can cut them." % left
+	var camp: CAMP = game.camp
+	var here := farm.road_at(game.hollow.at)
 	match id:
 		"home":
-			return "%s. You have %d. It stands above the road, near the river.%s" % [HOME.price(game.home.stage), game.camp.count(HOME.STAGES[game.home.stage].cost.keys()[0]), " Sleep there to skip time." if game.home.stage == 0 else ""]
-		"farm", "lane", "mine":
-			return trees if left > 0 else "The way is clear. Stand on it with a fire Pokémon to burn the path."
-		"area":
-			if left > 0:
-				return trees
-			return "All clear. Make your farm here?" if farm.area_ready() else "The place is clear. First make the road to it."
-	if id.begins_with("pave_"):
-		return "A road of stone, to walk faster. %d stones. You have %d." % [FARM.pave_cost(id.trim_prefix("pave_")), game.camp.count("stone")]
+			return "%s. You have %d.%s" % [HOME.price(game.home.stage), camp.count(HOME.STAGES[game.home.stage].cost.keys()[0]), " Sleep there to skip time. A table and a chest come with it." if game.home.stage == 0 else " It takes the place of the old one, and you choose a design."]
+		"bed":
+			return "For wheat. It costs nothing. You have %d of %d." % [farm.how_many_plots(id), FARM.MOST[id]]
+		"hole":
+			return "For a berry tree. It costs nothing. You have %d of %d." % [farm.how_many_plots(id), FARM.MOST[id]]
+		"move":
+			return "Pick up anything you built and put it somewhere else. It costs nothing."
+		"restyle":
+			return "Give something you built another design, for half of what it took to build."
+		"design_road":
+			return "Draw your own roads on the top screen. Nothing is built until you say so."
+		"build_road":
+			var needs := farm.road_needs(game.party())
+			return needs if needs != "" else "The way is free. A fire Pokémon burns the path."
+		"cancel_road":
+			return "Throw the whole plan away."
+		"lay_wood", "lay_stone":
+			var kind := id.trim_prefix("lay_")
+			var pace := "Walk %s times as fast on it." % KINDLE.PACE[kind]
+			if here == "":
+				return "%s Stand on a road first." % pace
+			var cost := farm.cost_of(here, kind)
+			var what: String = cost.keys()[0]
+			return "This road: %d %s. You have %d. %s" % [cost[what], CAMP.ITEMS[what].name.to_lower(), camp.count(what), pace]
+		"remove_road":
+			return "The road you stand on goes. You get its wood or stones back."
+		"design_ditch":
+			return "Water for the beds beside it. Start at the river. 10 sticks and 5 logs a metre."
+		"build_ditch":
+			var cost := farm.ditch_cost()
+			return "%d metres: %d sticks and %d logs. You have %d and %d." % [farm.metres(), cost.stick, cost.log, camp.count("stick"), camp.count("log")]
+		"cancel_ditch":
+			return "Throw the plan for the channel away."
+		"fill_ditch":
+			return "The channel beside you goes. You get nothing back."
 	if TOWN.BUILDINGS.has(id):
-		return "%s, by the campfire. %s" % [TOWN.price(id), TOWN.BUILDINGS[id].text]
+		return "%s. %s" % [TOWN.price(id), TOWN.BUILDINGS[id].text]
 	if id == "birdhouse":
-		return "8 planks and 4 sticks, by the campfire. Birds in your party bring sticks and seeds from it."
+		return "8 planks and 4 sticks. Birds in your party bring sticks and seeds from it."
 	return "%d planks, and a Treecko or Chimchar to help. You have %d." % [FARM.HOUSE_COST.plank, game.camp.count("plank")]
 
 
@@ -595,12 +721,12 @@ func _about(entries: Array) -> String:
 	var menu: MENU = game.menu_box
 	match menu.open:
 		"build":
-			return "Everything is made. The rest you do at the farmhouse." if entries.is_empty() else _project(entries[menu.cursor])
+			return _project(entries[menu.cursor])
 		"house":
 			if menu.tab == 0:
 				return "Grass Pokémon harvest, water Pokémon water. You have none in your party." if entries.is_empty() else "%d of %d at work. Grass Pokémon harvest, water Pokémon water." % [game.farm.hands.size(), FARM.WORKERS]
-			if entries[menu.cursor] == "ditch":
-				return "10 sticks and 5 logs a metre. You have %d and %d. Made: %d of %d." % [game.camp.count("stick"), game.camp.count("log"), game.farm.metres, FARM.METRES]
+			if PROJECTS.has(entries[menu.cursor]):
+				return _project(entries[menu.cursor])
 		"crate":
 			if entries.is_empty():
 				return "The crate is empty." if menu.tab == 0 else "No berries in your bag."
@@ -620,6 +746,8 @@ func _about(entries: Array) -> String:
 				return "The chest is empty." if menu.tab == 0 else "Your bag is empty."
 	if menu.plot >= 0 and entries.is_empty():
 		return "No seeds."
+	if menu.bowl >= 0 and entries.is_empty():
+		return "You have nothing for the bowl."
 	if menu.open == "party":
 		if entries.is_empty():
 			return "No Pokémon yet."
