@@ -76,6 +76,8 @@ static func _thing(c: PEN, id: String, state: Variant, look: int) -> void:
 			MODELS.spinda(c)
 		"shrine":
 			MODELS.shrine(c)
+		"honey":
+			MODELS.honey(c, state if state != null else 0)
 		"nursery":
 			MODELS.nursery(c, state if state != null else [])
 		"loom":
@@ -232,7 +234,7 @@ static func _barrel(c: PEN, berries: Array) -> void:
 
 static func _bowl(c: PEN, state: Array) -> void:
 	c.ellipse(2, 3, 16, 5, SHADE)
-	ART.bowl(c, 0, -5, 0.82, state[0], state[1])
+	ART.bowl(c, 0, -5, 0.82, state[0], state[1], state.size() > 2 and state[2])
 
 
 # --- For everyone ---

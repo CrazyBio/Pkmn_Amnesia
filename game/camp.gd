@@ -26,10 +26,19 @@ const ITEMS := {
 	"string": {"name": "String", "tab": "Crafting", "text": "Your bugs spin it at Bug's Loom. 5 of it make a fishing net."},
 	"net": {"name": "Fishing Nets", "tab": "Crafting", "text": "Stand it in the river by the bank. It gathers things by itself, 10 times."},
 	"mossy_egg": {"name": "Mossy Egg", "tab": "Crafting", "text": "From the Mossy Cave. Happiny can hatch it in a nursery."},
+	"sandy_egg": {"name": "Sandy Egg", "tab": "Crafting", "text": "From the Quicksand Cave. Happiny can hatch it in a nursery."},
+	"rusty_egg": {"name": "Rusty Egg", "tab": "Crafting", "text": "From the Abandoned Factory. Happiny can hatch it in a nursery."},
+	"crystal_egg": {"name": "Crystal Egg", "tab": "Crafting", "text": "From the Crystal Cavern. Happiny can hatch it in a nursery."},
+	"cinder_egg": {"name": "Cinder Egg", "tab": "Crafting", "text": "From the Cinderscale Cave. Happiny can hatch it in a nursery."},
 	"forest_egg": {"name": "Forest Egg", "tab": "Crafting", "text": "From deep in the woods. Happiny can hatch it in a nursery."},
 	"river_egg": {"name": "River Egg", "tab": "Crafting", "text": "From the reeds by the river. Happiny can hatch it in a nursery."},
 	"memory_stone": {"name": "Memory Stone", "tab": "Crafting", "text": "An evolution stone, from the boss of a dungeon. At the shrine it lets a Pokémon evolve."},
-	"mossy_chest": {"name": "Mossy Chest", "tab": "Crafting", "text": "From the boss of the Mossy Cave. It is locked, and nobody here knows how to open it yet."},
+	"mossy_chest": {"name": "Mossy Chest", "tab": "Crafting", "text": "From a boss of the Mossy Cave. It is locked, and nobody here knows how to open it yet."},
+	"sandy_chest": {"name": "Sandy Chest", "tab": "Crafting", "text": "From a boss of the Quicksand Cave. Sand runs out of the lock, but it stays shut."},
+	"rusty_chest": {"name": "Rusty Chest", "tab": "Crafting", "text": "From a boss of the Abandoned Factory. The lock has rusted tight."},
+	"crystal_chest": {"name": "Crystal Chest", "tab": "Crafting", "text": "From a boss of the Crystal Cavern. Something glitters inside, but it is locked."},
+	"cinder_chest": {"name": "Cinder Chest", "tab": "Crafting", "text": "From a boss of the Cinderscale Cave. Still warm, and locked."},
+	"honey": {"name": "Honey", "tab": "Food", "text": "Drip it on a full bowl: more visitors, and they stay more often. Or trade it for treats at Combee's."},
 }
 const EGG_CHANCE := 0.02 # of each search by the river and deep in the woods, as long as there is someone new to hatch
 const WORDS := {
@@ -72,6 +81,8 @@ const BUSH_REGROWS := 10 # times that a bush grows back; after that it is gone, 
 const MAX_STICKS := 5
 const STICK_LASTS := 300.0 # seconds; then one breaks, and the fire loses its part of the light
 const TRUST_PER_STICK := 0.1
+const HONEY_COMES := 2.0 # times the chance that someone visits a bowl with honey on it
+const HONEY_TRUST := 0.2 # and this much more chance that it stays
 
 const BUSH_REACH := 58.0
 const BAG_REACH := 46.0
@@ -121,6 +132,8 @@ func load_from(save: Dictionary) -> void:
 	for b: Dictionary in save.bowls.slice(0, MOST_BOWLS):
 		var full: bool = b.food in FOODS
 		bowls.append({"food": b.food if full else "empty", "meal": clampi(int(b.meal), 1, FULL_BOWL) if full else 0})
+		if full and b.get("honey", false):
+			bowls[-1].honey = true
 
 
 func store_in(save: Dictionary) -> void:
@@ -167,6 +180,17 @@ func trust() -> float:
 	return sticks * TRUST_PER_STICK
 
 
+## Whether there is honey on the food in a bowl.
+func sweet(which: int) -> bool:
+	return has_food(which) and bowls[which].get("honey", false)
+
+
+func drip(which: int) -> String:
+	add("honey", -1)
+	bowls[which].honey = true
+	return "Honey runs over it. Someone must smell that soon."
+
+
 ## How far along the work is, 0 to 1.
 func progress() -> float:
 	return minf(search_time / time_for(searching), 1) if searching != "" else 0.0
@@ -192,6 +216,8 @@ func action(player: Vector2, hungry_friend: bool) -> Dictionary:
 			return {"id": "fill", "label": "Fill the bowl", "bowl": i}
 		if has_food(i) and bowls[i].meal < FULL_BOWL and bowls[i].food in fillings():
 			return {"id": "more", "label": "%s (%d of %d)" % [{"wheat": "Add wheat", "stew": "Add stew"}.get(bowls[i].food, "Add a berry"), bowls[i].meal, FULL_BOWL], "bowl": i}
+		if has_food(i) and not sweet(i) and count("honey") > 0:
+			return {"id": "drip", "label": "Add honey", "bowl": i}
 	if hungry_friend and any_berry() != "" and player.distance_to(KINDLE.CENTRE) < CAMP_REACH:
 		return {"id": "feed", "label": "Put berries down"}
 	if player.distance_to(KINDLE.CENTRE) < FIRE_REACH and sticks < MAX_STICKS and count("stick") > 0:
@@ -226,6 +252,8 @@ func take_out(which: int) -> String:
 	var food: String = bowls[which].food
 	var amount: int = bowls[which].meal
 	add(food, amount)
+	if sweet(which):
+		add("honey", 1)
 	empty_bowl(which)
 	return "The bowl is empty. %d %s back in your bag." % [amount, ITEMS[food].name]
 
@@ -394,6 +422,11 @@ func use(id: String, player: Vector2) -> Array:
 				return [true, fill(id, i)]
 			full = full or bowls[i].food == id
 		return [false, "The bowl is full." if full else "There is something else in the bowl."]
+	if id == "honey":
+		for i: int in _bowls_from(player):
+			if player.distance_to(KINDLE.spot("bowl%d" % i)) < CAMP_REACH and has_food(i) and not sweet(i):
+				return [true, drip(i)]
+		return [false, "It goes on a bowl with food in it. Combee also trades it for treats."]
 	if id == "stick":
 		if not at_camp:
 			return [false, "Go to the campfire to use this."]

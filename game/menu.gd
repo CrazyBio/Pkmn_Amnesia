@@ -13,6 +13,7 @@ const TOWN := preload("res://game/town.gd")
 const LOOM := preload("res://game/loom.gd")
 const FACTS := preload("res://game/facts.gd")
 const MOVES := preload("res://game/moves.gd")
+const CAVES := preload("res://game/caves.gd")
 
 const GENERATIONS := [151, 251, 386, 493, 649] # the last number of each
 const TYPES := ["normal", "fire", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic", "bug", "rock", "ghost", "dragon", "dark", "steel", "fairy"]
@@ -27,7 +28,7 @@ const ROWS := 2
 const DEX_COLUMNS := 7 # the Pokédex has smaller pictures
 const DEX_ROWS := 3
 
-var open := "" # "", "bag", "craft", "party" (your Pokémon), "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "market", "nursery", "loom", "spinda", "shrine", "team" (who goes into the dungeon), "keys" (attacks on buttons), "dex" or "book"
+var open := "" # "", "bag", "craft", "party" (your Pokémon), "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "market", "nursery", "loom", "spinda", "shrine", "honey" (Combee's shop), "caves" (which dungeon), "team" (who goes into the dungeon), "keys" (attacks on buttons), "dex" or "book"
 var plot := -1 # the bed or tree hole you are choosing a seed for
 var bowl := -1 # the bowl you are choosing food for
 var tab := 0
@@ -79,6 +80,9 @@ func back() -> bool:
 		open = came_from
 		go_on(who if came_from == "market" else 0)
 		return true
+	if open == "team":
+		show("caves")
+		return true
 	if open not in ["market", "spinda", "shrine"] or who == 0:
 		return false
 	go_on(who if learns != "" else 0)
@@ -87,7 +91,7 @@ func back() -> bool:
 
 ## Whether you choose one of your Pokémon here.
 func picks() -> bool:
-	return open in ["party", "mine", "team", "loom"] or choosing_who() or (open == "house" and tab == 0) or (open == "station" and tab == 3) or (open == "nursery" and tab > 0)
+	return open in ["party", "mine", "team", "loom", "honey"] or choosing_who() or (open == "house" and tab == 0) or (open == "station" and tab == 3) or (open == "nursery" and tab > 0)
 
 
 ## At Meowth's, Spinda's and the shrine you say first which Pokémon it is for.
@@ -140,7 +144,7 @@ func tabs() -> Array:
 	if plot >= 0 or bowl >= 0:
 		return [] # only what can go in there
 	match open:
-		"party", "mine", "board", "pot", "dex", "market", "team", "loom", "spinda", "shrine", "craft", "keys":
+		"party", "mine", "board", "pot", "dex", "market", "team", "loom", "spinda", "shrine", "honey", "caves", "craft", "keys":
 			return []
 		"nursery":
 			return ["Eggs", "Beds", "Helpers"]
@@ -176,6 +180,8 @@ func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = nul
 			return DEX.all()
 		"party", "team":
 			return party
+		"caves":
+			return CAVES.keys().map(func(key: String) -> String: return "cave_" + key)
 		"pot":
 			return CAMP.MEALS.keys().map(func(id: String) -> String: return "make_" + id)
 		"craft":

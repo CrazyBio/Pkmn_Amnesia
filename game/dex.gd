@@ -8,6 +8,7 @@ const LURE := preload("res://game/lure.gd")
 const WILD := preload("res://game/wild.gd")
 const FRIEND := preload("res://game/friend.gd")
 const NURSERY := preload("res://game/nursery.gd")
+const CAVES := preload("res://game/caves.gd")
 
 const HINTS := {
 	"eevee": "It waits at the edge of the firelight. Put berries down near the fire and keep still.",
@@ -20,7 +21,6 @@ const HINTS := {
 	"normal": "It walks between growing crops. Plant wheat, walk up to it and feed it.",
 	"rock": "It lives in the mountain and wanders through the hollow now and then. Feed it.",
 	"bee": "It hums round flower beds. Each one gives 1% more chance, up to ten.",
-	"mossy_egg": "It hatches from a Mossy Egg. Those come from the Mossy Cave, mostly from its boss.",
 	"forest_egg": "It hatches from a Forest Egg. Search deep in the woods to find one.",
 	"river_egg": "It hatches from a River Egg. Search by the river to find one.",
 }
@@ -57,7 +57,11 @@ static func way(dex: int) -> String:
 static func hint(dex: int) -> String:
 	if all().has(dex) and _family.has(dex):
 		return "%s can evolve into it at the shrine." % FORMS.called(_family[dex][0])
-	return HINTS.get(way(dex), "")
+	var how := way(dex)
+	for cave: Dictionary in CAVES.ALL:
+		if how == cave.key + "_egg":
+			return "It hatches from a %s Egg. Those come from the %s, mostly from its bosses." % [cave.key.capitalize(), cave.name]
+	return HINTS.get(how, "")
 
 
 ## Who of yours is, or has been, this one: the number it came with, or 0.

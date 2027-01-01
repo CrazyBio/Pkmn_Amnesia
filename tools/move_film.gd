@@ -1,7 +1,7 @@
 extends SceneTree
 ## Saves the animations of the attacks as pictures, 30 for each second: six attacks on a page, each with its three
 ## versions beside each other, first as it attacks by itself and then from a button.
-## godot --path . -s tools/move_film.gd -- DIR PAGE
+## godot --path . -s tools/move_film.gd -- DIR PAGE, or six names of attacks with commas in place of PAGE
 
 const PEN := preload("res://game/pen.gd")
 const SHEET := preload("res://game/sheet.gd")
@@ -31,8 +31,8 @@ func _init() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	var moves: Array = ART.FLYING.keys() + ART.BODY.keys()
-	moves = moves.slice(int(args[1]) * ON_PAGE, (int(args[1]) + 1) * ON_PAGE)
+	var moves: Array = ART.FLYING.keys() + ART.BODY.keys() + ART.MORE.keys()
+	moves = moves.slice(int(args[1]) * ON_PAGE, (int(args[1]) + 1) * ON_PAGE) if args[1].is_valid_int() else Array(args[1].split(","))
 	DirAccess.make_dir_recursive_absolute(args[0])
 	var view := SubViewport.new()
 	view.size = Vector2i(1296, 708)
@@ -82,7 +82,7 @@ func _draw(c: PEN, move: String, look: int) -> void:
 		return
 	var from := Vector2(76, 130)
 	var to := Vector2(164, 130)
-	if ART.BODY.has(move):
+	if not ART.flies(move):
 		var k := t / (0.7 if big else 0.5)
 		if k < 1 and big:
 			ART.around(c, move, look, Vector2(108, 130), Vector2.RIGHT, k)

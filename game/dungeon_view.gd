@@ -1,15 +1,15 @@
 extends Node2D
-## The dungeon on the top screen: a mossy cave floor, your Pokémon and everyone that comes at it. The rules are in
+## The dungeon on the top screen: the floor of a cave (cave_art.gd), your Pokémon and everyone that comes at it. The rules are in
 ## dungeon.gd; this follows them, and turns what is in `events` into sparks, numbers and sounds.
 
 const PEN := preload("res://game/pen.gd")
-const RAND := preload("res://game/rand.gd")
 const SHEET := preload("res://game/sheet.gd")
 const WALKER := preload("res://game/walker.gd")
 const ART := preload("res://game/item_art.gd")
 const FIG := preload("res://game/figures.gd")
 const DUNGEON := preload("res://game/dungeon.gd")
 const MOVE_ART := preload("res://game/move_art.gd")
+const CAVE_ART := preload("res://game/cave_art.gd")
 const BOLD := preload("res://fonts/grenze-latin-700-normal.woff2")
 
 const PIXEL := 5 / 3.0 # five of the Thor's for each pixel of a sprite
@@ -370,7 +370,7 @@ func _bars(c: PEN) -> void:
 	elif not boss_here:
 		c.round_rect(COUNT, 8, Color(INK, 0.72))
 		c.round_rect(Rect2(COUNT.position + Vector2(8, 20), Vector2(160, 3)), 1.5, Color("2b3d38"))
-		c.round_rect(Rect2(COUNT.position + Vector2(8, 20), Vector2(maxf(160.0 * dungeon.beaten / DUNGEON.to_beat(dungeon.wave), 3), 3)), 1.5, Color("7fdc6a"))
+		c.round_rect(Rect2(COUNT.position + Vector2(8, 20), Vector2(maxf(160.0 * dungeon.beaten / dungeon.to_beat(dungeon.wave), 3), 3)), 1.5, Color("7fdc6a"))
 	if boss_here:
 		c.round_rect(Rect2(160, 6, 320, 34), 8, Color(INK, 0.76))
 		c.round_rect(Rect2(170, 26, 300, 8), 4, Color("3a2020"))
@@ -396,121 +396,20 @@ func _counts(on: Node2D) -> void:
 	elif dungeon.boss_here():
 		on.draw_string(BOLD, Vector2(170, 22), "%s, level %d" % [dungeon.boss.name, dungeon.boss.level], HORIZONTAL_ALIGNMENT_CENTER, 300, 16, Color("ffdf8f"))
 	elif not dungeon.resting:
-		on.draw_string(BOLD, COUNT.position + Vector2(0, 15), "Wave %d: %d of %d" % [dungeon.wave, dungeon.beaten, DUNGEON.to_beat(dungeon.wave)], HORIZONTAL_ALIGNMENT_CENTER, COUNT.size.x, 15, Color("efe3cc"))
+		on.draw_string(BOLD, COUNT.position + Vector2(0, 15), "Wave %d: %d of %d" % [dungeon.wave, dungeon.beaten, dungeon.to_beat(dungeon.wave)], HORIZONTAL_ALIGNMENT_CENTER, COUNT.size.x, 15, Color("efe3cc"))
 	on.draw_string(BOLD, Vector2(44, 27), str(dungeon.coins), HORIZONTAL_ALIGNMENT_LEFT, 54, 17, Color("ffdf8f"))
 
 
 # --- The cave itself ---
 
 func _paint_ground(c: PEN) -> void:
-	if dungeon == null:
-		return
-	var r := RAND.new(38)
-	var size := DUNGEON.SIZE
-	c.rect(-420, -320, size + 840, size + 640, Color("0b1512"))
-	c.rect(-10, -10, size + 20, size + 20, Color("22372f"))
-	for i in 500: # earth and stone, light and dark
-		var p := Vector2(r.next(), r.next()) * size
-		var s := 20 + r.next() * 56
-		c.ellipse(p.x, p.y, s, s * 0.5, [Color(Color("2b463a"), 0.55), Color(Color("1a2c27"), 0.5), Color(Color("38503a"), 0.4)][i % 3])
-	for i in 230: # flat stones
-		var p := Vector2(r.next(), r.next()) * size
-		var s := 7 + r.next() * 13
-		c.ellipse(p.x, p.y + 1.6, s, s * 0.52, Color("15231f"))
-		c.ellipse(p.x, p.y, s, s * 0.5, Color("3f5750"))
-		c.ellipse(p.x - s * 0.15, p.y - s * 0.08, s * 0.72, s * 0.32, Color("4d665d"))
-	for i in 88: # cushions of moss
-		var p := Vector2(r.next(), r.next()) * size
-		for k in 7:
-			var q := p + Vector2(r.next() * 80 - 40, r.next() * 40 - 20)
-			var s := 9 + r.next() * 17
-			c.ellipse(q.x, q.y + 1.5, s, s * 0.56, Color("20402a"))
-			c.ellipse(q.x, q.y, s, s * 0.53, Color("3b6b3f"))
-			c.ellipse(q.x - s * 0.1, q.y - s * 0.12, s * 0.75, s * 0.33, Color("4f8a4a"))
-	for i in 1000: # blades, pebbles and leaves
-		var p := Vector2(r.next(), r.next()) * size
-		if i % 3 == 0:
-			c.ellipse(p.x, p.y + 0.8, 2.8, 1.9, Color("14211d"))
-			c.ellipse(p.x, p.y, 2.5, 1.6, Color("6b837a"))
-		else:
-			for k in 3:
-				c.line([p + Vector2(k * 2 - 2, 0), p + Vector2(k * 3 - 3, -4 - r.next() * 4)], 1.1, Color("5da862") if i % 2 else Color("478f57"))
-	_walls(c, r)
-	for one: Array in _mushrooms():
-		_mushroom(c, one[0], one[1])
-
-
-## The rock round the floor: a wall that faces you at the back, lumps of stone with moss on the other sides.
-func _walls(c: PEN, r: RAND) -> void:
-	var size := DUNGEON.SIZE
-	c.rect(-420, -320, size + 840, 322, Color("101d19"))
-	c.bands(-10, size + 20, [[-46, Color("4b6158")], [-32, Color("38504a")], [0, Color("1d2e2a")]])
-	c.bands(-10, size + 20, [[0, Color(0, 0, 0, 0.4)], [16, Color(0, 0, 0, 0)]])
-	for i in 66: # cracks, and moss that hangs down
-		var x := i * size / 65
-		c.line([[x, -44], [x + r.next() * 8 - 4, -24], [x + r.next() * 10 - 5, -4]], 1.6, Color("14221f"))
-		if r.next() < 0.72:
-			var wide := 9 + r.next() * 16
-			var long := 9 + r.next() * 20
-			c.poly([[x - wide, -48], [x - wide * 0.5, -48 + long * 0.7], [x, -48 + long], [x + wide * 0.6, -48 + long * 0.6], [x + wide, -48]], Color("2c5535"))
-			c.poly([[x - wide * 0.8, -48], [x - wide * 0.4, -50 + long * 0.55], [x, -50 + long * 0.8], [x + wide * 0.5, -50 + long * 0.45], [x + wide * 0.8, -48]], Color("4f8a4a"))
-	for side in 4:
-		for i in 61:
-			var along := i * (size + 60) / 60 - 30
-			var out := 15 + r.next() * 12
-			var s := 20 + r.next() * 12
-			var p: Vector2 = [Vector2(along, -50 - out), Vector2(along, size + out), Vector2(-out, along), Vector2(size + out, along)][side]
-			c.ellipse(p.x, p.y + 3, s, s * 0.74, Color("070d0b"))
-			c.ellipse(p.x, p.y, s, s * 0.7, Color("2b3e39"))
-			c.ellipse(p.x - 3, p.y - 4, s * 0.72, s * 0.42, Color("3d544d"))
-			if r.next() < 0.5:
-				c.ellipse(p.x + 2, p.y - s * 0.3, s * 0.66, s * 0.3, Color("3b6b3f"))
-				c.ellipse(p.x, p.y - s * 0.36, s * 0.45, s * 0.18, Color("5b9a52"))
-
-
-## Where the light mushrooms grow, and how big.
-func _mushrooms() -> Array:
-	var r := RAND.new(20)
-	var out := []
-	for i in 31:
-		var along := 30 + r.next() * (DUNGEON.SIZE - 60)
-		out.append([Vector2(along, 14 + r.next() * 8) if i % 3 == 0 else Vector2(16 + r.next() * 10, along) if i % 3 == 1 else Vector2(DUNGEON.SIZE - 16 - r.next() * 10, along), 0.8 + r.next() * 0.6])
-	for i in 22:
-		out.append([Vector2(60 + r.next() * (DUNGEON.SIZE - 120), 60 + r.next() * (DUNGEON.SIZE - 120)), 0.6 + r.next() * 0.3])
-	return out
-
-
-static func _mushroom(c: PEN, at: Vector2, size: float) -> void:
-	c.save()
-	c.translate(at.x, at.y)
-	c.scale(size, size)
-	for s: Array in [[-8, 9, 6.5], [7, 7, 5.5], [0, 15, 9]]:
-		c.ellipse(s[0] + 1, 1, s[2] * 0.7, 2, Color(0, 0, 0, 0.35))
-		c.line([[s[0], 0], [s[0], -s[1]]], 3.6, INK)
-		c.line([[s[0], 0], [s[0], -s[1]]], 2.2, Color("d8e6d0"))
-		c.ellipse(s[0], -s[1], s[2] + 1, s[2] * 0.62 + 1, INK)
-		c.ellipse(s[0], -s[1], s[2], s[2] * 0.62, Color("4fb59a"))
-		c.ellipse(s[0] - s[2] * 0.2, -s[1] - s[2] * 0.16, s[2] * 0.62, s[2] * 0.3, Color("a5ecd0"))
-	c.restore()
+	if dungeon != null:
+		CAVE_ART.ground(c, dungeon.cave.key)
 
 
 func _paint_shine(c: PEN) -> void:
 	if dungeon != null:
-		for one: Array in _mushrooms():
-			c.glow(one[0].x, one[0].y - 10, 58 * one[1], Color("2fa684"), 0.42)
-
-
-func _stairs(c: PEN) -> void:
-	c.ellipse(0, 2, 37, 25, Color("16231f"))
-	for i in 12:
-		var a := i / 12.0 * TAU
-		c.ellipse(cos(a) * 33, sin(a) * 21 + 1, 8, 6, INK)
-		c.ellipse(cos(a) * 33, sin(a) * 21, 6.8, 4.8, Color("6b837a") if i % 2 else Color("4f8a4a"))
-	c.round_rect(Rect2(-22, -16, 44, 34), 5, INK)
-	for i in 5:
-		var wide := 40 - i * 3.4
-		c.rect(-wide / 2, 11 - i * 6.4, wide, 6.4, Color("10191b"))
-		c.rect(-wide / 2, 11 - i * 6.4, wide, 3.8, Color("8ba39a").lerp(Color("1b2a2d"), i / 5.0))
+		CAVE_ART.shine(c, dungeon.cave.key)
 
 
 func _paint_goods(c: PEN) -> void:

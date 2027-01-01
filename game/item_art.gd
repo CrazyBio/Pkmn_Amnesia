@@ -77,8 +77,56 @@ static func leaf(c: PEN, x: float, y: float, dx: float, dy: float, color: Color)
 	c.poly([Vector2(x, y), Vector2(x + dx * 0.45, y + dy * 0.45) + side, tip, Vector2(x + dx * 0.45, y + dy * 0.45) - side], color)
 
 
+static func _other_chest(c: PEN, x: float, y: float, which: String) -> void:
+	var tones: Array = CHESTS[which]
+	c.save()
+	c.translate(x, y)
+	c.rect(-16, -16, 32, 17, INK)
+	c.rect(-14.6, -14.6, 29.2, 14, tones[0])
+	c.rect(-14.6, -7.6, 29.2, 1.8, tones[2])
+	c.rect(-14.6, -3, 29.2, 2.4, tones[2])
+	c.round_rect(Rect2(-17, -27, 34, 13), 5.6, INK)
+	c.round_rect(Rect2(-15.6, -25.6, 31.2, 10), 4.6, tones[1])
+	c.round_rect(Rect2(-13, -24.8, 26, 2.6), 1.3, tones[1].lightened(0.3))
+	for side: float in [-11.0, 8.0]:
+		c.rect(side, -25, 3, 24.4, tones[3])
+		c.ellipse(side + 1.5, -21, 1, 1, tones[3].lightened(0.5))
+		c.ellipse(side + 1.5, -4, 1, 1, tones[3].lightened(0.5))
+	match which:
+		"sandy": # half sunk in the sand, with signs on the lid
+			for k in 3:
+				c.convex([[-5 + k * 5, -19], [-2.6 + k * 5, -22.4], [-0.2 + k * 5, -19]], tones[2])
+			c.ellipse(0, 1.4, 21, 3.6, Color("8a6a3a"))
+			c.ellipse(-10, -0.4, 10, 3.6, Color("c9a262"))
+			c.ellipse(11, 0.2, 8, 2.8, Color("d8b473"))
+		"rusty":
+			for p: Array in [[-5, -22, 4.0], [12, -11, 3.4], [-13, -4, 3.0], [3, -4, 3.4]]:
+				c.ellipse(p[0], p[1], p[2], p[2] * 0.6, Color(Color("b5623a"), 0.75))
+			for k in 4:
+				c.convex([[-7.6 + k * 4.4, -12], [-5.4 + k * 4.4, -14.4], [-3.2 + k * 4.4, -14.4], [-5.4 + k * 4.4, -12]], Color("e0b030"))
+		"crystal":
+			for s: Array in [[-9, -27, 4, 9], [-3, -28, 4.6, 13], [9, -27, 3.6, 8]]:
+				c.convex([[s[0] - s[2], s[1] + 2], [s[0], s[1] - s[3]], [s[0] + s[2], s[1] + 2]], INK)
+				c.convex([[s[0] - s[2] + 1.2, s[1] + 1], [s[0], s[1] - s[3] + 2], [s[0] + s[2] - 1.2, s[1] + 1]], tones[4])
+				c.convex([[s[0] - s[2] + 1.2, s[1] + 1], [s[0], s[1] - s[3] + 2], [s[0], s[1] + 1]], Color("f2e6ff"))
+		"cinder": # scales, and a glow through the cracks
+			for k in 9:
+				var at := Vector2(-6.4 + k % 3 * 5.2 + k / 3 % 2 * 1.6, -23 + k / 3 * 2.6)
+				c.convex([at + Vector2(-2.6, -1), at + Vector2(2.6, -1), at + Vector2(0, 2.4)], tones[2] if k % 2 else tones[3].darkened(0.3))
+			c.line([[-6, -12], [-4, -9], [-6.4, -5], [-4, -1.4]], 1.7, tones[4])
+			c.line([[6, -13], [5, -8.4], [7, -5]], 1.5, tones[4])
+			for side: float in [-1.0, 1.0]: # horns
+				c.convex([[side * 12, -25], [side * 17, -25], [side * 20, -34]], INK)
+				c.convex([[side * 13, -25.4], [side * 16, -25.4], [side * 18.8, -31.6]], Color("e6dabb"))
+	c.rect(-4, -18, 8, 9, INK)
+	c.rect(-2.8, -16.8, 5.6, 6.6, tones[4])
+	c.ellipse(0, -14.4, 1.3, 1.3, INK)
+	c.line([[0, -14.4], [0, -11.6]], 1.2, INK)
+	c.restore()
+
+
 ## With as many berries in it as there are, up to five.
-static func bowl(c: PEN, x: float, y: float, s: float, food: String, amount := 5) -> void:
+static func bowl(c: PEN, x: float, y: float, s: float, food: String, amount := 5, sweet := false) -> void:
 	c.save()
 	c.translate(x, y)
 	c.scale(s, s)
@@ -95,6 +143,15 @@ static func bowl(c: PEN, x: float, y: float, s: float, food: String, amount := 5
 	c.ellipse(0, -4, 12.8, 4, Color("b58c60"))
 	c.ellipse(0, -3.4, 10.6, 2.9, Color("4c3423"))
 	filling(c, food, amount)
+	if sweet: # honey runs over it
+		c.move(-7, -7)
+		c.quad(0, -12, 7, -7)
+		c.quad(8, -1, 5.4, 2)
+		c.quad(4, -4, 1.6, -3)
+		c.quad(0, 3, -2, -2)
+		c.quad(-5, -4, -7, -7)
+		c.fill(Color("f2b93c"))
+		c.line([[-4, -7.4], [2, -8.4]], 1.6, Color("fff0b8"))
 	c.restore()
 
 
@@ -130,7 +187,28 @@ static func egg(c: PEN, x: float, y: float, s: float, tones: Array) -> void:
 
 
 ## A locked chest with moss on it.
-static func chest(c: PEN, x: float, y: float) -> void:
+static func padlock(c: PEN, x: float, y: float) -> void:
+	c.ring(x, y - 5, 6, 5, INK)
+	c.ring(x, y - 5, 6, 2.8, Color("c3cec3"))
+	c.round_rect(Rect2(x - 9.4, y - 4, 18.8, 15), 3.4, INK)
+	c.round_rect(Rect2(x - 8, y - 2.6, 16, 12.2), 2.4, Color("e0b455"))
+	c.ellipse(x, y + 2, 2, 2, INK)
+	c.line([[x, y + 2], [x, y + 6]], 1.8, INK)
+
+
+## The chests of the other caves: wood or metal, the bands, the lock and what sits on them.
+const CHESTS := {
+	"sandy": [Color("c69c5c"), Color("e0bd7c"), Color("8a6434"), Color("7d5f38"), Color("5aa9a0")],
+	"rusty": [Color("6b7a82"), Color("8b9ba3"), Color("48545a"), Color("b5623a"), Color("ffe066")],
+	"crystal": [Color("5f8fc4"), Color("93c4e8"), Color("3f6796"), Color("e4f6ff"), Color("b79cf0")],
+	"cinder": [Color("43302f"), Color("5f4543"), Color("271a19"), Color("8a7472"), Color("ff7a24")],
+}
+
+
+static func chest(c: PEN, x: float, y: float, which := "mossy") -> void:
+	if which != "mossy":
+		_other_chest(c, x, y, which)
+		return
 	c.save()
 	c.translate(x, y)
 	c.rect(-16, -16, 32, 17, INK)
@@ -521,11 +599,47 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 			c.line([[-6, 0.4], [6, 0.4]], 1.6, Color("a5742c")) # a Poké Ball on it
 			c.ellipse(0, 0.4, 2.8, 2.8, Color("a5742c"))
 			c.ellipse(0, 0.4, 1.5, 1.5, Color("fff2c0"))
-		"mossy_egg", "forest_egg", "river_egg":
-			var tones: Array = {"mossy_egg": [Color("8fb870"), Color("4f8a4a"), Color("d5e6a8")], "forest_egg": [Color("e6c9a0"), Color("b5703f"), Color("f8e9cc")], "river_egg": [Color("9fd0e6"), Color("4684b0"), Color("e0f4ff")]}[id]
+		"mossy_egg", "forest_egg", "river_egg", "sandy_egg", "rusty_egg", "crystal_egg", "cinder_egg":
+			var tones: Array = {"mossy_egg": [Color("8fb870"), Color("4f8a4a"), Color("d5e6a8")],
+				"sandy_egg": [Color("e2c07a"), Color("a5763a"), Color("fbeabf")], "rusty_egg": [Color("a9b6bd"), Color("b5623a"), Color("e9f0f2")],
+				"crystal_egg": [Color("bfe4f5"), Color("9a7ee0"), Color("ffffff")], "cinder_egg": [Color("5a3a3a"), Color("ff7a2e"), Color("a56a5c")], "forest_egg": [Color("e6c9a0"), Color("b5703f"), Color("f8e9cc")], "river_egg": [Color("9fd0e6"), Color("4684b0"), Color("e0f4ff")]}[id]
 			egg(c, 0, 14, 1.0, tones)
-		"mossy_chest":
-			chest(c, 0, 13)
+		"mossy_chest", "sandy_chest", "rusty_chest", "crystal_chest", "cinder_chest":
+			chest(c, 0, 13, id.trim_suffix("_chest"))
+		"cave_mossy", "cave_sandy", "cave_rusty", "cave_crystal", "cave_cinder":
+			load("res://game/cave_art.gd").mouth(c, id.trim_prefix("cave_"))
+		"done": # a tick
+			c.ellipse(0, 0, 8, 8, INK)
+			c.ellipse(0, 0, 6.8, 6.8, Color("4f9a3f"))
+			c.line([[-3.4, 0], [-0.8, 3], [3.8, -3]], 2.2, Color.WHITE)
+		"honey", "up_honey": # a pot with a wooden dipper
+			c.line([[4, -6], [12, -17]], 4, INK)
+			c.line([[4, -6], [12, -17]], 2.4, Color("b98a55"))
+			c.move(-10, -6)
+			c.cubic(Vector2(-18, 4), Vector2(-13, 15), Vector2(0, 15))
+			c.cubic(Vector2(13, 15), Vector2(18, 4), Vector2(10, -6))
+			c.fill(INK)
+			c.move(-9, -6)
+			c.cubic(Vector2(-16, 4), Vector2(-12, 13.6), Vector2(0, 13.6))
+			c.cubic(Vector2(12, 13.6), Vector2(16, 4), Vector2(9, -6))
+			c.fill(Color("c46f3a"))
+			c.ellipse(-6.4, 3, 2.2, 4.6, Color("e39a62"))
+			c.ellipse(0, -7, 12, 4.4, INK)
+			c.ellipse(0, -7, 10.8, 3.3, Color("f2b93c"))
+			c.ellipse(-2, -7.8, 6, 1.5, Color("ffe08a"))
+			for d: Array in [[-7, 7.0], [-1, 11.0], [5, 5.6]]:
+				c.line([[d[0], -5], [d[0], -5 + d[1]]], 4.4, Color("f2b93c"))
+				c.ellipse(d[0], -5 + d[1], 2.5, 2.8, Color("f2b93c"))
+			c.line([[-7.6, -4], [-7.6, 0]], 1, Color("fff0b8"))
+		"up_rest": # a clock that runs
+			for layer: Array in [[1.3, INK], [0.0, Color("efe3cc")]]:
+				c.ellipse(0, 1, 13 + layer[0], 13 + layer[0], layer[1])
+			c.ring(0, 1, 11.6, 2.6, Color("ff8f45"))
+			c.round_rect(Rect2(-3, -17, 6, 4.6), 1.4, INK)
+			c.line([[0, 1], [0, -6.4]], 2.6, INK)
+			c.line([[0, 1], [5.6, 4]], 2.6, INK)
+			c.convex([[13, -13], [19, -8], [12, -5]], INK)
+			c.convex([[13.4, -11.4], [17, -8.2], [12.8, -6.4]], Color("7fdc6a"))
 		"memory_stone": # a moon in a cut stone
 			c.glow(0, 0, 17, Color("9fd8ff"), 0.35)
 			for s: Array in [[1.0, INK], [0.87, Color("4a86c4")]]:

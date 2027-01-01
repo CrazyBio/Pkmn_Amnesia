@@ -27,14 +27,15 @@ const SPOTS := {
 	"loom": Vector2(480, 620),
 	"spinda": Vector2(620, 740),
 	"shrine": Vector2(740, 800),
+	"honey": Vector2(860, 740),
 }
 ## What you can't walk through: [how far its middle is above its foot, radius].
 const SOLID := {
 	"bag": [0, 19], "birdhouse": [0, 9], "board": [0, 25], "pot": [0, 22], "home": [14, 52], "table": [0, 21], "chest": [0, 15],
-	"stones": [0, 15], "house": [12, 52], "crate": [0, 15], "market": [4, 30], "nursery": [14, 44], "loom": [14, 40], "spinda": [4, 30], "shrine": [6, 36],
+	"stones": [0, 15], "house": [12, 52], "crate": [0, 15], "market": [4, 30], "nursery": [14, 44], "loom": [14, 40], "spinda": [4, 30], "shrine": [6, 36], "honey": [4, 30],
 }
 ## How much bigger than first drawn these are. designs.gd, the room they take and what you bump into all use it.
-const BIG := {"home": 1.25, "house": 1.25, "table": 1.2, "chest": 1.2, "crate": 1.2, "stones": 1.2, "pot": 1.2, "board": 1.2, "birdhouse": 1.2, "bowl": 1.2, "market": 1.2, "nursery": 1.2, "loom": 1.2, "spinda": 1.2, "shrine": 1.2}
+const BIG := {"home": 1.25, "house": 1.25, "table": 1.2, "chest": 1.2, "crate": 1.2, "stones": 1.2, "pot": 1.2, "board": 1.2, "birdhouse": 1.2, "bowl": 1.2, "market": 1.2, "nursery": 1.2, "loom": 1.2, "spinda": 1.2, "shrine": 1.2, "honey": 1.2}
 const YARD := Rect2(1164, 356, 210, 176) # nothing grows there
 const MINE_X := 700.0 # the rock face
 const QUARRY := Rect2(MINE_X - 140, 100, 280, 130) # nor there

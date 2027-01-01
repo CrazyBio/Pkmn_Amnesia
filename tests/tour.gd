@@ -167,6 +167,15 @@ func _ready() -> void:
 		main.enter_hollow()
 		await dungeon()
 		check(finished == 1, "the dungeon ran to its end")
+	if part in ["caves", "moves0", "moves1"]:
+		main.save = main.SAVE.fresh()
+		main.naming.text = "Wren"
+		main.enter_hollow()
+		if part == "caves":
+			await caves()
+		else:
+			await attacks(int(part.right(1)))
+		check(finished == 1, part + " ran to its end")
 	if part in ["", "speed"]:
 		main.enter_hollow()
 		await speed()
@@ -257,7 +266,7 @@ func readme() -> void:
 
 func opening() -> void:
 	await shot("0-title")
-	check(main.top._version.text == "v0.20" and main.top._version.visible, "the version is on the title: " + main.top._version.text)
+	check(main.top._version.text == "v0.21" and main.top._version.visible, "the version is on the title: " + main.top._version.text)
 	check(main.menu_items()[-1].label == "GitHub" and main.GITHUB == "https://github.com/CrazyBio/Pkmn_Amnesia", "and a button to GitHub")
 	await press(JOY_BUTTON_A)
 	check(main.state == main.Mode.PLAY, "A on the title starts the cutscene")
@@ -373,7 +382,14 @@ func dungeon() -> void:
 	await stand(Vector2(KINDLE.MINE_X, KINDLE.cliff(KINDLE.MINE_X) + 30))
 	check(main.doings()[0].label == "Enter the dungeon", "at the cave you can go in, got %s" % main.doings()[0].label)
 	await press(JOY_BUTTON_A)
-	check(main.menu_box.open == "team", "first you choose who goes in")
+	check(main.menu_box.open == "caves" and main.menu_entries().size() == 5, "first you choose the dungeon")
+	await shot("89-which")
+	main.menu_box.cursor = 1
+	await press(JOY_BUTTON_A)
+	check(main.menu_box.open == "caves" and main.menu_box.note.contains("Mossy Cave"), "the second one is closed: " + main.menu_box.note)
+	main.menu_box.cursor = 0
+	await press(JOY_BUTTON_A)
+	check(main.menu_box.open == "team", "then who goes in")
 	await shot("90-go-in")
 	main.menu_box.cursor = 2
 	await press(JOY_BUTTON_A)
@@ -406,29 +422,27 @@ func dungeon() -> void:
 	d.keys[2] = "tackle"
 	await press(JOY_BUTTON_X)
 	check(d.keys[2] == "" or d.rests[2] > 1, "X is the third")
-	d.you.hp = d.you.most * 0.5
-	var berries: int = d.stock("oran", main.camp)
-	await press(JOY_BUTTON_LEFT_SHOULDER)
-	check(d.stock("oran", main.camp) == berries - 1, "L1 eats a berry")
 	d.you.hp = d.you.most * 0.4
-	await touch(main.bottom.delve.box(5).get_center())
-	check(d.stock("ration", main.camp) == 0 and d.you.hp > d.you.most * 0.9, "and its button gives the Trail Bundle")
+	await press(JOY_BUTTON_LEFT_SHOULDER)
+	check(main.camp.count("oran") == 6 and d.you.hp < d.you.most * 0.6, "no berries in here")
+	await press(JOY_BUTTON_RIGHT_SHOULDER)
+	check(d.stock("ration", main.camp) == 0 and d.you.hp > d.you.most * 0.9, "R1 opens the Trail Bundle")
 	await touch(Vector2(100, 60))
 	check(d.goal != null and d.goal.y < 200, "the map sends you somewhere")
 	d.goal = null
 	for wave in [2, 3, 4]:
 		d.foes.clear()
 		d.you.hp = d.you.most
-		d._came = DUNGEON.to_beat(d.wave)
+		d._came = d.to_beat(d.wave)
 		d.beaten = d._came - 1
 		for i in 4:
-			d._lay(d.you.at + Vector2(90 + i * 8, i * 20), ["coin", "coin", "lum_seed", "oran"][i], [7, 9, 1, 1][i])
+			d._lay(d.you.at + Vector2(90 + i * 8, i * 20), ["coin", "coin", "mossy_egg", "coin"][i], [7, 9, 1, 1][i])
 		d._beat(d._add_foe(13, 2))
 		check(d.pause > 0 and not d.resting, "a moment of quiet after a wave")
 		await wait(0.9)
 		if wave == 2:
 			await shot("94-quiet")
-			check(d.coins >= 16 and d.found.get("lum_seed", 0) > 0, "what lies there comes to you")
+			check(d.coins >= 16 and d.found.get("mossy_egg", 0) > 0, "what lies there comes to you")
 			var away := InputEventScreenTouch.new()
 			away.position = Vector2(420, 200)
 			away.pressed = true
@@ -442,7 +456,7 @@ func dungeon() -> void:
 		if wave == 2:
 			await shot("94b-wave-2")
 		for i in 9:
-			d._add_foe(DUNGEON.IN_WAVE[wave][i], 9).at = d.you.at + Vector2.from_angle(i * 0.7) * (130 + i % 3 * 30)
+			d._add_foe(DUNGEON.CAVES.kinds(d.cave, wave)[i], 9).at = d.you.at + Vector2.from_angle(i * 0.7) * (130 + i % 3 * 30)
 		await wait(0.5)
 		d.you.hp = d.you.most
 		await shot("95-wave-%d" % wave)
@@ -458,24 +472,6 @@ func dungeon() -> void:
 	# The boss.
 	d.foes.clear()
 	d.you.hp = d.you.most
-	# Every attack with its own animation, by itself and from a button.
-	var facts: Dictionary = DUNGEON.FACTS.MOVES
-	d.boss = {"hp": 0.0} # nobody comes now
-	var number := 0
-	for move: String in main.top._dungeon.MOVE_ART.BODY.keys() + main.top._dungeon.MOVE_ART.FLYING.keys():
-		d.you.hp = d.you.most
-		d.foes.clear()
-		for i in 3:
-			d._add_foe(13, 9).at = d.you.at + Vector2.from_angle(i * 2.1) * 62
-		d.keys[0] = move
-		d.rests[0] = 0.0
-		d.strike(0)
-		await frames(5 if facts[move][4] else 11)
-		check(main.top._dungeon._marks.any(func(mark: Dictionary) -> bool: return mark.get("move", "") == move) or d.bolts.any(func(bolt: Dictionary) -> bool: return bolt.move == move), "%s is to be seen" % move)
-		number += 1
-		if number % 6 == 1:
-			await shot("95d-move-%s" % move)
-	d.boss = {}
 	d.foes.clear()
 	d.bolts.clear()
 	d.you.at = Vector2(700, 700)
@@ -493,7 +489,7 @@ func dungeon() -> void:
 	check(is_equal_approx(main.top._dungeon._figures[d.boss.id].sprite.scale.x, main.top._dungeon.PIXEL * 2), "twice as big as the others")
 	d._eggs = 9
 	await beat_boss_wave(d, "97")
-	check(d.found.get("mossy_chest", 0) == 1 and d.found.get("mossy_egg", 0) == 1 and d.found.get("memory_stone", 0) == 1, "a chest, an egg and a Memory Stone: %s" % d.found)
+	check(d.found.get("mossy_chest", 0) == 1 and d.found.get("mossy_egg", 0) >= 2 and d.found.get("memory_stone", 0) == 1, "a chest, an egg and a Memory Stone: %s" % d.found)
 	await press(JOY_BUTTON_A)
 	check(d.wave == 6 and not d.resting, "A goes on to wave 6")
 	for last in [[10, 71], [15, 3]]:
@@ -550,6 +546,116 @@ func dungeon() -> void:
 	await wait(3.5)
 	check(main.state == main.Mode.HOLLOW and main.camp.count("lum") == lum + 9 and main.market.coins == coins + 30 and main.growth.of(4).hp < 0.05 and main.town.wins == 4, "when it falls you keep what it found, and who it beat")
 	await market_and_nursery()
+	finished += 1
+
+
+## Every attack there is, from a button: each is to be seen. `half` is 0 or 1, as all of them take a while.
+func attacks(half: int) -> void:
+	const DUNGEON := preload("res://game/dungeon.gd")
+	var facts: Dictionary = DUNGEON.FACTS.MOVES
+	main.growth.of(7).level = 60
+	main.enter_dungeon(7)
+	await wait(1.0)
+	var d: RefCounted = main.dungeon
+	var number := 0
+	for move: String in facts.keys().slice(half * 117, half * 117 + 117):
+		d._next_in = 99.0 # nobody comes now
+		d.you.hp = d.you.most
+		d.foes.clear()
+		for i in 3:
+			d._add_foe(13, 9).at = d.you.at + Vector2.from_angle(i * 2.1) * 62
+		d.keys[0] = move
+		d.rests[0] = 0.0
+		d.strike(0)
+		await frames(5 if facts[move][4] else 11)
+		check(main.top._dungeon._marks.any(func(mark: Dictionary) -> bool: return mark.get("move", "") == move) or d.bolts.any(func(bolt: Dictionary) -> bool: return bolt.move == move), "%s is to be seen" % move)
+		number += 1
+		if number % 16 == 1:
+			await shot("95d-move-%s" % move)
+	check(number > 110, "%d attacks" % number)
+	finished += 1
+
+
+## The five dungeons, and how one opens the next. Then Combee's shop.
+func caves() -> void:
+	const KINDLE := preload("res://game/kindle.gd")
+	const CAVES := preload("res://game/caves.gd")
+	main.mine.open = true
+	main.save.friends = [7, 4, 1, 415]
+	main.growth.of(7).level = 70
+	main.mode_time = 5.0
+	main.top._hollow.here_for = 9.0
+	for cave: Dictionary in CAVES.ALL:
+		check(CAVES.is_open(cave.key, main.town.cleared), "%s is open now" % cave.name)
+		await stand(Vector2(KINDLE.MINE_X, KINDLE.cliff(KINDLE.MINE_X) + 30))
+		await press(JOY_BUTTON_A)
+		main.menu_box.cursor = CAVES.keys().find(cave.key)
+		await frames(3)
+		await shot("150-entrance-" + cave.key)
+		await press(JOY_BUTTON_A)
+		await wait(0.2)
+		await press(JOY_BUTTON_A)
+		var d: RefCounted = main.dungeon
+		check(main.state == main.Mode.DUNGEON and d.cave.key == cave.key, "into the " + cave.name)
+		await wait(2.9)
+		d.foes.clear()
+		for i in 8:
+			d._add_foe(CAVES.kinds(cave, 9)[i % CAVES.kinds(cave, 9).size()], cave.levels[0]).at = d.you.at + Vector2.from_angle(i * 0.8) * (110 + i % 3 * 30)
+		await wait(0.25)
+		await shot("151-" + cave.key)
+		d.foes.clear()
+		d.wave = cave.waves - 1
+		d.next_wave()
+		for i in 3:
+			d.you.hp = d.you.most
+			await wait(0.5)
+		check(d.boss_here(), "the last boss of the " + cave.name)
+		d.boss.at = d.you.at + Vector2(110, -40)
+		d.you.hp = d.you.most
+		await frames(5)
+		await shot("152-boss-" + cave.key)
+		await beat_boss_wave(d, "153-" + cave.key)
+		check(d.all_done() and d.found.get(cave.key + "_chest", 0) == 1 and d.found.get(cave.key + "_egg", 0) == 1, "its chest and its egg: %s" % d.found)
+		d.you.hp = d.you.most
+		await press(JOY_BUTTON_A)
+		await wait(0.9)
+		check(main.state == main.Mode.HOLLOW and cave.key in main.town.cleared and main.camp.count(cave.key + "_egg") == 1, "home with it")
+		main.mode_time = 5.0
+		main.top._hollow.here_for = 9.0
+		say_over()
+	# The Honey Pot.
+	main.sky.hours = 24 + 12
+	main.camp.bag = {"plank": 12, "log": 4, "oran": 9}
+	await stand(KINDLE.CENTRE + Vector2(20, 60))
+	await build("honey")
+	var place := Vector2.ZERO
+	for i in 400:
+		place = KINDLE.CENTRE + Vector2.from_angle(i * 0.7) * (150 + i)
+		if main.LAYOUT.why_not("honey", place, main.farm) == "":
+			break
+	await put(place)
+	check("honey" in main.town.built, "The Honey Pot stands: " + main.caption())
+	say_over()
+	let_pass(1000)
+	check(main.honey.honey >= 7, "Combee filled it: %d" % main.honey.honey)
+	await stand(KINDLE.spot("honey") + Vector2(10, 34))
+	await wait(1.0)
+	await shot("155-honey-pot")
+	main.honey.honey = 12
+	await press(JOY_BUTTON_A)
+	check(main.camp.count("honey") == 12 and main.honey.honey == 0, "A takes the honey")
+	await press(JOY_BUTTON_A)
+	check(main.menu_box.open == "honey", "and then opens the shop")
+	await wait(0.3)
+	await shot("156-honey-menu")
+	var loved: int = main.board.hearts.get(main.menu_entries()[0], 0)
+	await press(JOY_BUTTON_A)
+	check(main.board.hearts.get(main.menu_entries()[0], 0) == loved + 1 and main.camp.count("honey") == 12 - 3 * (loved + 1), "a treat gives a heart: " + main.menu_box.note)
+	main.menu_box.close()
+	main.keep()
+	main.finish_saving()
+	var save: Dictionary = main.SAVE.read(main.save_path)
+	check(save.town.cleared.size() == 5 and save.honey.has("honey"), "it is saved")
 	finished += 1
 
 
@@ -675,7 +781,7 @@ func market_and_nursery() -> void:
 	await press(JOY_BUTTON_B)
 	main.menu_box.sort = ""
 	main.menu_box.show("team")
-	check(main.menu_entries().all(func(dex: int) -> bool: return dex not in [133, 52, 327, 440]) and main.menu_entries().size() == 8, "four never go in: %s" % [main.menu_entries()])
+	check([133, 52, 327, 440].all(func(dex: int) -> bool: return dex in main.menu_entries()) and main.menu_entries().size() == 12, "everyone can go in: %s" % [main.menu_entries()])
 	await shot("114-team")
 	main.menu_box.close()
 	main.save.friends = all
@@ -1633,7 +1739,7 @@ func town() -> void:
 	# Sleep on it.
 	main.sky.hours = 24 + 22
 	main.asleep = 0.0
-	main._sleep_left = main.sky.sleep_for() * 40.0
+	main._sleep_left = 9.5 * 40.0
 	for i in 900:
 		await get_tree().process_frame
 		if main.asleep < 0:
@@ -1831,7 +1937,7 @@ func home() -> void:
 		dark = maxf(dark, main.blackout())
 		if main.asleep < 0:
 			break
-	check(dark == 1.0 and main.asleep < 0 and main.sky.hour() >= 7 and main.sky.hour() < 7.5 and main.sky.day() == 2, "you sleep until " + main.sky.words())
+	check(dark == 1.0 and main.asleep < 0 and main.sky.hour() >= 6 and main.sky.hour() < 7 and main.sky.day() == 2, "eight hours later it is " + main.sky.words())
 	await shot("83-morning")
 	camp.bag = {"plank": 60, "stone": 500}
 	await build("home")

@@ -451,6 +451,60 @@ static func spinda(c: PEN) -> void:
 	F.foot(c, 36, 2, 8)
 
 
+## The Honey Pot: a hive of straw for a roof, honeycombs under it, and a row of pots that fills up. `heap` is how much
+## honey is there, 0 to 3.
+static func honey(c: PEN, heap: int) -> void:
+	c.ellipse(2, 1, 42, 9, SHADE)
+	var straw := Color("e0a93c")
+	var gold := Color("f2b93c")
+	_posts(c, 31, 50, Color("8a6238"))
+	_counter(c, "log", Color("a5713e"), Color("d8a868"))
+	for cell: Array in [[-20, -7], [-10, -7], [0, -7], [10, -7], [20, -7]]: # combs on the front
+		_cell(c, cell[0], cell[1], 5, gold if int(cell[0]) % 20 else Color("d98a2a"))
+	for k in 5: # the hive: thick rings of straw, smaller to the top
+		var half: float = [42.0, 39.0, 33.0, 24.0, 12.0][k]
+		var y := -50.0 - k * 9.4
+		c.ellipse(0, y, half + 1.4, 7.6, INK)
+		F.ball(c, 0, y, half, 6.4, straw.darkened(0.08 * (k % 2)))
+		for i in 9:
+			var x := -half * 0.86 + i * half * 0.215
+			c.line([[x, y - 3.4], [x + 2.4, y + 3.6]], 0.9, straw.darkened(0.28))
+		c.line([[-half * 0.66, y - 3.6], [half * 0.2, y - 4.6]], 1.4, straw.lightened(0.35))
+	c.ellipse(0, -95, 4, 3.4, INK)
+	c.ellipse(0, -95.4, 3, 2.4, straw)
+	c.ellipse(0, -68, 7.4, 6.6, INK) # the way in
+	c.ellipse(0, -67.4, 5.6, 5, Color("3a2110"))
+	for d: Array in [[-34, 9.0], [-24, 14.0], [-8, 8.0], [12, 12.0], [27, 9.0], [36, 6.0]]: # honey drips off the edge
+		c.line([[d[0], -47], [d[0], -47 + d[1]]], 5.6, INK)
+		c.ellipse(d[0], -47 + d[1], 3.6, 4, INK)
+		c.line([[d[0], -48], [d[0], -47 + d[1]]], 3.8, gold)
+		c.ellipse(d[0], -47 + d[1], 2.6, 3, gold)
+		c.ellipse(d[0] - 0.8, -48 + d[1], 0.8, 1.1, Color("fff0b8"))
+	for side: float in [-1.0, 1.0]:
+		F.bloom(c, side * 33, -53, 3.4, Color("f6a8cf") if side < 0 else Color("fff2d8"))
+		F.bloom(c, side * 27, -57, 2.6, Color("fff2d8") if side < 0 else Color("f6a8cf"))
+	for i in 3: # pots on the counter, full or empty
+		_honey_pot(c, [-26.0, -17.0, 26.0][i], -21, i < heap)
+	_honey_pot(c, -40, 5, heap > 0, 1.5)
+	F.foot(c, 38, 2, 9)
+
+
+static func _cell(c: PEN, x: float, y: float, s: float, color: Color) -> void:
+	for layer: Array in [[1.24, INK], [1.0, color.darkened(0.2)], [0.72, color]]:
+		c.convex(range(6).map(func(i: int) -> Vector2: return Vector2(x, y) + Vector2.from_angle(i * PI / 3) * s * layer[0]), layer[1])
+	c.ellipse(x - s * 0.2, y - s * 0.24, s * 0.24, s * 0.18, color.lightened(0.5))
+
+
+static func _honey_pot(c: PEN, x: float, y: float, full: bool, s := 1.0) -> void:
+	c.ellipse(x, y - 4 * s, 5 * s + 1.1, 4.4 * s + 1.1, INK)
+	F.ball(c, x, y - 4 * s, 5 * s, 4.4 * s, Color("c46f3a"))
+	c.ellipse(x, y - 8 * s, 3.9 * s + 1, 1.5 * s + 0.9, INK)
+	c.ellipse(x, y - 8 * s, 3.9 * s, 1.5 * s, Color("f2b93c") if full else Color("5a3018"))
+	if full:
+		c.line([[x - 1.6 * s, y - 7.6 * s], [x - 1.6 * s, y - 4.4 * s]], 2 * s, Color("f2b93c"))
+		c.ellipse(x - 1 * s, y - 8.4 * s, 1.4 * s, 0.5 * s, Color("ffe9a8"))
+
+
 # --- The shrine ---
 
 ## Two steps of stone and a round arch with a moon in it. The Memory Stone goes on top. evolve_view.gd shows it close by.

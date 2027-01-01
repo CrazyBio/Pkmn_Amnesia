@@ -63,10 +63,7 @@ func words() -> String:
 	return "%02d:%02d" % [minutes / 60, minutes % 60]
 
 
-## Hours until you wake up: in the morning, or in the evening if you lie down by day.
-func sleep_for() -> float:
-	var until := EVENING if hour() >= MORNING and hour() < EVENING - 1 else MORNING
-	return fposmod(until - hour(), 24.0)
+const SLEEP := 8.0 # hours that one sleep skips (owner, 0.21.0)
 
 
 ## [how dark, brightness, colour of the light, glow] at an hour of the day.

@@ -9,7 +9,7 @@ const EVOLUTIONS := preload("res://game/evolutions.gd")
 const STONE := "memory_stone"
 const COST := [1, 2] # stones for the first step and for the second
 const LEVELS := [20, 36] # where the games ask for something else than a level
-const AT_HOME := [133, 52, 327, 440] # they never go into a dungeon, so they have no levels: hearts count
+const AT_HOME := [133, 52, 327, 440, 415] # these mostly stay at home, so for them hearts count as well as levels
 const HEARTS := [3, 5]
 
 static var now := {} # the number it came with -> its form, for who evolved. growth.gd saves it
@@ -65,13 +65,13 @@ static func by_hearts(dex: int) -> bool:
 
 ## Whether it has grown enough.
 static func ready(dex: int, to: int, level: int, hearts: int) -> bool:
-	return hearts >= HEARTS[step_of(dex)] if by_hearts(dex) else level >= level_for(dex, to)
+	return level >= level_for(dex, to) or by_hearts(dex) and hearts >= HEARTS[step_of(dex)]
 
 
 ## "level 16 and 1 Memory Stone"
 static func asks(dex: int, to: int) -> String:
 	var much := cost(dex)
-	return "%s and %d Memory Stone%s" % ["%d hearts" % HEARTS[step_of(dex)] if by_hearts(dex) else "level %d" % level_for(dex, to), much, "" if much == 1 else "s"]
+	return "%s and %d Memory Stone%s" % ["%d hearts or level %d," % [HEARTS[step_of(dex)], level_for(dex, to)] if by_hearts(dex) else "level %d" % level_for(dex, to), much, "" if much == 1 else "s"]
 
 
 ## Who evolves from whom: {form: [from, the one it came as]}.

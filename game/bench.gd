@@ -255,7 +255,8 @@ func _horde() -> void:
 
 func _strikes() -> void:
 	var art: GDScript = load("res://game/move_art.gd")
-	for move: String in art.FLYING.keys() + art.BODY.keys():
+	var all: Array = art.MORE.keys() + art.FLYING.keys() + art.BODY.keys()
+	for move: String in range(0, all.size(), 7).map(func(i: int) -> String: return all[i]): # some of each kind
 		var d: RefCounted = game.dungeon
 		if d == null or d.over != "":
 			return

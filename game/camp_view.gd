@@ -26,6 +26,8 @@ const DUNGEON := preload("res://game/dungeon.gd")
 const MARKET := preload("res://game/market.gd")
 const NURSERY := preload("res://game/nursery.gd")
 const LOOM := preload("res://game/loom.gd")
+const HONEY := preload("res://game/honey.gd")
+const CAVES := preload("res://game/caves.gd")
 const MOVES := preload("res://game/moves.gd")
 const ICONS := preload("res://game/icons.gd")
 const TYPES := "res://types/%s.png" # the type icons from the owner's PokeWalkGotchi, and a fairy one in their style
@@ -324,7 +326,7 @@ func _warm_up() -> void:
 		ICONS.stamp(pen, id, 206, 60)
 	for type: String in MENU.TYPES:
 		draw_texture_rect(_type(type), Rect2(0, 0, 4, 4), false, Color(1, 1, 1, 0))
-	for id: String in ["coin", "keys"] + MARKET.UPGRADES.keys() + CAMP.ITEMS.keys() + (CAMP.RECIPES.keys() + CAMP.MEALS.keys()).map(func(r: String) -> String: return "make_" + r) + PROJECTS.keys() + ["home", "house", "birdhouse"] + TOWN.BUILDINGS.keys() + TOWN.WORKS.keys():
+	for id: String in ["coin", "keys"] + MARKET.UPGRADES.keys() + CAMP.ITEMS.keys() + ["done"] + CAVES.keys().map(func(key: String) -> String: return "cave_" + key) + (CAMP.RECIPES.keys() + CAMP.MEALS.keys()).map(func(r: String) -> String: return "make_" + r) + PROJECTS.keys() + ["home", "house", "birdhouse"] + TOWN.BUILDINGS.keys() + TOWN.WORKS.keys():
 		ART.stamp(pen, id, 206, 60)
 	for dex: int in [0] + DEX.all(): # the pictures of the Pokédex
 		var one := _picture_of(dex)
@@ -462,7 +464,7 @@ func _marks() -> void:
 		_pen.round_rect(Rect2(book.x - 3, book.y - 2.2, 6, 4.4), 0.8, Color("c8563a"))
 	for i in camp.bowls.size():
 		var at := KINDLE.spot("bowl%d" % i) * s
-		ART.bowl(_pen, at.x, at.y, 0.36, camp.bowls[i].food if camp.has_food(i) else "", camp.bowls[i].meal)
+		ART.bowl(_pen, at.x, at.y, 0.36, camp.bowls[i].food if camp.has_food(i) else "", camp.bowls[i].meal, camp.sweet(i))
 	if game.birds.built:
 		var home := KINDLE.spot("birdhouse") * s
 		_pen.poly([[home.x - 5, home.y - 1], [home.x, home.y - 7], [home.x + 5, home.y - 1]], Color("9c553c"))
@@ -502,6 +504,13 @@ func _marks() -> void:
 		_pen.poly([[tent.x - 8, tent.y - 5], [tent.x, tent.y - 12], [tent.x + 8, tent.y - 5]], Color("f1e2c6"))
 		_pen.ellipse(tent.x - 2, tent.y - 7, 1.5, 1.3, Color("d9583f"))
 		_pen.ellipse(tent.x + 2.4, tent.y - 6.4, 1.3, 1.1, Color("d9583f"))
+	if "honey" in game.town.built:
+		var hive := KINDLE.spot("honey") * s
+		_pen.rect(hive.x - 6.4, hive.y - 5, 12.8, 5.6, ART.INK)
+		_pen.rect(hive.x - 5.4, hive.y - 4, 10.8, 3.8, Color("a5805a"))
+		for k in 3:
+			_pen.ellipse(hive.x, hive.y - 6 - k * 2.6, 6.6 - k * 1.5, 2.4, ART.INK)
+			_pen.ellipse(hive.x, hive.y - 6 - k * 2.6, 5.6 - k * 1.5, 1.7, Color("f2b93c"))
 	if "shrine" in game.town.built:
 		var arch := KINDLE.spot("shrine") * s
 		_pen.ellipse(arch.x, arch.y, 10, 3.4, ART.INK)
@@ -544,7 +553,7 @@ func _dot(at: Vector2, r: float, color: Color) -> void:
 
 ## Whether what is open shows Pokémon and not things.
 static func _shows_party(menu: MENU) -> bool:
-	return menu.open in ["party", "mine", "board", "team", "loom"] or menu.choosing_who() or (menu.open == "house" and menu.tab == 0) or (menu.open == "station" and menu.tab == 3) or (menu.open == "nursery" and menu.tab > 0)
+	return menu.open in ["party", "mine", "board", "team", "loom", "honey"] or menu.choosing_who() or (menu.open == "house" and menu.tab == 0) or (menu.open == "station" and menu.tab == 3) or (menu.open == "nursery" and menu.tab > 0)
 
 
 ## At Meowth's and Spinda's you say first which Pokémon it is for.
@@ -681,6 +690,8 @@ func _busy(dex: int) -> String:
 		return "It cooks at the cooking station."
 	if dex in game.nursery.helpers():
 		return "It looks after the nursery." if dex == NURSERY.HAPPINY else "It keeps the eggs warm."
+	if dex == HONEY.COMBEE and "honey" in game.town.built:
+		return "It makes honey at The Honey Pot."
 	if dex in game.nursery.resting:
 		return "It sleeps in the nursery."
 	if dex in game.mine.numbers():
@@ -729,6 +740,15 @@ func _overlay() -> void:
 		pen.round_rect(box, 6, Color("30463f") if chosen else Color("22332f"))
 		if not party and entries[i].begins_with("into:"):
 			continue
+		if menu.open == "caves":
+			var key: String = entries[i].trim_prefix("cave_")
+			ART.stamp(pen, entries[i], box.get_center().x, box.position.y + 27)
+			if not CAVES.is_open(key, game.town.cleared):
+				pen.round_rect(box, 6, Color(0.05, 0.09, 0.08, 0.72))
+				ART.padlock(pen, box.get_center().x, box.position.y + 30)
+			elif key in game.town.cleared:
+				ART.stamp(pen, "done", box.end.x - 12, box.position.y + 12)
+			continue
 		if not party:
 			ART.stamp(pen, entries[i], box.get_center().x, box.position.y + 27)
 			continue
@@ -753,18 +773,20 @@ func _overlay() -> void:
 	var with_coins: bool = menu.open in ["market", "spinda", "team"] or menu.open == "bag" and menu.plot < 0 and menu.bowl < 0 and game.market.coins > 0
 	if with_coins:
 		ART.stamp(pen, "coin", 334, 44)
-	elif menu.open == "shrine":
+	elif menu.open in ["shrine", "honey"]:
 		pen.save()
 		pen.translate(334, 44)
 		pen.scale(0.8, 0.8)
-		ART.stamp(pen, "memory_stone", 0, 0)
+		ART.stamp(pen, "memory_stone" if menu.open == "shrine" else "honey", 0, 0)
 		pen.restore()
 	pen.flush(get_canvas_item())
 	if with_coins:
 		_text(str(game.market.coins), Rect2(240, 28, 80, 32), 18, Color("ffdf8f"), BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	elif menu.open == "shrine":
 		_text(str(game.camp.count(FORMS.STONE)), Rect2(240, 28, 80, 32), 18, Color("bfe6ff"), BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text({"party": "Pokémon", "keys": "%s's attacks" % FORMS.name_of(menu.who), "craft": "Crafting table" if game.home.stage > 0 else "Crafting", "bag": "Bag", "build": "Build", "house": "Farmhouse", "crate": "Crate", "skills": "Skills", "mine": "Mining", "chest": "Chest", "board": "Notice board", "pot": "Cooking pot", "station": "Cooking station", "team": DUNGEON.NAME, "market": "Meowth's Market", "nursery": "Nursery", "loom": "Bug's Loom", "spinda": "Spinda's Moves", "shrine": "Evolution Shrine", "book": "Old book"}[menu.open] if menu.plot < 0 and menu.bowl < 0 else "Plant" if menu.plot >= 0 else "Fill the bowl", Rect2(34, 28, 200, 32), 24, BONE, BOLD, HORIZONTAL_ALIGNMENT_LEFT)
+	elif menu.open == "honey":
+		_text(str(game.camp.count("honey")), Rect2(240, 28, 80, 32), 18, Color("ffdf8f"), BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text({"party": "Pokémon", "keys": "%s's attacks" % FORMS.name_of(menu.who), "craft": "Crafting table" if game.home.stage > 0 else "Crafting", "bag": "Bag", "build": "Build", "house": "Farmhouse", "crate": "Crate", "skills": "Skills", "mine": "Mining", "chest": "Chest", "board": "Notice board", "pot": "Cooking pot", "station": "Cooking station", "team": CAVES.find(game.town.cave).name, "caves": "Which dungeon?", "honey": "The Honey Pot", "market": "Meowth's Market", "nursery": "Nursery", "loom": "Bug's Loom", "spinda": "Spinda's Moves", "shrine": "Evolution Shrine", "book": "Old book"}[menu.open] if menu.plot < 0 and menu.bowl < 0 else "Plant" if menu.plot >= 0 else "Fill the bowl", Rect2(34, 28, 200, 32), 24, BONE, BOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	for i in tabs.size():
 		_text(tabs[i], menu.tab_box(i), 16, INK if i == menu.tab else BONE, BOLD if i == menu.tab else FONT)
 	if menu.open == "skills":
@@ -788,11 +810,14 @@ func _overlay() -> void:
 			_tile(box, entries[i], _does(entries[i], i) != "")
 			continue
 		var id: String = entries[i]
-		_text(_name(id), Rect2(box.position.x, box.position.y + 50, box.size.x, 18), 14, BONE)
+		var px := 14
+		while px > 10 and FONT.get_string_size(_name(id), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > box.size.x - 2:
+			px -= 1
+		_text(_name(id), Rect2(box.position.x, box.position.y + 50, box.size.x, 18), px, BONE)
 		if id == "keys":
 			pass
 		elif menu.open == "market":
-			_text("%d/%d" % [game.market.has(menu.who, id), MARKET.MOST], Rect2(box.position.x, box.position.y + 3, box.size.x - 6, 16), 14, BONE, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+			_text("%d/%d" % [game.market.has(menu.who, id), MARKET.most(id)], Rect2(box.position.x, box.position.y + 3, box.size.x - 6, 16), 14, BONE, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		elif menu.open == "nursery" and i < game.nursery.eggs.size():
 			_text("%d h" % game.nursery.hours(game.nursery.eggs[i]), Rect2(box.position.x, box.position.y + 3, box.size.x - 6, 16), 14, EMBER, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 		elif CAMP.ITEMS.has(id):
@@ -900,6 +925,8 @@ func _name(id: String) -> String:
 		return FORMS.called(int(id.trim_prefix("into:")))
 	if id == "keys":
 		return "Buttons"
+	if id.begins_with("cave_"):
+		return CAVES.find(id.trim_prefix("cave_")).name
 	if id.begins_with("move:"):
 		return MOVES.name_of(id.trim_prefix("move:"))
 	if MARKET.UPGRADES.has(id):
@@ -935,6 +962,10 @@ func _button(entry: Variant) -> String:
 		return "Cook"
 	if menu.open == "team":
 		return "Go in"
+	if menu.open == "caves":
+		return "Choose"
+	if menu.open == "honey":
+		return "Treat"
 	if menu.choosing_who():
 		return "Choose"
 	if menu.open == "party":
@@ -1046,14 +1077,14 @@ func _nest(entries: Array) -> String:
 		1:
 			return "No Pokémon in your party." if entries.is_empty() else "%s\nBelow half it goes to bed by itself." % game.growth.words(entries[game.menu_box.cursor])
 		2:
-			return "Happiny hatches eggs, a fire Pokémon halves the time. You have neither in your party." if entries.is_empty() else "Happiny hatches the eggs. A fire Pokémon next to it halves the time."
+			return ("%s hatches eggs. A fire Pokémon helps: %d hours instead of %d, %d once it evolved and %d after its last step." % ([FORMS.name_of(NURSERY.HAPPINY), NURSERY.WARM[1], NURSERY.WARM[0], NURSERY.WARM[2], NURSERY.WARM[3]])) + (" You have neither in your party." if entries.is_empty() else "")
 	if entries.is_empty():
-		return "No eggs yet. They lie deep in the woods, by the river and in the Mossy Cave."
+		return "No eggs yet. They lie deep in the woods, by the river and in the dungeons."
 	if game.menu_box.cursor >= nursery.eggs.size():
 		return CAMP.ITEMS[entries[game.menu_box.cursor]].text
 	if nursery.carer == 0:
-		return "Nobody looks after this egg. Send Happiny, in the tab Helpers."
-	return "It hatches in %d hours.%s" % [nursery.hours(nursery.eggs[game.menu_box.cursor]), "" if nursery.warmer > 0 else " A fire Pokémon would halve that."]
+		return "Nobody looks after this egg. Send %s, in the tab Helpers." % FORMS.name_of(NURSERY.HAPPINY)
+	return "It hatches in %d hours.%s" % [nursery.hours(nursery.eggs[game.menu_box.cursor]), "" if nursery.warmer > 0 else " A fire Pokémon would make that shorter."]
 
 
 func _about(entries: Array) -> String:
@@ -1065,6 +1096,16 @@ func _about(entries: Array) -> String:
 			return "Choose an attack, then the button it should go to." if menu.learns == "" else "Now choose the button it changes places with."
 		"station":
 			return _order(entries)
+		"caves":
+			var cave: Dictionary = CAVES.ALL[menu.cursor]
+			if not CAVES.is_open(cave.key, game.town.cleared):
+				return game._locked(cave.key)
+			return "%s, level %d to %d.\n%d waves, a boss in every %dth.%s" % [cave.who, cave.levels[0], cave.levels[1], cave.waves, CAVES.EACH_BOSS, " You beat it!" if cave.key in game.town.cleared else ""]
+		"honey":
+			if entries.is_empty():
+				return "Nobody lives with you yet."
+			var loves: int = game.board.hearts.get(entries[menu.cursor], 0)
+			return "%s: %d of %d hearts.%s\nThe hive has %d of %d honey." % [FORMS.name_of(entries[menu.cursor]), loves, BOARD.HEARTS, "" if loves >= BOARD.HEARTS else " One more: %d honey." % HONEY.price(loves), game.honey.honey, HONEY.room()]
 		"team":
 			if entries.is_empty():
 				return "One Pokémon goes in while you wait outside. You have none in your party yet."
@@ -1072,7 +1113,7 @@ func _about(entries: Array) -> String:
 			return "%s\n%s" % [game.growth.words(dex), DUNGEON.about(dex, game.growth.of(dex))]
 		"market":
 			if entries.is_empty():
-				return "Meowth's upgrades are for one Pokémon at a time. You have none in your party."
+				return "%s's upgrades are for one Pokémon at a time. You have none in your party." % FORMS.name_of(TOWN.MEOWTH)
 			if menu.who == 0:
 				var many: int = game.market.total(entries[menu.cursor])
 				return "Who is it for?\n%s has %s." % [FORMS.name_of(entries[menu.cursor]), "no upgrades yet" if many == 0 else "%d upgrade%s" % [many, "" if many == 1 else "s"]]
@@ -1081,7 +1122,7 @@ func _about(entries: Array) -> String:
 				return "Choose which attack of %s is on A, B, X and Y." % FORMS.name_of(menu.who)
 			var has: int = game.market.has(menu.who, id)
 			var now_is: String = "%s now: %s" % [FORMS.name_of(menu.who), MARKET.words(id, has)] if has > 0 else "For %s, in a dungeon." % FORMS.name_of(menu.who)
-			return "%s\n%s" % [now_is, "That is the most there is." if has >= MARKET.MOST else "Next: %s It costs %d." % [MARKET.words(id, has + 1), game.market.price(menu.who, id)]]
+			return "%s\n%s" % [now_is, "That is the most there is." if has >= MARKET.most(id) else "Next: %s It costs %d." % [MARKET.words(id, has + 1), game.market.price(menu.who, id)]]
 		"spinda":
 			if entries.is_empty():
 				return "Spinda helps a Pokémon remember an attack. You have none in your party."

@@ -163,7 +163,7 @@ func step(delta: float) -> void:
 	if delving_now:
 		var dungeon: RefCounted = game.dungeon
 		if dungeon.pause <= 0 and dungeon.time < 1.6: # each wave is announced
-			_place.text = "%s, wave %d" % [game.DUNGEON.NAME, dungeon.wave]
+			_place.text = "%s, wave %d" % [dungeon.cave.name, dungeon.wave]
 		named = dungeon.time < 1.4 and dungeon.boss.is_empty() and not dungeon.resting
 	elif named:
 		_place.text = "Kindle Hollow"

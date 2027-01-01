@@ -17,9 +17,9 @@ const COMERS := {
 	"stew": [147, 175, 246, 280, 447, 570], # rare ones, only for a meal from the pot
 }
 ## Who can do the work of its kind: the ones above, and the ones that hatch.
-const WATER := [7, 158, 258, 393, 54, 60, 194, 422, 515, 501]
-const FIRE := [4, 155, 255, 390, 37, 58, 513, 498]
-const GRASS := [1, 152, 252, 387, 43, 46, 69, 187, 511, 495]
+const WATER := [7, 158, 258, 393, 54, 60, 194, 422, 515, 501, 363]
+const FIRE := [4, 155, 255, 390, 37, 58, 513, 498, 77, 218, 228, 240, 322, 554, 607]
+const GRASS := [1, 152, 252, 387, 43, 46, 69, 187, 511, 495, 459]
 const BIRDS := [16, 21, 163, 276, 396, 519]
 const LAST := 649 # the last number of generation 5
 const NAMES := {
@@ -35,6 +35,10 @@ const NAMES := {
 	43: "Oddish", 46: "Paras", 69: "Bellsprout", 167: "Spinarak", 187: "Hoppip", 401: "Kricketot",
 	37: "Vulpix", 58: "Growlithe", 172: "Pichu", 179: "Mareep", 403: "Shinx", 427: "Buneary",
 	54: "Psyduck", 60: "Poliwag", 194: "Wooper", 422: "Shellos",
+	27: "Sandshrew", 50: "Diglett", 104: "Cubone", 111: "Rhyhorn", 231: "Phanpy", 328: "Trapinch", 449: "Hippopotas", 529: "Drilbur", 551: "Sandile",
+	81: "Magnemite", 100: "Voltorb", 239: "Elekid", 304: "Aron", 309: "Electrike", 374: "Beldum", 436: "Bronzor", 595: "Joltik", 599: "Klink",
+	63: "Abra", 96: "Drowzee", 177: "Natu", 215: "Sneasel", 220: "Swinub", 238: "Smoochum", 361: "Snorunt", 363: "Spheal", 459: "Snover",
+	77: "Ponyta", 218: "Slugma", 228: "Houndour", 240: "Magby", 322: "Numel", 371: "Bagon", 443: "Gible", 554: "Darumaka", 607: "Litwick", 610: "Axew", 633: "Deino",
 }
 
 enum Phase { NONE, COMING, EATING, JOINING, LEAVING }
@@ -72,7 +76,7 @@ func step(delta: float, camp: CAMP, player: Vector2, owned: Array = []) -> Strin
 		if _clock >= CHECK_EVERY:
 			_clock -= CHECK_EVERY
 			var left := coming(camp.bowls[which].food, owned)
-			if phase == Phase.NONE and not left.is_empty() and dice.randf() < spawn_chance(camp.bowls[which].meal):
+			if phase == Phase.NONE and not left.is_empty() and dice.randf() < spawn_chance(camp.bowls[which].meal) * (CAMP.HONEY_COMES if camp.sweet(which) else 1.0):
 				_appear(left[dice.randi_range(0, left.size() - 1)])
 	else:
 		_clock = 0.0
@@ -86,8 +90,8 @@ func step(delta: float, camp: CAMP, player: Vector2, owned: Array = []) -> Strin
 				_go(Phase.EATING)
 		Phase.EATING:
 			if time > EAT_TIME:
+				var stays := dice.randf() < camp.trust() + (CAMP.HONEY_TRUST if camp.sweet(which) else 0.0)
 				camp.empty_bowl(which)
-				var stays := dice.randf() < camp.trust()
 				_go(Phase.JOINING if stays else Phase.LEAVING)
 				return "caught" if stays else "left"
 		Phase.JOINING:

@@ -1,11 +1,11 @@
 extends RefCounted
-## How attacks look in a dungeon. Every attack that a fire Pokémon of ours can learn has three animations (owner, 0.19.0),
-## put together from the pieces at the bottom of this file; CHOSEN says which one the game shows. An attack with the body is
+## How attacks look in a dungeon. Every attack there is has three animations (owner, 0.19.0 and 0.21.0), put together from the pieces at the bottom of this file; CHOSEN says which one the game shows. An attack with the body is
 ## drawn by close() in front of you, or by around() when it comes from a button. One that flies has flight() on its way
 ## and land() where it hits. `k` runs from 0 to 1 over the animation.
 
 const PEN := preload("res://game/pen.gd")
 const FIG := preload("res://game/figures.gd")
+const MORE := preload("res://game/move_more.gd").MOVES
 
 ## Dark, middle, light and the brightest.
 const TONES := {
@@ -23,6 +23,14 @@ const TONES := {
 	"pink": [Color("b8487e"), Color("f288b8"), Color("ffc2dc"), Color("fff2f8")],
 	"red": [Color("7c1420"), Color("d63a35"), Color("ff8a78"), Color("ffe6dc")],
 	"ghost": [Color("3b2c66"), Color("7a62b8"), Color("b8a4ec"), Color("f0e8ff")],
+	"electric": [Color("a8781a"), Color("ffd633"), Color("fff08a"), Color("ffffff")],
+	"grass": [Color("2b6b35"), Color("5db84a"), Color("aee86a"), Color("f2ffd6")],
+	"water": [Color("1f4f9a"), Color("3f8fe0"), Color("8fd0fa"), Color("f0fbff")],
+	"ice": [Color("3c83b0"), Color("86d6ee"), Color("cdf4fb"), Color("ffffff")],
+	"bug": [Color("54681c"), Color("a3bf38"), Color("dcea7c"), Color("fbffe0")],
+	"ground": [Color("5f3f22"), Color("b07c46"), Color("deb378"), Color("f8e6c4")],
+	"steel": [Color("4a5a66"), Color("95a9b6"), Color("d3e0e8"), Color("ffffff")],
+	"fight": [Color("7d2c1a"), Color("d8603c"), Color("ffb07a"), Color("fff0e0")],
 	"ash": [Color("2a2624"), Color("5b5450"), Color("8f8882"), Color("cfc8c0")],
 }
 
@@ -71,12 +79,63 @@ const FLYING := {
 ## Which of the three the game shows: {attack: 0, 1 or 2}. Without a choice they take turns.
 const CHOSEN := {}
 ## These go round you when they come from a button, and these turn where you are.
-const SWEEPS := ["comet", "streak", "ghosts", "sphere", "tongue", "zigzag"]
+const SWEEPS := ["comet", "streak", "ghosts", "sphere", "tongue", "zigzag", "vine", "vines", "tail", "surge"]
+const FROM_YOU := ["tongue", "vine", "vines", "tail"] # of those: they begin where you stand
+## For the short notation of move_more.gd: how far in front of you a piece is, and how many parts it has.
+const USUAL := {
+	"flames": [38, 5], "pillar": [38, 6], "boom": [40, 9], "ring": [30, 10], "whirl": [0, 9], "tornado": [38, 7], "claws": [38, 3], "slant": [38, 3], "cross": [38, 2],
+	"cut": [26, 1], "jaws": [38, 5], "star": [42, 8], "streak": [18, 7], "ghosts": [0, 5], "comet": [6, 8], "wheel": [8, 9], "sphere": [12, 5], "shards": [40, 9],
+	"cloud": [34, 8], "stars": [36, 7], "waves": [40, 3], "eye": [38, 1], "zigzag": [0, 5], "spikes": [36, 8], "cracks": [40, 8], "hearts": [36, 6], "embers": [30, 8],
+	"fountain": [38, 9], "meteors": [38, 5], "bolts": [38, 3], "arcs": [38, 7], "leaves": [32, 10], "petals": [32, 12], "feathers": [34, 8], "splash": [38, 10],
+	"surge": [12, 1], "flakes": [34, 8], "fist": [30, 1], "fists": [32, 5], "palm": [32, 1], "foot": [32, 1], "drill": [30, 1], "horn": [30, 1], "rocks": [40, 6],
+	"icicles": [40, 6], "web": [38, 7], "needles": [26, 7], "vine": [0, 1], "vines": [0, 3], "bubbles": [34, 9], "notes": [36, 5], "coins": [36, 7], "bone": [34, 1],
+	"moon": [38, 1], "gears": [38, 2], "drain": [40, 8], "tail": [0, 1], "wings": [6, 2], "coil": [38, 4], "pit": [38, 4], "swarm": [36, 11],
+}
+
+static var _read := {} # attack -> its three, out of move_more.gd
 const TURNS := ["wheel"]
 
 
 static func has(move: String) -> bool:
-	return BODY.has(move) or FLYING.has(move)
+	return BODY.has(move) or FLYING.has(move) or MORE.has(move)
+
+
+## Whether its animation flies.
+static func flies(move: String) -> bool:
+	return FLYING.has(move) or MORE.has(move) and ">" in MORE[move]
+
+
+## The three animations of an attack, like in BODY or FLYING.
+static func looks(move: String) -> Array:
+	if BODY.has(move):
+		return BODY[move]
+	if FLYING.has(move):
+		return FLYING[move]
+	if not _read.has(move):
+		var parts: PackedStringArray = MORE[move].split(" | ")
+		_read[move] = Array(parts.slice(1)).map(func(one: String) -> Array: return _spell(one.strip_edges(), parts[0].strip_edges()))
+	return _read[move]
+
+
+static func _spell(words: String, tone: String) -> Array:
+	if " > " not in words:
+		return Array(words.split(" ")).map(func(word: String) -> Array: return _word(word, tone))
+	var flying := _word(words.get_slice(" > ", 0), tone)
+	var lands := Array(words.get_slice(" > ", 1).split(" ")).map(func(word: String) -> Array: return _word(word, tone))
+	for one: Array in lands:
+		one[2] = 0
+	return [flying[0], flying[1], flying[3], lands]
+
+
+## name.tone*size@begin
+static func _word(word: String, tone: String) -> Array:
+	var begins := float(word.get_slice("@", 1)) if "@" in word else 0.0
+	word = word.get_slice("@", 0)
+	var size := float(word.get_slice("*", 1)) if "*" in word else 1.0
+	word = word.get_slice("*", 0)
+	var name := word.get_slice(".", 0)
+	var usual: Array = USUAL.get(name, [0, 1])
+	return [name, word.get_slice(".", 1) if "." in word else tone, usual[0], size, usual[1], begins]
 
 
 ## `turn` is how many times it was used before.
@@ -86,18 +145,18 @@ static func look_of(move: String, turn: int) -> int:
 
 ## An attack with the body, in front of who stands at `at`.
 static func close(c: PEN, move: String, look: int, at: Vector2, way: Vector2, k: float, size := 1.0) -> void:
-	for one: Array in BODY[move][look]:
+	for one: Array in looks(move)[look]:
 		_piece(c, one, at + way * one[2] * size, way, k, size)
 
 
 ## The same from a button: all round. What surrounds you is bigger, the rest comes down on every side, one after another.
 static func around(c: PEN, move: String, look: int, at: Vector2, way: Vector2, k: float) -> void:
-	var tones: Array = TONES[BODY[move][look][0][1]]
+	var tones: Array = TONES[looks(move)[look][0][1]]
 	c.ring(at.x, at.y + 6, 112 * FIG.ease_io(minf(k * 1.5, 1)), 5 * (1 - k) + 0.6, Color(tones[1], (1 - k) * 0.7))
-	for one: Array in BODY[move][look]:
+	for one: Array in looks(move)[look]:
 		if one[0] in SWEEPS: # once round
 			var out := way.rotated(FIG.ease_io(k) * TAU)
-			_piece(c, one, at + out * (0 if one[0] == "tongue" else 22), out, k, 1.7)
+			_piece(c, one, at + out * (0 if one[0] in FROM_YOU else 22), out, k, 1.7)
 			continue
 		if one[0] in TURNS:
 			_piece(c, one, at - way * 20 * FIG.ease_io(minf(k * 2, 1)) * 2.5, way, k, 2.5)
@@ -114,13 +173,13 @@ static func around(c: PEN, move: String, look: int, at: Vector2, way: Vector2, k
 
 ## Where one that flies lands. `size` is 1 by itself and more from a button.
 static func land(c: PEN, move: String, look: int, at: Vector2, way: Vector2, k: float, size := 1.0) -> void:
-	for one: Array in FLYING[move][look][3]:
+	for one: Array in looks(move)[look][3]:
 		_piece(c, one, at, way, k, size)
 
 
 ## On its way, from where it left to where it is now.
 static func flight(c: PEN, move: String, look: int, from: Vector2, at: Vector2, way: Vector2, now: float, size := 1.0) -> void:
-	var it: Array = FLYING[move][look]
+	var it: Array = looks(move)[look]
 	var tones: Array = TONES[it[1]]
 	var s: float = it[2] * size
 	var side := way.orthogonal()
@@ -184,6 +243,78 @@ static func flight(c: PEN, move: String, look: int, from: Vector2, at: Vector2, 
 				c.ring(0, 0, r, 3.2, Color(tones[1], 0.95 - i * 0.2))
 				c.ring(0, 0, r * 0.66, 1.8, Color(tones[3], 0.9 - i * 0.2))
 				c.restore()
+		"beam": # straight on, and brightest in the middle
+			for layer: Array in [[13.0, 0, 0.55], [9.0, 1, 0.9], [5.0, 2, 1.0], [2.2, 3, 1.0]]:
+				var wide: float = layer[0] * s * (1 + 0.12 * sin(now * 40))
+				c.line([from.lerp(at, 0.04), at], wide, Color(tones[layer[1]], layer[2]))
+				c.ellipse(at.x, at.y, wide * 0.72, wide * 0.72, Color(tones[layer[1]], layer[2]))
+			for i in 4:
+				var part := fposmod(now * 3 + i * 0.25, 1)
+				var p := from.lerp(at, part) + side * sin(part * 9 + i * 2) * 11 * s
+				c.ellipse(p.x, p.y, 2.2 * s, 2.2 * s, tones[3])
+		"bolt":
+			var many := clampi(int(far / 16), 2, 12)
+			for strand in 2:
+				var pts := [from]
+				for i in range(1, many):
+					pts.append(from.lerp(at, i / float(many)) + side * (fposmod(sin((i + strand * 5 + int(now * 22)) * 12.9) * 43.7, 1) - 0.5) * (30 - strand * 8) * s)
+				pts.append(at)
+				for layer: Array in [[6.4, 0], [4.2, 1], [1.8, 3]]:
+					c.line(pts, layer[0] * s * (1.0 if strand == 0 else 0.5), tones[layer[1]])
+			c.glow(at.x, at.y, 24 * s, tones[1], 0.7)
+			_star(c, at, now * 20, 12 * s, 6, 0.4, tones, 1.0)
+		"orb":
+			c.glow(at.x, at.y, 34 * s, tones[1], 0.6)
+			for i in 4:
+				var back := at - way * (i + 1) * 9 * s
+				c.ellipse(back.x, back.y, (9 - i * 1.8) * s, (9 - i * 1.8) * s, Color(tones[1], 0.3 - i * 0.06))
+			for layer: Array in [[12.0, 0], [10.4, 1], [7.0, 2], [3.6, 3]]:
+				c.ellipse(at.x, at.y, layer[0] * s, layer[0] * s, tones[layer[1]])
+			for i in 3: # rings that turn round it
+				var a := now * 9 + i * TAU / 3
+				c.ellipse(at.x + cos(a) * 15 * s, at.y + sin(a) * 7 * s, 2.6 * s, 2.6 * s, tones[3])
+		"leaves", "petals", "feathers":
+			for i in 7:
+				var p := at - way * i * 9 * s + side * sin(now * 11 + i * 2.1) * 12 * s
+				_leaf(c, p, way.rotated(sin(now * 13 + i) * 0.9), (10 - i * 0.6) * s, tones, 1.0, it[0])
+		"needles":
+			for i in 5:
+				var p := at - way * (i % 3) * 12 * s + side * (i - 2) * 7 * s
+				_needle(c, p, way, 17 * s, tones, 1.0)
+		"bubbles":
+			for i in 8:
+				var p := at - way * i * 8 * s + side * sin(now * 6 + i * 2.4) * 11 * s
+				_bubble(c, p, (7.4 - i % 3 * 1.8) * s, tones, 1.0)
+		"wave":
+			_wave(c, at, way, (18 + minf(far, 160) * 0.12) * s, tones, 1.0, now * 9)
+		"rocks":
+			for i in 4:
+				var p := at - way * i * 11 * s + side * sin(i * 2.6) * 9 * s + Vector2(0, -absf(sin(now * 9 + i)) * 7 * s)
+				_rock(c, p, (9 - i * 1.2) * s, now * 7 + i, tones, 1.0)
+		"flakes":
+			for i in 8:
+				var p := at - way * i * 8 * s + side * sin(now * 8 + i * 2.2) * 13 * s
+				_flake(c, p, (8 - i % 3 * 1.8) * s, now * 4 + i, tones, 1.0)
+		"blades":
+			for i in 3:
+				_crescent(c, at - way * i * 15 * s, way, (19 - i * 4) * s, tones, 1.0 - i * 0.22)
+		"streaks":
+			for i in 6:
+				var p := at + side * (i - 2.5) * 6 * s - way * (i * 7 % 4) * 7 * s
+				c.line([p - way * 30 * s, p], 4 * s, Color(tones[1], 0.8))
+				c.line([p - way * 18 * s, p], 1.8 * s, tones[3])
+		"hearts":
+			for i in 5:
+				_heart(c, at - way * i * 11 * s + side * sin(now * 8 + i * 1.9) * 8 * s, (8.6 - i * 0.9) * s, tones, 1.0)
+		"notes":
+			for i in 4:
+				_note(c, at - way * i * 15 * s + side * sin(now * 7 + i * 1.8) * 10 * s, (10 - i) * s, tones, 1.0, i)
+		"web":
+			_web(c, at, (13 + minf(far, 130) * 0.08) * s, now * 3, 7, tones, 1.0)
+		"swarm":
+			for i in 11:
+				var p := at - way * (i % 5) * 8 * s + Vector2(sin(now * 15 + i * 2.1), cos(now * 12 + i * 1.3)) * 11 * s
+				_bee(c, p, 3.6 * s, now * 40 + i, tones, 1.0)
 		"crawl": # fire that comes up out of the ground all along the way
 			var many := clampi(int(far / 15), 1, 14)
 			for i in many + 1:
@@ -374,6 +505,225 @@ static func _piece(c: PEN, one: Array, p: Vector2, way: Vector2, whole: float, s
 			for i in many:
 				var out := Vector2.from_angle(i / float(many) * TAU + k) * (8 + 33 * grow) * s
 				_star(c, p + out + Vector2(0, -8 * sin(k * PI)) * s, k * 8 + i, (8.4 - i % 2 * 2.4) * s * (0.3 + 0.7 * fade), 5, 0.46, tones, fade)
+		"bolts": # out of the sky
+			c.glow(p.x, p.y, 50 * s, tones[1], 0.7 * fade)
+			for i in many:
+				var mine := clampf(k * 1.6 - i * 0.2, 0, 1)
+				if mine <= 0 or mine >= 0.75:
+					continue
+				var foot := p + Vector2((i - (many - 1) / 2.0) * 21, 7 + i % 2 * 7) * s
+				var pts := []
+				for j in 8:
+					pts.append(foot + Vector2((0.0 if j == 0 else sin(j * 2.6 + i * 3 + int(mine * 9)) * 11), -j * 16) * s)
+				for layer: Array in [[9.0, 0], [6.0, 1], [2.6, 3]]:
+					c.line(pts, layer[0] * s * (1 - mine), tones[layer[1]])
+				_star(c, foot, i, 14 * s * (1 - mine), 7, 0.4, tones, 1.0)
+		"arcs": # sparks that jump about
+			c.glow(p.x, p.y, 40 * s, tones[1], 0.55 * fade)
+			for i in many:
+				var a := i / float(many) * TAU + int(k * 9) * 0.9
+				var pts := []
+				for j in 5:
+					pts.append(p + Vector2.from_angle(a + sin(j * 2.4 + i + int(k * 12)) * 0.34) * (6 + j * 8 * (0.5 + grow / 2)) * s)
+				for layer: Array in [[4.6, 0], [3.0, 1], [1.3, 3]]:
+					c.line(pts, layer[0] * s * fade, tones[layer[1]])
+		"leaves", "petals", "feathers":
+			for i in many:
+				var a := i * 2.4 + k * (2.6 if one[0] == "leaves" else 1.5)
+				var out := Vector2(cos(a), sin(a) * 0.7) * (8 + 34 * grow * (0.6 + i % 3 * 0.2)) * s + Vector2(0, (-16 * sin(k * PI) + 20 * k * k) * s)
+				_leaf(c, p + out, Vector2.from_angle(a + 1.2 + k * 5), (11 - i % 3 * 2) * s, tones, fade, one[0])
+		"splash": # a crown of water
+			for i in many:
+				var a := i / float(many) * TAU
+				var out := Vector2(cos(a) * 31 * grow, sin(a) * 15 * grow + 8)
+				var up := sin(minf(k * 1.3 + 0.1, 1) * PI) * (26 + i % 3 * 9)
+				var tip := p + (out * 1.25 + Vector2(0, -up)) * s
+				var foot := p + out * 0.8 * s
+				for layer: Array in [[1.0, 0], [0.72, 1], [0.36, 2]]:
+					c.convex([foot + Vector2(-6, 0) * s * layer[0], tip, foot + Vector2(6, 0) * s * layer[0]], Color(tones[layer[1]], fade))
+				c.ellipse(tip.x, tip.y - 4 * s, 3.2 * s * fade, 3.8 * s * fade, tones[2])
+			c.ellipse(p.x, p.y + 8 * s, 30 * s * grow, 11 * s * grow, Color(tones[1], 0.7 * fade))
+			c.ellipse(p.x - 4 * s, p.y + 7 * s, 18 * s * grow, 5 * s * grow, Color(tones[3], 0.6 * fade))
+		"surge":
+			_wave(c, p + way * 34 * grow * s, way, 34 * s * (0.5 + grow / 2), tones, fade, k * 9)
+		"flakes":
+			c.glow(p.x, p.y, 38 * s, tones[1], 0.4 * fade)
+			for i in many:
+				var out := Vector2.from_angle(i * 2.4 + k) * (8 + 30 * grow * (0.55 + i % 3 * 0.22)) * s
+				_flake(c, p + out + Vector2(0, 10 * k * s), (10 - i % 3 * 2.4) * s, k * 4 + i, tones, fade)
+		"fist", "palm", "foot":
+			var hit := FIG.ease_io(minf(k * 3, 1))
+			var q := p - way * (1 - hit) * 34 * s
+			if one[0] == "foot":
+				q = p - Vector2(0, (1 - hit) * 50 * s)
+			for i in 3: # where it came from
+				var back := (way if one[0] != "foot" else Vector2.DOWN) * (i + 1) * 11 * (1 - k) * s
+				c.ellipse(q.x - back.x, q.y - back.y, (13 - i * 3) * s, (13 - i * 3) * s, Color(tones[1], (0.34 - i * 0.09) * fade))
+			_limb(c, q, way, s * (1.16 - 0.16 * k), one[0], tones, fade)
+			if k > 0.3:
+				var open := FIG.ease_io((k - 0.3) / 0.7)
+				c.ring(p.x, p.y, (14 + 26 * open) * s, 4 * s * (1 - open) + 0.5, Color(tones[3], 1 - open))
+		"fists":
+			for i in many:
+				var mine := clampf(k * 1.8 - i * 0.18, 0, 1)
+				if mine > 0 and mine < 1:
+					var off := side * sin(i * 2.6) * 21 * s
+					_limb(c, p + off + way * lerpf(-22, 12, FIG.ease_io(minf(mine * 2, 1))) * s, way, 0.72 * s, "fist", tones, clampf((1 - mine) * 3, 0, 1))
+					if mine > 0.45:
+						var at := p + off + way * 20 * s
+						_star(c, at, i, 13 * s * (1 - mine), 7, 0.45, tones, 1.0)
+		"drill", "horn":
+			var q := p + way * lerpf(-20, 14, grow) * s
+			var half := (13.0 if one[0] == "drill" else 8.6) * s
+			for layer: Array in [[1.16, 0], [1.0, 1], [0.5, 2]]:
+				c.convex([q + way * (34 * layer[0]) * s, q - way * 12 * s + side * half * layer[0], q - way * 12 * s - side * half * layer[0]], Color(tones[layer[1]], fade))
+			for i in 5: # the thread of it
+				var t := fposmod(i / 5.0 + (k * 5 if one[0] == "drill" else 0.0), 1)
+				var wide := half * (1 - t) * 0.96
+				var mid := q + way * (-12 + t * 44) * s
+				c.line([mid + side * wide - way * 3 * s, mid - side * wide + way * 3 * s], (2.4 if one[0] == "drill" else 1.1) * s, Color(tones[0 if i % 2 else 3], fade * (1.0 if one[0] == "drill" else 0.6)))
+			for i in 4:
+				var out := q + way * (30 + 14 * k) * s + side * (i - 1.5) * 13 * k * s
+				c.ellipse(out.x, out.y, 2.6 * s * fade, 2.6 * s * fade, tones[2])
+		"rocks", "icicles":
+			for i in many:
+				var mine := clampf(k * 1.7 - i * 0.12, 0, 1)
+				if mine <= 0:
+					continue
+				var foot := p + Vector2(cos(i * 2.4), sin(i * 2.4) * 0.66) * (4 + i * 5.4) * s
+				var down := minf(mine / 0.5, 1)
+				var q := foot - Vector2(0, (1 - down * down) * 110 * s)
+				if down < 1:
+					c.ellipse(foot.x, foot.y + 7 * s, 9 * s * down, 3.4 * s * down, Color(0, 0, 0, 0.35))
+				else:
+					_puff(c, foot + Vector2(0, 6 * s), 13 * s * (1 - mine) + 1, tones, (1 - mine))
+				if one[0] == "rocks":
+					_rock(c, q, (11 - i % 3 * 2) * s, i + down * 3, tones, clampf((1 - mine) * 3, 0, 1))
+				else:
+					for layer: Array in [[1.2, 0], [0.9, 1], [0.44, 3]]:
+						c.convex([q + Vector2(-5.4 * layer[0], -22) * s, q + Vector2(5.4 * layer[0], -22) * s, q + Vector2(0, 9 * layer[0]) * s], Color(tones[layer[1]], clampf((1 - mine) * 3, 0, 1)))
+		"web":
+			_web(c, p, 38 * s * (0.4 + 0.6 * grow), 0.2, many, tones, fade)
+		"needles":
+			for i in many:
+				var mine := clampf(k * 1.5 - i % 4 * 0.13, 0, 1)
+				if mine > 0 and mine < 1:
+					_needle(c, p + side * (i - (many - 1) / 2.0) * 6.4 * s + way * lerpf(-24, 34, mine) * s, way, 19 * s, tones, clampf((1 - mine) * 4, 0, 1))
+		"vine", "vines":
+			for i in many:
+				var turn := (i - (many - 1) / 2.0) * 0.72
+				var mine := clampf(k * 1.25 - i * 0.12, 0, 1)
+				var long := sin(minf(mine * 1.1, 1) * PI) * 72 * s
+				if long < 2:
+					continue
+				var pts := []
+				for j in 11:
+					var t := j / 10.0
+					pts.append(p + way.rotated(turn + (0.9 - mine * 1.8) * t) * (6 * s + long * t) + side * sin(t * 7 + mine * 9) * 6 * t * s)
+				for layer: Array in [[8.0, 0], [5.4, 1], [1.8, 2]]:
+					c.line(pts, layer[0] * s, tones[layer[1]])
+				for j: int in [4, 7]:
+					_leaf(c, pts[j], way.rotated(turn + (1.2 if j == 4 else -1.2)), 8 * s, tones, 1.0, "leaves")
+		"bubbles":
+			for i in many:
+				var mine := clampf(k * 1.4 - i % 5 * 0.08, 0, 1)
+				if mine > 0 and mine < 1:
+					var out := Vector2.from_angle(i * 2.4) * (8 + 28 * grow * (0.6 + i % 3 * 0.2)) * s
+					_bubble(c, p + out - Vector2(0, 26 * mine * s), (9 - i % 3 * 2.2) * s * (0.5 + mine * 0.6), tones, 1.0 if mine < 0.8 else (1 - mine) * 5)
+		"notes":
+			for i in many:
+				var out := Vector2.from_angle(i * 2.4 - 0.6) * (10 + 28 * grow) * s
+				_note(c, p + out - Vector2(0, 18 * k * s), (11 - i % 2 * 2) * s, tones, fade, i)
+		"coins":
+			for i in many:
+				var mine := clampf(k * 1.25 - i % 3 * 0.07, 0, 1)
+				if mine <= 0 or mine >= 1:
+					continue
+				var q := p + Vector2(sin(i * 2.4) * 38 * mine, 6 + (-104 * mine + 112 * mine * mine) * (0.7 + i % 3 * 0.15)) * s
+				var flat := maxf(absf(cos(mine * 13 + i)), 0.18)
+				c.ellipse(q.x, q.y, 7.4 * flat * s + 0.8, 8 * s, tones[0])
+				c.ellipse(q.x, q.y, 6 * flat * s, 6.6 * s, tones[1])
+				c.ellipse(q.x - 1.2 * s * flat, q.y - 1.4 * s, 3 * flat * s, 3.4 * s, tones[3])
+		"bone":
+			var q := p + way * sin(k * PI) * 16 * s
+			var turn := Vector2.from_angle(k * 17)
+			c.ring(q.x, q.y, 27 * s, 3 * s * fade, Color(tones[1], 0.3 * fade))
+			for layer: Array in [[1.5, 0], [0.0, 3]]:
+				c.line([q - turn * 23 * s, q + turn * 23 * s], (6.4 + layer[0] * 1.6) * s, Color(tones[layer[1]], fade))
+				for end: float in [-1.0, 1.0]:
+					for half: float in [-1.0, 1.0]:
+						var knob := q + turn * 24 * end * s + turn.orthogonal() * half * 5 * s
+						c.ellipse(knob.x, knob.y, (5.4 + layer[0]) * s, (5.4 + layer[0]) * s, Color(tones[layer[1]], fade))
+		"moon":
+			var rise := p - Vector2(0, 30 * grow * s)
+			c.glow(rise.x, rise.y, 60 * s, tones[2], 0.7 * fade)
+			for layer: Array in [[24.0, 0], [22.4, 2], [17.0, 3]]:
+				c.ellipse(rise.x, rise.y, layer[0] * s * grow, layer[0] * s * grow, Color(tones[layer[1]], fade))
+			for spot: Array in [[-7, -5, 4.0], [6, 3, 5.0], [-3, 9, 2.6]]:
+				c.ellipse(rise.x + spot[0] * s * grow, rise.y + spot[1] * s * grow, spot[2] * s * grow, spot[2] * 0.8 * s * grow, Color(tones[2], fade))
+			for i in 6:
+				var ray := p + Vector2((i - 2.5) * 12, 12) * s
+				c.line([rise + (ray - rise) * 0.5, ray], 3 * s * fade, Color(tones[3], 0.5 * fade))
+		"gears":
+			for i in many:
+				var way_round := 1 if i % 2 == 0 else -1
+				var q := p + side * (i - (many - 1) / 2.0) * 33 * (1.5 - 0.5 * grow) * s
+				for layer: Array in [[1.5, 0], [0.0, 1]]:
+					for j in 8:
+						var out := Vector2.from_angle(k * 11 * way_round + j * TAU / 8 + i * 0.4)
+						c.line([q, q + out * (21 + layer[0]) * s], (7 + layer[0] * 2) * s, Color(tones[layer[1]], fade))
+					c.ellipse(q.x, q.y, (16 + layer[0]) * s, (16 + layer[0]) * s, Color(tones[layer[1]], fade))
+				c.ellipse(q.x - 2 * s, q.y - 2 * s, 11 * s, 10 * s, Color(tones[2], fade))
+				c.ellipse(q.x, q.y, 5 * s, 5 * s, Color(tones[0], fade))
+		"drain": # what it loses flies back to you
+			c.glow(p.x, p.y, 34 * s, tones[1], 0.5 * (1 - k))
+			for i in many:
+				var mine := clampf(k * 1.5 - i * 0.06, 0, 1)
+				if mine <= 0 or mine >= 1:
+					continue
+				var from := p + Vector2.from_angle(i * 2.4) * 22 * s
+				var q := from.lerp(p - way * 74 * s, mine * mine) + side * sin(mine * PI) * (i % 3 - 1) * 20 * s
+				var r := (6.6 - i % 3) * s * (1 - mine * 0.5)
+				c.glow(q.x, q.y, r * 2.4, tones[1], 0.5)
+				c.ellipse(q.x, q.y, r, r, tones[1])
+				c.ellipse(q.x - r * 0.2, q.y - r * 0.2, r * 0.5, r * 0.5, tones[3])
+		"tail": # one broad sweep, thick where it begins
+			var turn := lerpf(-1.5, 1.5, FIG.ease_io(minf(k * 1.7, 1)))
+			for i in 3: # where it just was
+				_tail(c, p, way.rotated(turn - (i + 1) * 0.22), 56 * s, 7 * s, turn, tones, 0.2 * fade)
+			_tail(c, p, way.rotated(turn), 58 * s, 9 * s, turn, tones, fade)
+		"wings":
+			var beat := sin(minf(k * 1.3, 1) * PI)
+			for half: float in [-1.0, 1.0]:
+				var root := p + side * half * 6 * s
+				for layer: Array in [[1.1, 0], [0.94, 1], [0.6, 3]]:
+					for j in 4:
+						var out := (side * half).rotated(half * (-0.9 + beat * 1.3 + j * 0.3) * (1 if way.cross(side) > 0 else -1))
+						var long: float = (50 - j * 8) * s * layer[0] * (0.5 + beat / 2)
+						c.convex([root, root + out * long * 0.5 + out.orthogonal() * 7 * s * layer[0], root + out * long, root + out * long * 0.5 - out.orthogonal() * 7 * s * layer[0]], Color(tones[layer[1]], fade))
+		"coil": # it winds round and pulls tight
+			var tight := lerpf(34, 17, FIG.ease_io(minf(k * 1.8, 1))) * s
+			for i in many:
+				var high := (i - (many - 1) / 2.0) * 10 * s
+				for layer: Array in [[7.0, 0], [4.6, 1], [1.6, 3]]:
+					var pts := []
+					for j in 13:
+						var a := j / 12.0 * PI + 0.05
+						pts.append(p + Vector2(cos(a) * tight, high + sin(a) * tight * 0.34 + j * 0.5 * s))
+					c.line(pts, layer[0] * s, Color(tones[layer[1]], fade))
+		"pit": # the ground turns and sinks
+			for i in many + 2:
+				var r := 40 * s * grow * (1 - i * 0.16)
+				c.ellipse(p.x, p.y + (8 + i * 1.4) * s, r, r * 0.5, Color(tones[i % 2].darkened(i * 0.09), 0.9 * fade))
+			for arm in many:
+				var pts := []
+				for j in 9:
+					pts.append(p + Vector2(0, 11 * s) + Vector2.from_angle(arm * TAU / many + j * 0.42 - k * 9) * Vector2(1, 0.5) * (38 - j * 4) * s * grow)
+				c.line(pts, 2.6 * s, Color(tones[2], fade))
+		"swarm":
+			for i in many:
+				var a := i * 2.4 + k * (9 if i % 2 else -8)
+				_bee(c, p + Vector2(cos(a) * (12 + i * 2.6), sin(a * 1.3) * (9 + i * 1.8)) * s * (0.6 + grow * 0.5), 4.4 * s, k * 50 + i, tones, fade)
 		"waves":
 			for i in many:
 				var mine := clampf(k * 1.5 - i * 0.16, 0, 1)
@@ -534,3 +884,174 @@ static func _puff(c: PEN, p: Vector2, r: float, tones: Array, a: float) -> void:
 	c.ellipse(p.x, p.y + r * 0.1, r, r * 0.9, Color(tones[0], a * 0.7))
 	c.ellipse(p.x - r * 0.08, p.y - r * 0.08, r * 0.82, r * 0.72, Color(tones[1], a))
 	c.ellipse(p.x - r * 0.26, p.y - r * 0.3, r * 0.42, r * 0.32, Color(tones[2], a * 0.8))
+
+
+# --- Parts that several pieces use ---
+
+## One leaf, petal or feather that points along `way`.
+static func _leaf(c: PEN, p: Vector2, way: Vector2, long: float, tones: Array, fade: float, kind: String) -> void:
+	var half := way.orthogonal() * long * (0.36 if kind == "leaves" else 0.5 if kind == "petals" else 0.24)
+	var tip := way * long
+	for layer: Array in [[1.16, 0], [0.9, 1]]:
+		c.convex([p - tip * layer[0], p - tip * 0.3 + half * layer[0], p + tip * 0.4 + half * 0.8 * layer[0], p + tip * layer[0], p + tip * 0.4 - half * 0.8 * layer[0], p - tip * 0.3 - half * layer[0]], Color(tones[layer[1]], fade))
+	c.line([p - tip * 0.8, p + tip * 0.7], maxf(long * 0.12, 0.8), Color(tones[2 if kind != "feathers" else 3], fade))
+	if kind == "petals":
+		c.ellipse(p.x - half.x * 0.3, p.y - half.y * 0.3, long * 0.3, long * 0.3, Color(tones[3], 0.7 * fade))
+
+
+static func _needle(c: PEN, p: Vector2, way: Vector2, long: float, tones: Array, fade: float) -> void:
+	for layer: Array in [[1.0, 0, 3.4], [0.9, 1, 2.3], [0.6, 3, 1.0]]:
+		var half: Vector2 = way.orthogonal() * layer[2]
+		c.convex([p + way * long * 0.5 * layer[0], p - way * long * 0.3 + half, p - way * long * 0.5 * layer[0], p - way * long * 0.3 - half], Color(tones[layer[1]], fade))
+
+
+static func _bubble(c: PEN, p: Vector2, r: float, tones: Array, fade: float) -> void:
+	if r < 0.7:
+		return
+	c.ellipse(p.x, p.y, r, r, Color(tones[1], 0.35 * fade))
+	c.ring(p.x, p.y, r, maxf(r * 0.24, 0.8), Color(tones[2], fade))
+	c.ellipse(p.x - r * 0.36, p.y - r * 0.4, r * 0.26, r * 0.2, Color(tones[3], fade))
+
+
+static func _rock(c: PEN, p: Vector2, r: float, turn: float, tones: Array, fade: float) -> void:
+	for layer: Array in [[1.18, 0], [1.0, 1]]:
+		c.convex(range(7).map(func(i: int) -> Vector2: return p + Vector2.from_angle(turn + i * TAU / 7) * r * layer[0] * (1.0 - 0.18 * (i % 2))), Color(tones[layer[1]], fade))
+	c.convex(range(5).map(func(i: int) -> Vector2: return p + Vector2(-r * 0.2, -r * 0.26) + Vector2.from_angle(turn + i * TAU / 5) * r * 0.5), Color(tones[2], fade))
+
+
+static func _flake(c: PEN, p: Vector2, r: float, turn: float, tones: Array, fade: float) -> void:
+	for layer: Array in [[0.36, 0], [0.18, 3]]:
+		for i in 3:
+			var out := Vector2.from_angle(turn + i * PI / 3)
+			c.line([p - out * r, p + out * r], maxf(r * layer[0], 0.8), Color(tones[layer[1]], fade))
+			for end: float in [-1.0, 1.0]:
+				var knot := p + out * r * 0.55 * end
+				c.line([knot + (out * end).rotated(0.8) * r * 0.4, knot, knot + (out * end).rotated(-0.8) * r * 0.4], maxf(r * layer[0] * 0.8, 0.7), Color(tones[layer[1]], fade))
+
+
+static func _crescent(c: PEN, p: Vector2, way: Vector2, r: float, tones: Array, fade: float) -> void:
+	for layer: Array in [[1.0, 0], [0.72, 1], [0.36, 3]]:
+		var pts := []
+		for i in 10:
+			pts.append(p + way.rotated(-1.35 + i * 0.3) * r)
+		for i in 10:
+			pts.append(p + way.rotated(1.35 - i * 0.3) * r * (1 - 0.5 * sin(i / 9.0 * PI) * layer[0]))
+		c.poly(pts, Color(tones[layer[1]], fade))
+
+
+static func _heart(c: PEN, p: Vector2, r: float, tones: Array, fade: float) -> void:
+	for layer: Array in [[1.24, 0], [1.0, 1]]:
+		var b: float = r * layer[0]
+		c.ellipse(p.x - b * 0.46, p.y - b * 0.3, b * 0.58, b * 0.58, Color(tones[layer[1]], fade))
+		c.ellipse(p.x + b * 0.46, p.y - b * 0.3, b * 0.58, b * 0.58, Color(tones[layer[1]], fade))
+		c.convex([p + Vector2(-b * 0.98, -b * 0.06), p + Vector2(b * 0.98, -b * 0.06), p + Vector2(0, b * 1.1)], Color(tones[layer[1]], fade))
+	c.ellipse(p.x - r * 0.42, p.y - r * 0.44, r * 0.2, r * 0.2, Color(tones[3], fade))
+
+
+static func _note(c: PEN, p: Vector2, r: float, tones: Array, fade: float, which: int) -> void:
+	for layer: Array in [[1.6, 0], [0.0, 2]]:
+		var tone := Color(tones[layer[1]], fade)
+		c.ellipse(p.x, p.y, r * 0.5 + layer[0], r * 0.38 + layer[0], tone)
+		c.line([p + Vector2(r * 0.4, 0), p + Vector2(r * 0.4, -r * 1.3)], r * 0.18 + layer[0] * 1.4, tone)
+		if which % 2 == 0:
+			c.line([p + Vector2(r * 0.4, -r * 1.3), p + Vector2(r * 1.0, -r * 0.9), p + Vector2(r * 0.9, -r * 0.5)], r * 0.22 + layer[0] * 1.4, tone)
+		else:
+			c.ellipse(p.x + r * 1.2, p.y - r * 0.1, r * 0.5 + layer[0], r * 0.38 + layer[0], tone)
+			c.line([p + Vector2(r * 1.6, -r * 0.1), p + Vector2(r * 1.6, -r * 1.4), p + Vector2(r * 0.4, -r * 1.3)], r * 0.2 + layer[0] * 1.4, tone)
+
+
+static func _web(c: PEN, p: Vector2, r: float, turn: float, many: int, tones: Array, fade: float) -> void:
+	for layer: Array in [[3.2, 0], [1.5, 3]]:
+		for i in many:
+			c.line([p, p + Vector2.from_angle(turn + i * TAU / many) * r], layer[0], Color(tones[layer[1]], fade))
+		for ring in 3:
+			var pts := []
+			for i in many * 2 + 1:
+				pts.append(p + Vector2.from_angle(turn + i * PI / many) * r * (ring + 1) * 0.3 * (1.0 if i % 2 == 0 else 0.84))
+			c.line(pts, layer[0] * 0.8, Color(tones[layer[1]], fade))
+
+
+static func _bee(c: PEN, p: Vector2, r: float, beat: float, tones: Array, fade: float) -> void:
+	for half: float in [-1.0, 1.0]:
+		c.ellipse(p.x + half * r * 0.7, p.y - r * 0.8, r * 0.7, r * (0.4 + 0.3 * absf(sin(beat))), Color(1, 1, 1, 0.55 * fade))
+	c.ellipse(p.x, p.y, r * 1.2, r * 0.95, Color(tones[0].darkened(0.4), fade))
+	c.ellipse(p.x, p.y, r * 0.9, r * 0.68, Color(tones[1], fade))
+	c.line([p + Vector2(0, -r * 0.6), p + Vector2(0, r * 0.6)], r * 0.36, Color(tones[0].darkened(0.4), fade))
+
+
+## A wave that rolls along `way`, with foam on top.
+static func _wave(c: PEN, p: Vector2, way: Vector2, half: float, tones: Array, fade: float, now: float) -> void:
+	var side := way.orthogonal()
+	for layer: Array in [[1.0, 0, 0.9], [0.82, 1, 0.92], [0.56, 2, 0.9]]:
+		var pts := []
+		for i in 13:
+			var t := i / 6.0 - 1
+			pts.append(p + side * t * half * 1.25 * layer[0] + way * (half * 0.42 * (1 - t * t) + sin(t * 9 + now) * 1.6) - Vector2(0, half * 0.34 * (1 - t * t)))
+		for i in 13:
+			var t := 1 - i / 6.0
+			pts.append(p + side * t * half * 1.25 * layer[0] - way * half * 0.42 * (1 - t * t) * layer[0])
+		c.poly(pts, Color(tones[layer[1]], layer[2] * fade))
+	for i in 9:
+		var t := i / 4.0 - 1
+		var q := p + side * t * half * 1.16 + way * half * 0.44 * (1 - t * t) - Vector2(0, half * 0.36 * (1 - t * t))
+		var r := half * (0.15 + 0.05 * sin(now * 1.7 + i * 2))
+		c.ellipse(q.x, q.y, r, r, Color(tones[3], fade))
+
+
+## A fist, a flat hand or a foot, with lines round it.
+static func _limb(c: PEN, p: Vector2, way: Vector2, s: float, kind: String, tones: Array, fade: float) -> void:
+	c.save()
+	c.translate(p.x, p.y)
+	if kind != "foot":
+		c.rotate(way.angle())
+		if way.x < 0:
+			c.scale(1, -1)
+	c.scale(s, s)
+	var ink := Color(tones[0].darkened(0.35), fade)
+	var skin := Color(tones[1], fade)
+	var lit := Color(tones[2], fade)
+	match kind:
+		"fist":
+			c.round_rect(Rect2(-16, -13, 30, 27), 9, ink)
+			c.round_rect(Rect2(-14, -11, 26, 23), 7.4, skin)
+			for i in 4:
+				c.round_rect(Rect2(3, -11.6 + i * 5.9, 12, 6.6), 3, ink)
+				c.round_rect(Rect2(3.6, -10.6 + i * 5.9, 10.2, 4.8), 2.3, lit)
+			c.round_rect(Rect2(-7, -1, 14, 7.4), 3.4, ink)
+			c.round_rect(Rect2(-6, 0, 12, 5.4), 2.6, lit)
+		"palm":
+			for i in 4:
+				c.round_rect(Rect2(-2, -14 + i * 7, 21 - absf(i - 1.4) * 2.4, 7.4), 3.6, ink)
+			c.round_rect(Rect2(-15, -14, 24, 28.4), 8, ink)
+			c.save()
+			c.rotate(0.8)
+			c.round_rect(Rect2(0, 8, 9, 14), 4, ink)
+			c.round_rect(Rect2(1.2, 8, 6.6, 12.6), 3.2, skin)
+			c.restore()
+			for i in 4:
+				c.round_rect(Rect2(0, -12.8 + i * 7, 17.6 - absf(i - 1.4) * 2.4, 5), 2.5, lit)
+			c.round_rect(Rect2(-13.6, -12.6, 21, 25.6), 7, skin)
+			c.ellipse(-3, 1, 6, 7, lit)
+		"foot":
+			c.ellipse(0, 4, 13.6, 15.4, ink)
+			c.ellipse(0, 4, 11.8, 13.6, skin)
+			for i in 3:
+				var x := (i - 1) * 9.0
+				c.ellipse(x, 16 - absf(x) * 0.3, 5.6, 6.4, ink)
+				c.ellipse(x, 15.6 - absf(x) * 0.3, 4.2, 5, lit)
+			c.ellipse(-3, -1, 5, 6, lit)
+	c.restore()
+
+
+static func _tail(c: PEN, p: Vector2, way: Vector2, long: float, thick: float, bend: float, tones: Array, fade: float) -> void:
+	for layer: Array in [[1.2, 0], [0.92, 1], [0.4, 2]]:
+		var left := []
+		var right := []
+		for i in 9:
+			var t := i / 8.0
+			var out := way.rotated(-bend * 0.42 * t * t)
+			var q := p + out * (8 + (long - 8) * t)
+			var half: float = (thick * (1 - t * 0.74) + sin(t * PI) * 2) * layer[0]
+			left.append(q + out.orthogonal() * half)
+			right.push_front(q - out.orthogonal() * half)
+		c.poly(left + [left[-1].lerp(right[0], 0.5) + way * 5 * layer[0]] + right, Color(tones[layer[1]], fade))

@@ -29,6 +29,9 @@ const DEX := preload("res://game/dex.gd")
 const DUNGEON := preload("res://game/dungeon.gd")
 const GROWTH := preload("res://game/growth.gd")
 const MARKET := preload("res://game/market.gd")
+const CAVES := preload("res://game/caves.gd")
+const MOVE_ART := preload("res://game/move_art.gd")
+const HONEY := preload("res://game/honey.gd")
 const NURSERY := preload("res://game/nursery.gd")
 const TOWN := preload("res://game/town.gd")
 const BOARD := preload("res://game/board.gd")
@@ -54,7 +57,7 @@ func check(ok: bool, label: String) -> void:
 func _init() -> void:
 	var parts := ["randomness", "cutscene", "naming", "land", "walking", "befriending", "searching", "crafting", "luring", "scavenging", "overlays", "clearing", "regrowing", "paving", "building", "torches", "growing", "helping",
 		"saves", "packs", "drawing", "sprites", "walkers", "planted_feet", "even_time", "learning", "daylight", "own_house", "mining", "wild_ones", "old_farms", "notes", "cooking", "bowls", "placing", "reading", "designing",
-		"burning_down", "stone_circle", "snapping", "removing", "station", "wandering", "pokedex", "many_flowers", "road_steps", "levels", "evolving", "trading", "nesting", "fighting", "horde", "horde_balance", "weaving", "fishing", "remembering", "giving_back", "over_roads"]
+		"burning_down", "stone_circle", "snapping", "removing", "station", "wandering", "pokedex", "many_flowers", "road_steps", "levels", "evolving", "trading", "nesting", "fighting", "horde", "horde_balance", "horde_bird", "horde_deep", "horde_deepest", "honeying", "unlocking", "weaving", "fishing", "remembering", "giving_back", "over_roads"]
 	var only := OS.get_cmdline_user_args()
 	for part: String in only if not only.is_empty() else PackedStringArray(parts):
 		if part not in parts:
@@ -1003,13 +1006,9 @@ func daylight() -> void:
 		last = now
 	s.step(SKY.HOUR * 24)
 	check(is_equal_approx(s.hour(), SKY.START) and s.day() == 2, "a day later")
-	for h: float in [22.0, 3.0, 6.5]:
-		s.hours = h
-		s.hours += s.sleep_for()
-		check(is_equal_approx(s.hour(), SKY.MORNING), "from %.1f you sleep until morning" % h)
-	s.hours = 12.0
-	s.hours += s.sleep_for()
-	check(is_equal_approx(s.hour(), SKY.EVENING), "by day until evening")
+	s.hours = 22.0
+	s.step(SKY.SLEEP * SKY.HOUR)
+	check(is_equal_approx(s.hour(), 6.0) and s.day() == 2, "a sleep is eight hours")
 	s.hours = 31.35
 	check(s.words() == "07:20" and s.day() == 2, "it reads 07:20, got " + s.words())
 
@@ -2018,7 +2017,7 @@ func wandering() -> void:
 
 func pokedex() -> void:
 	var all := DEX.all()
-	check(all.size() > 50 and all[0] == 1 and all[-1] == 571 and all.all(func(dex: int) -> bool: return dex <= 649), "everyone is in it, in order, up to generation 5: %d" % all.size())
+	check(all.size() > 50 and all[0] == 1 and all[-1] > 600 and all.all(func(dex: int) -> bool: return dex <= 649), "everyone is in it, in order, up to generation 5: %d" % all.size())
 	for list: Array in LURE.COMERS.values() + WILD.KINDS.values() + NURSERY.EGGS.values().map(func(egg: Dictionary) -> Array: return egg.brings):
 		check(list.all(func(dex: int) -> bool: return dex in all), "nobody else ever comes: %s" % [list])
 	for dex: int in all:
@@ -2031,7 +2030,7 @@ func pokedex() -> void:
 		else:
 			check(DEX.hint(dex).contains("can evolve into it"), "%d: %s" % [dex, DEX.hint(dex)])
 		check(ResourceLoader.exists("res://portraits/%d.png" % dex) and load("res://portraits/%d.png" % dex).get_size() == Vector2(40, 40), "a portrait of %d" % dex)
-	check(ways.size() == DEX.HINTS.size(), "every hint is used, got %s" % [ways.keys()])
+	check(ways.size() == DEX.HINTS.size() + CAVES.ALL.size(), "every hint is used, got %s" % [ways.keys()])
 	check(ResourceLoader.exists("res://sprites/0.png"), "and the question mark")
 	check(DEX.how_many([133, 7]) == 2, "it counts what you have")
 	FORMS.now = {7: 9}
@@ -2099,9 +2098,11 @@ func trading() -> void:
 	m.coins = 999999
 	for i in 20:
 		m.buy(7, "up_rare")
-	check(m.has(7, "up_rare") == MARKET.MOST, "ten of each")
+		m.buy(7, "up_rest")
+	check(m.has(7, "up_rare") == MARKET.MOST and m.has(7, "up_rest") == 5 and MARKET.most("up_rest") == 5, "ten of each, but five for the countdown")
+	check(is_equal_approx(m.adds(7, "up_rest"), 0.25) and is_equal_approx(DUNGEON.EGG + m.adds(7, "up_rare"), 0.01) and MARKET.words("up_rare", 0).begins_with("0.10%") and MARKET.words("up_rare", 10).begins_with("1.00%"), "a quarter sooner, and eggs from 0.1%% to 1%%: %s" % MARKET.words("up_rare", 10))
 	for id: String in MARKET.UPGRADES:
-		for many: int in [0, 1, MARKET.MOST]:
+		for many: int in [0, 1, MARKET.most(id)]:
 			check(MARKET.words(id, many) != "" and MARKET.words(id, many).length() < 48, "%s in words: %s" % [id, MARKET.words(id, many)])
 	var save := SAVE.fresh()
 	m.store_in(save)
@@ -2145,12 +2146,12 @@ func trading() -> void:
 	check(coins == 30000, "15 for every 10, got %d" % coins)
 
 
-func _fighter(dex: int, level: int, plus := {}, eggs := 0) -> DUNGEON:
+func _fighter(dex: int, level: int, plus := {}, eggs := 0, where := "mossy") -> DUNGEON:
 	var g := GROWTH.new()
 	g.of(dex).level = level
 	var d := DUNGEON.new()
 	d.dice.seed = dex + level
-	d.begin(dex, LURE.NAMES[dex], g, plus, eggs)
+	d.begin(dex, LURE.NAMES[dex], g, plus, eggs, false, where)
 	return d
 
 
@@ -2179,8 +2180,13 @@ func nesting() -> void:
 	check(absi(first[0] - 960) <= 1 and first[1] in NURSERY.EGGS.river_egg.brings, "after a whole day someone hatches, got %s" % [first])
 	n.put_down("river_egg")
 	check(n.hours(n.eggs[0]) == 24, "it says 24 hours")
-	check(n.assign(1, party)[0] and n.warmer == 4 and party == [7, 255] and n.hours(n.eggs[0]) == 12, "12 with a fire Pokémon")
-	check(absi(hatches.call(1000)[0] - 480) <= 1, "and that is so")
+	check(n.assign(1, party)[0] and n.warmer == 4 and party == [7, 255] and n.hours(n.eggs[0]) == 18, "18 with a fire Pokémon")
+	check(absi(hatches.call(1000)[0] - 720) <= 1, "and that is so")
+	for step: Array in [[5, 12], [6, 6]]: # Charmeleon, Charizard
+		FORMS.now = {4: step[0]}
+		n.put_down("river_egg")
+		check(n.hours(n.eggs[0]) == step[1] and absi(hatches.call(1000)[0] - step[1] * 40) <= 1, "%d hours with number %d" % [step[1], step[0]])
+	FORMS.now = {}
 	n.assign(2, party)
 	check(n.warmer == 255 and party == [7, 4], "another one takes its place")
 	n.put_down("river_egg")
@@ -2239,8 +2245,25 @@ func nesting() -> void:
 func fighting() -> void:
 	for dex: int in LURE.NAMES:
 		check(DUNGEON.FACTS.POKEMON.has(dex), "facts of %d: run tools/get_facts.gd" % dex)
-	for dex: int in DUNGEON.NAMES:
-		check(WALKER.has(dex) and DUNGEON.FACTS.POKEMON.has(dex) and dex <= LURE.LAST, "%d can walk and fight" % dex)
+	check(CAVES.ALL.map(func(cave: Dictionary) -> int: return cave.waves) == [15, 20, 25, 30, 35] and CAVES.ALL.map(func(cave: Dictionary) -> Array: return cave.levels) == [[8, 10], [12, 15], [20, 24], [30, 34], [40, 45]], "five dungeons")
+	for cave: Dictionary in CAVES.ALL:
+		var kinds: Array = {"mossy": ["grass", "bug"], "sandy": ["ground", "rock"], "rusty": ["electric", "steel"], "crystal": ["ice", "psychic"], "cinder": ["fire", "dragon"]}[cave.key]
+		for dex: int in CAVES.everyone(cave) + cave.bosses.values().map(func(one: Array) -> int: return one[0]):
+			check(WALKER.has(dex) and DUNGEON.FACTS.POKEMON.has(dex) and dex <= LURE.LAST, "%d can walk and fight" % dex)
+			check(DUNGEON.types_of(dex).any(func(type: String) -> bool: return type in kinds), "%s belongs in the %s" % [CAVES.name_of(dex), cave.name])
+		check(cave.bosses.keys() == range(5, cave.waves + 1, 5), "a boss in each fifth wave of the " + cave.name)
+		for wave: int in range(1, cave.waves + 1):
+			var here := CAVES.kinds(cave, wave)
+			var levels := CAVES.levels(cave, wave)
+			check(here.size() >= 6 and here.all(func(dex: int) -> bool: return dex in CAVES.everyone(cave)), "wave %d of the %s" % [wave, cave.name])
+			check(levels[0] >= cave.levels[0] and levels[1] <= cave.levels[1] and levels[0] <= levels[1], "its levels")
+		check(CAMP.ITEMS.has(cave.key + "_egg") and CAMP.ITEMS.has(cave.key + "_chest") and NURSERY.EGGS[cave.key + "_egg"].brings.all(func(dex: int) -> bool: return dex in CAVES.everyone(cave)), "its egg and its chest")
+	check(CAVES.is_open("mossy", []) and not CAVES.is_open("sandy", []) and CAVES.is_open("sandy", ["mossy"]) and not CAVES.is_open("rusty", ["mossy"]) and CAVES.is_open("rusty", ["mossy", "sandy"]), "each opens the next")
+	for move: String in DUNGEON.FACTS.MOVES:
+		check(MOVE_ART.has(move) and MOVE_ART.flies(move) == DUNGEON.FACTS.MOVES[move][4] and MOVE_ART.looks(move).size() == 3, move + " has three animations")
+		for look: Array in MOVE_ART.looks(move):
+			for one: Array in look[3] if MOVE_ART.flies(move) else look:
+				check(MOVE_ART.TONES.has(one[1]) and MOVE_ART.USUAL.has(one[0]) or MOVE_ART.BODY.has(move) or MOVE_ART.FLYING.has(move), "%s: %s" % [move, one])
 	for dex: int in DUNGEON.FACTS.POKEMON:
 		for level: int in [1, 2, 9, 14, 18, 24, 50, 100]:
 			var moves := MOVES.usual(dex, level)
@@ -2248,17 +2271,14 @@ func fighting() -> void:
 	check(DUNGEON.against("water", ["rock", "ground"]) == 4.0 and DUNGEON.against("fire", ["rock"]) == 0.5 and DUNGEON.against("ground", ["normal", "flying"]) == 0.0, "types matter, both of them")
 	check(DUNGEON.stats_of(7, 12) == [32, 16, 20, 17, 20, 15], "the stats of a level 12 Squirtle, got %s" % [DUNGEON.stats_of(7, 12)])
 	check(MOVES.usual(7, 12) == ["tackle", "water-gun", "rapid-spin", "bite"], "and its attacks, got %s" % [MOVES.usual(7, 12)])
-	for wave: int in DUNGEON.IN_WAVE:
-		for dex: int in DUNGEON.IN_WAVE[wave]:
-			var types := DUNGEON.types_of(dex)
-			check("bug" in types or "grass" in types, "only grass and bug Pokémon in the Mossy Cave, not %d" % dex)
-	check(DUNGEON.BOSSES.keys() == [5, 10, 15] and DUNGEON.BOSSES.values().map(func(b: Dictionary) -> String: return DUNGEON.NAMES[b.dex]) == ["Beedrill", "Victreebel", "Venusaur"], "a boss in each fifth wave")
-	check(DUNGEON.IN_WAVE.size() == DUNGEON.WAVES and DUNGEON.stage_of(3) == 3 and DUNGEON.stage_of(15) == 3 and DUNGEON.stage_of(14) == 2 and DUNGEON.stage_of(13) == 1, "Beedrill is the boss")
+	check(CAVES.ALL[0].bosses.values().map(func(b: Array) -> String: return CAVES.name_of(b[0])) == ["Beedrill", "Victreebel", "Venusaur"], "the bosses of the Mossy Cave")
+	check(CAVES.stage_of(3) == 3 and CAVES.stage_of(15) == 3 and CAVES.stage_of(14) == 2 and CAVES.stage_of(13) == 1 and CAVES.stage_of(643) == 4, "the stages")
 
 
 ## The rules of the horde.
 func horde() -> void:
-	check(range(1, 6).map(DUNGEON.to_beat) == [50, 75, 100, 125, 150] and DUNGEON.to_beat(15) == 400, "25 more in each wave")
+	var any := DUNGEON.new()
+	check(range(1, 6).map(any.to_beat) == [50, 75, 100, 125, 150] and any.to_beat(15) == 400, "25 more in each wave")
 	check(is_equal_approx(DUNGEON.stronger(1, 1), 1.0) and is_equal_approx(DUNGEON.stronger(3, 2), 1.2) and is_equal_approx(DUNGEON.stronger(5, 3), 1.4), "5% a wave, 10% and 20% by stage")
 	var strong := _fighter(7, 5)
 	var usual := DUNGEON.stats_of(12, 10)
@@ -2314,22 +2334,24 @@ func horde() -> void:
 		d.step(1 / 60.0, Vector2.ZERO)
 	check(d.wave == 2 and d.beaten == 0 and d.left_to_beat() == 75, "then the next wave begins")
 	# The bosses: each at the beginning of its wave, and after it you choose.
-	for number: int in DUNGEON.BOSSES:
-		d = _fighter(7, 90) # one that no boss can fell at once
+	for where: Array in CAVES.ALL.map(func(cave: Dictionary) -> Array: return cave.bosses.keys().map(func(n: int) -> Array: return [cave, n])).reduce(func(all: Array, some: Array) -> Array: return all + some, []):
+		var cave: Dictionary = where[0]
+		var number: int = where[1]
+		d = _fighter(7, 90, {}, 0, cave.key) # one that no boss can fell at once
 		d.wave = number - 1
 		d.next_wave()
 		for i in 90:
 			d.you.hp = d.you.most
 			d.step(1 / 60.0, Vector2.ZERO)
-		check(d.boss_here() and d.boss.dex == DUNGEON.BOSSES[number].dex and d._came == 0, "the boss of wave %d comes first" % number)
-		for i in 60 * 20:
+		check(d.boss_here() and d.boss.dex == cave.bosses[number][0] and d.boss.level == cave.boss and d._came == 0, "the boss of wave %d comes first" % number)
+		for i in 60 * 5:
 			d.you.hp = d.you.most
 			d.boss.hp = 99999.0
 			d.beaten = 0
 			d.step(1 / 60.0, Vector2.ZERO)
 			check(d.foes.size() <= DUNGEON.AT_ONCE_BOSS + 1, "only some others while it is there, got %d" % d.foes.size())
 		d.foes = [d.boss] as Array[Dictionary]
-		d.beaten = DUNGEON.to_beat(number)
+		d.beaten = d.to_beat(number)
 		d._beat(d._add_foe(10, 2))
 		check(not d.resting, "the wave goes on as long as the boss stands")
 		d.boss.hp = 0.0
@@ -2337,8 +2359,8 @@ func horde() -> void:
 		check(d.resting and d.bosses == 1 and not d.can_choose() and not d.go_on(), "then it is quiet, and the buttons wait a moment")
 		for i in 60 * 3:
 			d.step(1 / 60.0, Vector2.ZERO)
-		check(d.foes.is_empty() and d.can_choose() and d.found.get("mossy_chest", 0) == 1 and d.found.get("memory_stone", 0) == [1, 2, 3][number / 5 - 1], "nobody comes, and its Memory Stones are yours: %s" % d.found)
-		if number < DUNGEON.WAVES:
+		check(d.foes.is_empty() and d.can_choose() and d.found.get(cave.key + "_chest", 0) == 1 and d.found.get("memory_stone", 0) == number / 5, "nobody comes, and its Memory Stones are yours: %s" % d.found)
+		if number < cave.waves:
 			check(d.go_on() and d.wave == number + 1 and not d.resting, "you can go on to wave %d" % (number + 1))
 			d.go_home()
 			check(d.over == "home", "or home")
@@ -2356,16 +2378,33 @@ func horde() -> void:
 			d._boss_falls(d._add_foe(15, 24))
 			got += int(d.drops.any(func(x: Dictionary) -> bool: return x.item == "mossy_egg"))
 		check(absf(got / 2000.0 - (DUNGEON.BOSS_EGG if eggs > 0 else 0.0)) < 0.03, "an egg from the boss in %.0f%%" % (got / 20.0))
-	# Your own attacks: a level up in the middle, a berry, the burst.
+	# The others leave coins, and very rarely an egg (owner, 0.21.0).
+	for many: int in [0, 10]:
+		var got := 0
+		d = _fighter(7, 20, {"up_rare": many * MARKET.UPGRADES.up_rare.per}, 1, "sandy")
+		for i in 30000:
+			d._eggs = 1
+			d._drop({"at": Vector2(500, 500), "stage": 1 + i % 3, "boss": false})
+			for drop in d.drops:
+				got += int(drop.item == "sandy_egg")
+				check(drop.item in ["coin", "sandy_egg"], "nothing else lies there: " + drop.item)
+			d.drops.clear()
+		print("%d steps of Rare items: %.2f%% eggs" % [many, got / 300.0])
+		check(absf(got / 30000.0 - [0.001, 0.01][many / 10]) < 0.0025, "eggs with %d steps" % many)
+	d = _fighter(4, 30)
+	d.keys = ["ember", "", "", ""]
+	var usual_rest := d.rests_for(0)
+	d._plus = {"up_rest": 0.25}
+	check(is_equal_approx(d.rests_for(0), usual_rest * 0.75), "the countdown is a quarter shorter with all five")
+	# Your own attacks: a level up in the middle, a Trail Bundle, the burst.
 	d = _fighter(4, 1)
 	d._earn(8 + 27)
 	check(d.you.level == 3 and d.levels == 2 and d.you.stats == DUNGEON.stats_of(4, 3), "it grows while it fights")
 	var c := CAMP.new()
 	c.bag = {"oran": 2, "ration": 1}
-	check(not d.eat(c) and c.count("oran") == 2, "no berry when it feels well")
+	check(not d.feast(c) and c.count("ration") == 1, "no Trail Bundle when it feels well")
 	d.you.hp = 1.0
-	check(d.eat(c) and c.count("oran") == 1 and absf(d.you.hp - 1 - d.you.most / 4) < 0.1, "a berry gives a quarter")
-	check(d.feast(c) and d.you.hp == d.you.most, "and a Trail Bundle everything")
+	check(d.feast(c) and d.you.hp == d.you.most and c.bag == {"oran": 2} and not d.feast(c), "and then it gives everything")
 	for i in 5:
 		d._add_foe(13, 2).at = d.you.at + Vector2.from_angle(i) * 60
 	d.keys = ["tackle", "", "", ""]
@@ -2379,15 +2418,13 @@ func horde() -> void:
 	check(d.over == "lost" and d._growth.of(4).hp == 0.0, "and it can fall")
 
 
-## Plays one run the way someone does who is not very good: walks round in big circles away from the crowd, eats berries,
-## bursts when they are close. After a boss it goes on, or home from wave `until`. Returns [waves finished, seconds, level
-## after, how it ended, bosses].
-func plays(number: int, dex: int, g: GROWTH, bag: Dictionary, plus := {}, until := 15) -> Array:
+## Plays one run the way someone does who is not very good: walks round in big circles away from the crowd, and bursts when
+## they are close. After a boss it goes on, or home from wave `until`. Returns [waves finished, seconds, level after, how it
+## ended, bosses].
+func plays(number: int, dex: int, g: GROWTH, plus := {}, until := 99, where := "mossy") -> Array:
 	var d := DUNGEON.new()
 	d.dice.seed = number
-	d.begin(dex, LURE.NAMES[dex], g, plus)
-	var c := CAMP.new()
-	c.bag = bag
+	d.begin(dex, LURE.NAMES[dex], g, plus, 0, false, where)
 	var seconds := 0.0
 	var way := Vector2.RIGHT
 	var think := 0.0
@@ -2416,8 +2453,6 @@ func plays(number: int, dex: int, g: GROWTH, bag: Dictionary, plus := {}, until 
 				for which in 4:
 					if d.strike(which):
 						break
-			if d.you.hp < d.you.most * 0.35 and not d.eat(c):
-				d.feast(c)
 		d.events.clear()
 		d.step(1 / 30.0, way)
 		seconds += 1 / 30.0
@@ -2448,35 +2483,114 @@ func horde_balance() -> void:
 		fell += int(d.over == "lost")
 		print("standing still at level 12: %s after %d" % [d.over, d.beaten])
 	check(fell >= 2, "only standing there is not enough")
-	for dex: int in [7, 4, 1, 16]: # from level 1, and on to the next boss whenever it can
-		FORMS.now = {}
-		var g := GROWTH.new()
-		var first := 0
-		var runs := 0
-		var stones := 0
-		var text := ""
-		var won := false
-		while runs < 10 and not won and (dex != 7 or first == 0): # water against grass: Squirtle gets stuck at Victreebel
-			g.of(dex).hp = 1.0
-			var out := plays(runs + dex, dex, g, {"oran": 8})
-			runs += 1
-			if out[4] > 0 and first == 0:
-				first = runs
-			stones = _grows(dex, g, stones + [0, 1, 3, 6][out[4]])
-			text += " %d(%s lv %d, %ds)" % [out[0], FORMS.name_of(dex), out[2], out[1]]
-			won = out[3] == "won"
-		FORMS.now = {}
-		won = won or dex == 7 and first > 0
-		print("%s, waves finished in each run:%s" % [LURE.NAMES[dex], text])
-		check(won and first >= 1 and first <= 8 and runs >= 2, "%s beats Beedrill in run %d, and stops after run %d" % [LURE.NAMES[dex], first, runs])
+	_visits("mossy", 4, 1, 20)
+
+
+func horde_bird() -> void:
+	_visits("mossy", 16, 1, 22)
+
+
+## Later dungeons, from about the level that the one before leaves you at, with a Pokémon that suits.
+func horde_deep() -> void:
+	_visits("sandy", 1, 32, 6)
+	_visits("crystal", 228, 62, 5)
+
+
+func horde_deepest() -> void:
+	_visits("cinder", 147, 80, 6)
+
+
+## Visits a dungeon again and again until every wave is beaten, without upgrades or meals. It evolves when it can.
+func _visits(where: String, dex: int, level: int, most: int) -> void:
+	FORMS.now = {}
+	var g := GROWTH.new()
+	g.of(dex).level = level
+	var first := 0
+	var runs := 0
+	var stones := 0 if level == 1 else 9
+	var text := ""
+	var won := false
+	while runs < most and not won:
+		stones = _grows(dex, g, stones)
+		g.of(dex).hp = 1.0
+		var out := plays(runs * 7 + 3, dex, g, {}, 99, where)
+		runs += 1
+		if out[4] > 0 and first == 0:
+			first = runs
+		stones += out[4] * (out[4] + 1) / 2
+		text += " %d(%s lv %d, %d min)" % [out[0], FORMS.name_of(dex), out[2], out[1] / 60]
+		won = out[3] == "won"
+	FORMS.now = {}
+	print("%s: %s, waves finished in each run:%s" % [CAVES.find(where).name, LURE.NAMES[dex], text])
+	check(won and first <= 10 and runs >= 2, "%s beats the first boss in run %d, and everyone in run %d" % [LURE.NAMES[dex], first, runs])
+
+
+## Beating the last wave of a dungeon opens the next, and that is saved. Old saves too.
+func unlocking() -> void:
+	var t := TOWN.new()
+	check(t.cleared.is_empty() and t.cave == "mossy", "only the first one is open")
+	t.cleared = ["mossy"]
+	t.beat = ["mossy", "sandy"]
+	t.cave = "sandy"
+	var save := SAVE.fresh()
+	t.store_in(save)
+	var back := TOWN.new()
+	back.load_from(SAVE.migrate(JSON.parse_string(JSON.stringify(save))))
+	check(back.cleared == ["mossy"] and back.beat == ["mossy", "sandy"] and back.cave == "sandy", "it is saved: %s %s %s" % [back.cleared, back.beat, back.cave])
+	save = SAVE.fresh()
+	save.town = {"built": [], "wins": 2}
+	back = TOWN.new()
+	back.load_from(save)
+	check("mossy" in back.beat, "who beat a boss before 0.21.0 gets no second first egg")
+
+
+## Combee's honey: making it, on a bowl, and as a treat.
+func honeying() -> void:
+	FORMS.now = {}
+	start_over()
+	var h := HONEY.new()
+	var c := CAMP.new()
+	for i in 1201:
+		h.step(0.1, 0)
+	check(h.honey == 1, "one in two minutes, got %d" % h.honey)
+	check(is_equal_approx(HONEY.pace(10), 2.0) and HONEY.pace(30) == HONEY.pace(10), "ten flower beds make it twice as fast")
+	h.step(99999.0, 0)
+	check(h.honey == HONEY.ROOM and h.heap() == 3, "the hive is full")
+	FORMS.now = {415: 416}
+	h.step(99999.0, 0)
+	check(h.honey == HONEY.ROOM * 2 and is_equal_approx(HONEY.pace(0), 2.0), "Vespiquen has room for twice as much")
+	FORMS.now = {}
+	var save := SAVE.fresh()
+	h.store_in(save)
+	var back := HONEY.new()
+	back.load_from(SAVE.migrate(JSON.parse_string(JSON.stringify(save))))
+	check(back.honey == h.honey, "it is saved")
+	h.take(c)
+	check(c.count("honey") == 24 and h.honey == 0, "you take it all")
+	var hearts := {}
+	check(h.treat(7, hearts, c)[0] and hearts == {7: 1} and c.count("honey") == 21, "a treat for 3")
+	check(h.treat(7, hearts, c)[0] and c.count("honey") == 15, "the next for 6")
+	hearts[7] = 5
+	check(not h.treat(7, hearts, c)[0] and c.count("honey") == 15, "five hearts are all there are")
+	c.bag.honey = 2
+	check(not h.treat(4, hearts, c)[0] and c.count("honey") == 2, "two honey are too few")
+	# On a bowl: twice the visitors.
+	c.bowls = [{"food": "oran", "meal": 3}] as Array[Dictionary]
+	check(not c.sweet(0), "plain food")
+	c.drip(0)
+	check(c.sweet(0) and c.count("honey") == 1, "honey on it")
+	var t := TOWN.new()
+	check("honey" not in t.to_build([133]) and "honey" in t.to_build([415]), "the shop needs Combee")
+
+
 
 
 ## What someone evolves into, what it takes, and what stays.
 func evolving() -> void:
 	FORMS.now = {}
 	check(FORMS.next(1) == [2] and FORMS.level_for(1, 2) == 16 and FORMS.cost(1) == 1 and FORMS.asks(1, 2) == "level 16 and 1 Memory Stone", "Bulbasaur: " + FORMS.asks(1, 2))
-	check(FORMS.next(133).size() == 7 and FORMS.asks(133, 134) == "3 hearts and 1 Memory Stone" and FORMS.next(327).is_empty(), "Eevee has seven ways and needs hearts")
-	check(not FORMS.ready(1, 2, 15, 5) and FORMS.ready(1, 2, 16, 0) and not FORMS.ready(133, 134, 99, 2) and FORMS.ready(133, 134, 1, 3), "ready or not")
+	check(FORMS.next(133).size() == 7 and FORMS.asks(133, 134) == "3 hearts or level 20, and 1 Memory Stone" and FORMS.next(327).is_empty(), "Eevee has seven ways: " + FORMS.asks(133, 134))
+	check(not FORMS.ready(1, 2, 15, 5) and FORMS.ready(1, 2, 16, 0) and not FORMS.ready(133, 134, 19, 2) and FORMS.ready(133, 134, 1, 3) and FORMS.ready(133, 134, 20, 0), "ready or not")
 	var g := GROWTH.new()
 	g.of(1).level = 32
 	var had := MOVES.has_learned(1, 32)

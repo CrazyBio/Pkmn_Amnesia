@@ -34,6 +34,8 @@ const MARKET := preload("res://game/market.gd")
 const NURSERY := preload("res://game/nursery.gd")
 const DEX := preload("res://game/dex.gd")
 const LOOM := preload("res://game/loom.gd")
+const HONEY := preload("res://game/honey.gd")
+const CAVES := preload("res://game/caves.gd")
 const MOVES := preload("res://game/moves.gd")
 const NETS := preload("res://game/nets.gd")
 const EVOLVE := preload("res://game/evolve.gd")
@@ -73,6 +75,7 @@ var growth := GROWTH.new() # levels, and how well everyone feels
 var market := MARKET.new() # your coins, and what you bought for them
 var nursery := NURSERY.new()
 var loom := LOOM.new() # your bugs, and the string they make
+var honey := HONEY.new() # Combee's shop
 var dungeon: DUNGEON = null # the run you are on
 var _leave_asked := 0.0 # seconds in which B takes you home
 var _fallen := 0.0 # seconds since your Pokémon fell
@@ -347,6 +350,8 @@ func enter_hollow() -> void:
 	nursery.load_from(save)
 	loom = LOOM.new()
 	loom.load_from(save)
+	honey = HONEY.new()
+	honey.load_from(save)
 	for who: RefCounted in [farm, mine, birds, loom]:
 		who.hearts = board.hearts
 		who.hurry = town.hurry()
@@ -395,6 +400,7 @@ func keep() -> void:
 	market.store_in(save)
 	nursery.store_in(save)
 	loom.store_in(save)
+	honey.store_in(save)
 	save.hours = sky.hours
 	# Writing a file can take longer than a frame, so that happens next to the game.
 	_save_again = _saving >= 0
@@ -503,6 +509,8 @@ func _work_goes_on(delta: float) -> void:
 		_then = "The bread is finished. Everyone works at their own pace again."
 	for who: RefCounted in [farm, mine, birds, loom]:
 		who.hurry = town.hurry()
+	if "honey" in town.built:
+		honey.step(delta, farm.flowers.size())
 	var spun := loom.step(delta)
 	if farm.nets.step(delta, eggs_to_find("river_egg") > 0):
 		farm.version += 1
@@ -645,7 +653,7 @@ func doings() -> Array:
 			out.append(first)
 		else:
 			out.push_front(first)
-	return wants + loom.actions(hollow.at, "loom" in town.built) + farm.nets.actions(hollow.at) + town.actions(hollow.at) + out + farm.torch_action(hollow.at) + not_yet
+	return wants + loom.actions(hollow.at, "loom" in town.built) + honey.actions(hollow.at, "honey" in town.built) + farm.nets.actions(hollow.at) + town.actions(hollow.at) + out + farm.torch_action(hollow.at) + not_yet
 
 
 func _can(what: Dictionary) -> bool:
@@ -725,7 +733,7 @@ func act() -> void:
 		"sleep":
 			hollow.goal = null
 			asleep = 0.0
-			_sleep_left = sky.sleep_for() * SKY.HOUR
+			_sleep_left = SKY.SLEEP * SKY.HOUR
 			return
 		"crack":
 			hollow.goal = null
@@ -736,9 +744,8 @@ func act() -> void:
 			return
 		"cave":
 			hollow.goal = null
-			menu_box.show("team")
-			menu_box.cursor = maxi(menu_entries().find(town.went), 0) # who went last time
-			menu_box.keep_in(menu_entries().size())
+			menu_box.show("caves")
+			menu_box.cursor = CAVES.keys().find(town.cave)
 			return
 		"stones":
 			say(mine.take(camp))
@@ -746,6 +753,15 @@ func act() -> void:
 			say(farm.take_torch(what.torch, camp))
 		"string":
 			say(loom.take(camp))
+		"honey":
+			if honey.honey > 0:
+				say(honey.take(camp))
+			else:
+				hollow.goal = null
+				menu_box.show("honey")
+				return
+		"drip":
+			say(camp.drip(what.bowl))
 		"net":
 			say(farm.nets.empty(what.net, camp), 5)
 			farm.version += 1
@@ -1162,7 +1178,7 @@ func put_down() -> void:
 					LAYOUT.put(key, at, farm)
 					sound.bell()
 					say("The birdhouse stands. Birds in your party fly out from it now.", 6)
-			"board", "pot", "market", "nursery", "loom", "spinda", "shrine":
+			"board", "pot", "market", "nursery", "loom", "spinda", "honey", "shrine":
 				if town.needs(key, camp) == "":
 					town.build(key, camp)
 					if key == "nursery":
@@ -1339,8 +1355,8 @@ func enter_dungeon(dex: int) -> void:
 	var plus := {}
 	for id: String in MARKET.UPGRADES:
 		plus[id] = market.adds(dex, id)
-	dungeon.begin(dex, FORMS.name_of(dex), growth, plus, eggs_to_find(DUNGEON.KEY + "_egg"), town.wins == 0)
-	for other: int in DUNGEON.NAMES:
+	dungeon.begin(dex, FORMS.name_of(dex), growth, plus, eggs_to_find(town.cave + "_egg"), town.cave not in town.beat, town.cave)
+	for other: int in CAVES.everyone(dungeon.cave) + dungeon.cave.bosses.values().map(func(b: Array) -> int: return b[0]):
 		WALKER.prepare(other)
 	_dive = -1.0
 	_fallen = 0.0
@@ -1382,10 +1398,8 @@ func _delve_on(delta: float) -> void:
 		strike(2)
 	elif Input.is_action_just_pressed("y_button"):
 		strike(3)
-	elif Input.is_action_just_pressed("prev_tab"):
-		delve("eat")
 	elif Input.is_action_just_pressed("next_tab"):
-		delve("feast")
+		feast()
 	elif Input.is_action_just_pressed("party"):
 		delve_home()
 
@@ -1396,17 +1410,12 @@ func strike(which: int) -> void:
 		dungeon.strike(which)
 
 
-## Something else than walking.
-func delve(what: String) -> void:
+## A Trail Bundle. Berries don't heal in a dungeon any more (owner, 0.21.0).
+func feast() -> void:
 	if state != Mode.DUNGEON or _dive >= 0 or dungeon.over != "":
 		return
-	match what:
-		"eat":
-			if not dungeon.eat(camp):
-				say("You have no berries." if dungeon.berry(camp) == "" else "%s feels well." % dungeon.you.name, 2)
-		"feast":
-			if not dungeon.feast(camp):
-				say("You have no Trail Bundle. You cook one at the pot." if dungeon.stock("ration", camp) == 0 else "%s feels well." % dungeon.you.name, 2.5)
+	if not dungeon.feast(camp):
+		say("You have no Trail Bundle. You cook one at the pot." if dungeon.stock("ration", camp) == 0 else "%s feels well." % dungeon.you.name, 2.5)
 
 
 ## After a boss: home.
@@ -1442,7 +1451,7 @@ func delve_home() -> void:
 ## Back in front of the cave. What you found and learned stays yours, also when you fell.
 func _leave_dungeon() -> void:
 	var who: String = dungeon.you.name
-	var words: String = {"won": "%s beat the Mossy Cave!", "home": "%s is back.", "lost": "%s is worn out, and comes back to you."}[dungeon.over] % who
+	var words: String = {"won": "%s beat every wave!", "home": "%s is back.", "lost": "%s is worn out, and comes back to you."}[dungeon.over] % who
 	words += " %d PokéCoins and %d exp." % [dungeon.coins, dungeon.points]
 	var feels: float = growth.of(dungeon.you.who).hp
 	if feels < NURSERY.LOW:
@@ -1452,8 +1461,18 @@ func _leave_dungeon() -> void:
 	market.coins += dungeon.coins
 	var shrine_now: bool = town.wins == 0 and dungeon.bosses > 0
 	town.wins += dungeon.bosses # also if you fell after it
+	var next := []
 	if dungeon.bosses > 0:
 		sound.bell()
+		if dungeon.cave.key not in town.beat:
+			town.beat.append(dungeon.cave.key)
+	if dungeon.over == "won" and dungeon.cave.key not in town.cleared:
+		var i := CAVES.ALL.find(dungeon.cave) + 1
+		if i < CAVES.ALL.size():
+			next.append("Behind the %s lies another way in: the %s is open!" % [dungeon.cave.name, CAVES.ALL[i].name])
+		town.cleared.append(dungeon.cave.key)
+	if shrine_now:
+		next.append("That Memory Stone hums. You can build an Evolution Shrine for it now.")
 	dungeon = null
 	_dive = -1.0
 	hollow.at = KINDLE.keep_off(Vector2(KINDLE.MINE_X, KINDLE.cliff(KINDLE.MINE_X) + 46))
@@ -1462,8 +1481,7 @@ func _leave_dungeon() -> void:
 	keep()
 	_go(Mode.HOLLOW)
 	say(words, 6)
-	if shrine_now:
-		_then = "That Memory Stone hums. You can build an Evolution Shrine for it now."
+	_then = " ".join(next)
 
 
 func open_party() -> void:
@@ -1511,8 +1529,8 @@ func _all_entries() -> Array:
 		return _farm_work() + ["make_plank"]
 	if menu_box.open == "market": # first who it is for, and then the upgrades
 		return party() if menu_box.who == 0 else ["keys"] + MARKET.UPGRADES.keys()
-	if menu_box.open == "team": # some never go in
-		return party().filter(func(dex: int) -> bool: return dex not in DUNGEON.BANNED)
+	if menu_box.open == "honey": # a treat is for everyone, at work or not
+		return everyone()
 	if menu_box.open == "spinda": # who, what it learns, and what it forgets
 		if menu_box.who == 0:
 			return party()
@@ -1582,6 +1600,8 @@ func _overlay_input() -> void:
 		var who := menu_box.who
 		if not menu_box.back():
 			menu_box.close()
+		elif menu_box.open == "caves":
+			menu_box.cursor = CAVES.keys().find(town.cave)
 		elif menu_box.who == 0: # back on the one it was about
 			menu_box.cursor = maxi(menu_entries().find(who), 0)
 			menu_box.keep_in(menu_entries().size())
@@ -1665,6 +1685,20 @@ func _choose(entry: Variant) -> Array:
 		return mine.assign(place, party())
 	if entry is int and menu_box.open == "station":
 		return town.assign(place, party())
+	if menu_box.open == "caves":
+		var key: String = entry.trim_prefix("cave_")
+		if not CAVES.is_open(key, town.cleared):
+			return [false, _locked(key)]
+		town.cave = key
+		menu_box.show("team")
+		menu_box.cursor = maxi(menu_entries().find(town.went), 0) # who went last time
+		menu_box.keep_in(menu_entries().size())
+		return [true, ""]
+	if menu_box.open == "honey":
+		var given := honey.treat(entry, board.hearts, camp)
+		if given[0]:
+			sound.bell()
+		return given
 	if menu_box.open == "team":
 		if not growth.can_go(entry):
 			return [false, "%s is too tired. It needs more rest first." % FORMS.name_of(entry)]
@@ -1744,6 +1778,10 @@ func _choose(entry: Variant) -> Array:
 	return camp.use(id, hollow.at)
 
 
+func _locked(key: String) -> String:
+	return "Still closed. Beat every wave of the %s first." % CAVES.ALL[CAVES.keys().find(key) - 1].name
+
+
 ## The attacks on the face buttons: first one button, then the one it changes places with.
 func _at_keys(which: int) -> Array:
 	if menu_box.learns == "":
@@ -1796,7 +1834,7 @@ func _at_shrine(entry: Variant) -> Array:
 		return [false, "%s isn't ready yet. It takes %s." % [FORMS.name_of(who), FORMS.asks(who, to)]]
 	var much := FORMS.cost(who)
 	if camp.count(FORMS.STONE) < much:
-		return [false, "It takes %d Memory Stone%s. The bosses in the Mossy Cave leave them." % [much, "" if much == 1 else "s"]]
+		return [false, "It takes %d Memory Stone%s. The bosses in the dungeons leave them." % [much, "" if much == 1 else "s"]]
 	camp.add(FORMS.STONE, -much)
 	evolving = EVOLVE.new()
 	evolving.was = FORMS.of(who)
@@ -1855,7 +1893,7 @@ func _at_station(id: String) -> Array:
 ## Everything in the Build menu and behind the farmhouse. First whether you have what it takes, then where it goes.
 func _choose_work(id: String) -> Array:
 	match id:
-		"home", "house", "birdhouse", "board", "pot", "market", "nursery", "loom", "spinda", "shrine":
+		"home", "house", "birdhouse", "board", "pot", "market", "nursery", "loom", "spinda", "honey", "shrine":
 			var short: String = home.needs(camp, hollow.at) if id == "home" else farm.house_needs(camp, party()) if id == "house" else birds.needs(camp, everyone()) if id == "birdhouse" else town.needs(id, camp)
 			if short != "":
 				return [false, short]

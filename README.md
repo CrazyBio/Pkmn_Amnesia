@@ -8,7 +8,7 @@ You wake in a dark forest with no memory and no one beside you. You gather wood,
 
 ![The title screen on both screens, with the logo](screenshots/title.png)
 
-**Status:** an early test version (v0.20). The intro, the campfire, the farm, your own house and the mine are playable. The cave under the mountain leads to the first dungeon, the Mossy Cave.
+**Status:** an early test version (v0.21). The intro, the campfire, the farm, your own house and the mine are playable. The cave under the mountain leads to five dungeons, and beating one opens the next.
 
 ## Install it on your Thor
 
@@ -34,7 +34,7 @@ The game has only been tested on an AYN Thor with Android 13. It may not work we
 | L1 | Pokédex, once you have found it |
 | L1 / R1 | Change tab inside a menu |
 | A, B, X, Y in a dungeon | The four attacks of your Pokémon |
-| L1, R1, Select in a dungeon | Eat a berry, open a Trail Bundle, go home |
+| R1, Select in a dungeon | Open a Trail Bundle, go home |
 
 Everything on the bottom screen also works by touch. In the intro, A goes to the next line and Start skips to the name.
 
@@ -64,19 +64,29 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 - **Trees** give logs and sticks when you cut them, and grow back after a day where you built nothing. One log breaks into 20 sticks.
 - **Upgrade your roads** from the Build menu: dirt becomes wood, and wood becomes stone. You walk at 0.75 speed on grass, 1 on dirt, 1.25 on wood and 1.5 on stone.
 - **Wheat seeds** turn up now and then when you search deep in the forest.
-- **Build your own house:** a tent of 40 sticks first, then wood, then stone. Sleep there to skip to the morning or the evening.
+- **Build your own house:** a tent of 40 sticks first, then wood, then stone. Each sleep there skips eight hours.
 - **Place torches** where you like: craft one, use it from the bag and point at the spot.
 - **Find the Pokédex** in the cave under the mountain. It shows who lives with you, and gives a hint for everyone else.
 - **Mine the mountain** in the north. Let Pansage, Pansear or Panpour mine for stones, which go into the minecart beside the rock. After 50 finds something happens to the wall.
 - **Watch for wild Pokémon.** Bug types come to berry trees, normal types to crops, Combee to flowers. Walk up to one and feed it.
-- **Enter the Mossy Cave** once the mountain is open. You send in one Pokémon and stay outside. Steer it with the stick, or point where it should go. It attacks whoever is near by itself, with its real stats, types and attacks. A, B, X and Y each use one of its attacks at full strength, L1 eats a berry, and R1 opens a Trail Bundle. Eevee, Meowth, Spinda and Happiny never go in. Grass and bug Pokémon come from all sides, in 15 waves: 50 in the first, 25 more in each one after it, and each wave is stronger than the last. Waves 5, 10 and 15 begin with a giant boss: Beedrill, Victreebel and Venusaur. After each boss wave you choose whether to go on or go home. A boss leaves a chest and Memory Stones. The first one you ever beat also leaves an egg, after that one in four does.
-- **Evolve your Pokémon** at the Evolution Shrine. You can build it once you have beaten a boss (40 stones, 2 flower seeds). Bring a Pokémon of the right level and a Memory Stone, or two for its last form. Eevee, Meowth and Happiny need hearts in place of levels. A Pokémon keeps its level, its upgrades and everything it learned.
+- **Enter the dungeons** once the mountain is open. There are five, and beating the last wave of one opens the next. You send in one Pokémon and stay outside. Steer it with the stick, or point where it should go. It attacks whoever is near by itself, with its real stats, types and attacks. A, B, X and Y each use one of its attacks at full strength, and R1 opens a Trail Bundle. Wild Pokémon come from all sides, in waves that get bigger and stronger, and leave PokéCoins. Every fifth wave begins with a giant boss, and after it you choose whether to go on or go home. A boss leaves a chest and Memory Stones. The first one you beat in each dungeon also leaves an egg, after that one in four does. The others leave one very rarely: 0.1%, or up to 1% with Meowth's Rare items.
+
+| Dungeon | Who lives there | Waves | Level | Last boss |
+| --- | --- | --- | --- | --- |
+| Mossy Cave | Grass and bug | 15 | 8 to 10 | Venusaur |
+| Quicksand Cave | Ground and rock | 20 | 12 to 15 | Tyranitar |
+| Abandoned Factory | Electric and steel | 25 | 20 to 24 | Metagross |
+| Crystal Cavern | Ice and psychic | 30 | 30 to 34 | Articuno |
+| Cinderscale Cave | Fire and dragon | 35 | 40 to 45 | Reshiram |
+
+- **Open The Honey Pot** once Combee lives with you (12 planks, 4 logs). Combee fills the hive with honey, faster with flower beds around. Add honey to a full bowl: visitors come twice as often, and 20% more of them stay. Or trade it for a treat that gives one of your Pokémon a heart.
+- **Evolve your Pokémon** at the Evolution Shrine. You can build it once you have beaten a boss (40 stones, 2 flower seeds). Bring a Pokémon of the right level and a Memory Stone, or two for its last form. For Eevee, Meowth, Happiny and Combee hearts count as well as levels. They keep their shops when they evolve. A Pokémon keeps its level, its upgrades and everything it learned.
 - **Level up your Pokémon.** They all start at level 1 and get experience for everyone they beat. Hurt Pokémon stay hurt when they come home and get better slowly, or much faster in a nursery bed.
-- **Build Meowth's Market** once Meowth lives with you (12 planks, 10 sticks). Spend the PokéCoins from the dungeon on more health, damage, defense, speed, regeneration, experience, coins and rare items. Each upgrade is for one Pokémon.
+- **Build Meowth's Market** once Meowth lives with you (12 planks, 10 sticks). Spend the PokéCoins from the dungeon on more health, damage, defense, speed, regeneration, experience, coins and rare items, and on a shorter countdown for the attacks on your buttons. Each upgrade is for one Pokémon.
 - **Open Spinda's Moves** once Spinda lives with you (12 planks, 10 stones). A Pokémon can learn an attack there that it knew before, for 100 PokéCoins, or one it has grown into for free.
 - **Build Bug's Loom** once you have your first bug Pokémon (14 planks, 12 sticks). Up to four bugs live there, and each drops 1 to 5 string every minute.
 - **Make fishing nets** from 5 string and put them in the river. A net gathers stones, sticks, logs and seeds by itself, and breaks after 10 times.
-- **Build a nursery** once Happiny lives with you (20 planks, 6 wheat). Every Pokémon gets a heart. Weak ones go to bed there by themselves, and Happiny hatches the eggs you find at the river, in the woods and in the dungeon. That takes a day, or half a day with a fire Pokémon to help.
+- **Build a nursery** once Happiny lives with you (20 planks, 6 wheat). Every Pokémon gets a heart. Weak ones go to bed there by themselves, and Happiny hatches the eggs you find at the river, in the woods and in the dungeon. That takes 24 hours, or 18, 12 or 6 with a fire Pokémon of the first, second or third stage.
 - **Start again:** "Wake up" on the title screen begins a new save. Your old one is replaced once you have entered your name.
 - **Level up** harvesting and mining for faster searches and double finds. What your Pokémon do counts too.
 - **Build a birdhouse** (8 planks, 4 sticks, and Treecko or Chimchar in your party). Birds in your party then fly into the forest and bring back sticks and seeds.
@@ -100,6 +110,10 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 | The Mossy Cave | Meowth's Market and the nursery |
 | --- | --- |
 | ![Squirtle in the fourth wave of the Mossy Cave](screenshots/dungeon.png) | ![Meowth behind its stand, and Pokémon asleep in the nursery](screenshots/nursery.png) |
+
+| The other four dungeons | The Honey Pot |
+| --- | --- |
+| ![Squirtle in a desert cave, a factory, an ice cave and a lava cave](screenshots/dungeons.png) | ![Combee's stand under a roof like a beehive](screenshots/honey.png) |
 
 | Evolving at the shrine |
 | --- |

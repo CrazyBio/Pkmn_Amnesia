@@ -11,10 +11,12 @@ const SKY := preload("res://game/sky.gd")
 const LURE := preload("res://game/lure.gd")
 const BOARD := preload("res://game/board.gd")
 const LOOM := preload("res://game/loom.gd")
+const CAVES := preload("res://game/caves.gd")
 
 const MEOWTH := 52
 const HAPPINY := 440
 const SPINDA := 327
+const COMBEE := 415
 ## `with` is who has to live with you before you can build it, or "bug" for any bug Pokémon. `after` is how many bosses you
 ## have to beat first.
 const BUILDINGS := {
@@ -30,6 +32,8 @@ const BUILDINGS := {
 		"text": "Your bugs live there and spin string.", "stands": "Bug's Loom stands. Send your bugs there, and they spin string."},
 	"spinda": {"name": "Spinda's Moves", "reach": 56.0, "label": "Spinda's Moves", "cost": {"plank": 12, "stone": 10}, "with": SPINDA,
 		"text": "Spinda helps a Pokémon remember an attack.", "stands": "Spinda's shop is open. It helps a Pokémon remember an attack."},
+	"honey": {"name": "The Honey Pot", "reach": 56.0, "label": "The Honey Pot", "cost": {"plank": 12, "log": 4}, "with": COMBEE,
+		"text": "Combee makes honey there, and sells treats.", "stands": "The Honey Pot is open. Combee fills the hive with honey."},
 	"shrine": {"name": "Evolution Shrine", "reach": 58.0, "label": "Evolution Shrine", "cost": {"stone": 40, "flower": 2}, "after": 1,
 		"text": "With a Memory Stone a Pokémon evolves there.", "stands": "The shrine stands. Bring a Memory Stone, and a Pokémon can evolve."},
 }
@@ -76,6 +80,9 @@ func load_from(save: Dictionary) -> void:
 	recipe = t.get("recipe", "stew") if CAMP.MEALS.has(t.get("recipe", "stew")) else "stew"
 	went = int(t.get("went", 0))
 	wins = maxi(int(t.get("wins", 0)), 0)
+	cave = t.get("cave", "mossy") if t.get("cave", "mossy") in CAVES.keys() else "mossy"
+	cleared = CAVES.keys().filter(func(key: String) -> bool: return key in t.get("cleared", []))
+	beat = CAVES.keys().filter(func(key: String) -> bool: return key in t.get("beat", ["mossy"] if wins > 0 else [])) # until 0.20 there was one
 	amount = clampi(int(t.get("amount", 1)), 1, MOST_MEALS)
 	left = clampi(int(t.get("left", 0)), 0, MOST_MEALS) if cook > 0 else 0
 	cook_time = float(t.get("cook_time", 0))
@@ -87,7 +94,7 @@ func _tell_ring() -> void:
 
 
 func store_in(save: Dictionary) -> void:
-	save.town = {"built": built.duplicate(), "works": works.duplicate(), "bread": snappedf(bread_left, 0.1), "pantry": pantry.duplicate(), "went": went, "wins": wins,
+	save.town = {"built": built.duplicate(), "works": works.duplicate(), "bread": snappedf(bread_left, 0.1), "pantry": pantry.duplicate(), "went": went, "wins": wins, "cave": cave, "cleared": cleared.duplicate(), "beat": beat.duplicate(),
 		"cook": cook, "recipe": recipe, "amount": amount, "left": left, "cook_time": snappedf(cook_time, 0.1)}
 
 
@@ -146,6 +153,9 @@ func actions(player: Vector2) -> Array:
 
 var went := 0 # who went in last time
 var wins := 0 # how many bosses you beat, all runs together
+var cave := "mossy" # the dungeon you chose last
+var cleared: Array = [] # those where you beat the last wave, which opens the next
+var beat: Array = [] # and where you beat a boss at all
 
 
 # --- The cooking station ---

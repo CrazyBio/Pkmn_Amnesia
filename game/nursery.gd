@@ -1,6 +1,7 @@
 extends RefCounted
 ## The nursery: a desk where Happiny hatches eggs, and two straw beds where your Pokémon rest by themselves when a
-## dungeon left them weak. A fire Pokémon keeps the eggs warm, which halves the time. No drawing.
+## dungeon left them weak. A fire Pokémon keeps the eggs warm, and the further it has evolved the sooner they hatch. No
+## drawing.
 
 const FORMS := preload("res://game/forms.gd")
 const SKY := preload("res://game/sky.gd")
@@ -11,11 +12,15 @@ const HAPPINY := 440
 ## Where each kind is found is in camp.gd and dungeon.gd. An egg never brings someone you have.
 const EGGS := {
 	"mossy_egg": {"brings": [10, 13, 43, 46, 69, 165, 167, 187, 265, 401]},
+	"sandy_egg": {"brings": [27, 50, 104, 111, 231, 328, 449, 529, 551]},
+	"rusty_egg": {"brings": [81, 100, 239, 304, 309, 374, 436, 595, 599]},
+	"crystal_egg": {"brings": [63, 96, 177, 215, 220, 238, 361, 363, 459]},
+	"cinder_egg": {"brings": [77, 218, 228, 240, 322, 371, 443, 554, 607, 610, 633]},
 	"forest_egg": {"brings": [37, 58, 172, 179, 403, 427]},
 	"river_egg": {"brings": [54, 60, 194, 422]},
 }
 const HATCHES := 24 * SKY.HOUR # seconds: a whole day
-const WARM := 2.0 # times as fast with a fire Pokémon
+const WARM := [24, 18, 12, 6] # hours with no fire Pokémon, and with one of the first, second and third stage (owner, 0.21.0)
 const MOST_EGGS := 3 # on the desk
 const BEDS := 2
 const LOW := 0.5 # below this it goes to bed
@@ -73,18 +78,23 @@ func assign(which: int, party: Array) -> Array:
 	resting.erase(dex)
 	if dex == HAPPINY:
 		carer = dex
-		return [true, "Happiny looks after the eggs now."]
+		return [true, "%s looks after the eggs now." % FORMS.name_of(dex)]
 	if warmer > 0:
 		party.append(warmer)
 	warmer = dex
-	return [true, FORMS.name_of(dex) + " keeps the eggs warm now. They hatch twice as fast."]
+	return [true, "%s keeps the eggs warm now. An egg takes %d hours." % [FORMS.name_of(dex), hours_with(dex)]]
+
+
+## Hours that a whole egg takes with this fire Pokémon next to it, or with 0 for nobody.
+static func hours_with(dex: int) -> int:
+	return WARM[mini(FORMS.line(dex, FORMS.of(dex)).size(), 3)] if dex > 0 else WARM[0]
 
 
 func put_down(kind: String) -> Array:
 	if eggs.size() >= MOST_EGGS:
 		return [false, "There is room for %d eggs on the desk." % MOST_EGGS]
 	eggs.append({"kind": kind, "left": HATCHES})
-	return [true, "The egg lies on the desk." + ("" if carer > 0 else " Happiny has to look after it: see Helpers.")]
+	return [true, "The egg lies on the desk." + ("" if carer > 0 else " %s has to look after it: see Helpers." % FORMS.name_of(HAPPINY))]
 
 
 ## For one that isn't weak enough to go by itself.
@@ -100,7 +110,7 @@ func to_bed(dex: int, growth: GROWTH) -> Array:
 
 
 func pace() -> float:
-	return 0.0 if carer == 0 else WARM if warmer > 0 else 1.0
+	return 0.0 if carer == 0 else WARM[0] / float(hours_with(warmer))
 
 
 ## Hours in the game until an egg hatches.

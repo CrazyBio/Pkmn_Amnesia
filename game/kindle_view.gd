@@ -46,7 +46,7 @@ const YOU := 0.95 # your size
 const PIXEL := 5 / 3.0 # base pixels per sprite pixel: five of the Thor's, so they stay square
 const TUFT := Vector2(9, 8) # room per tuft of grass
 const PATCH := 6.0 # grass is cleared in squares of this size
-const TALL := {"home": [72.0, 125.0], "house": [72.0, 131.0], "board": [36.0, 79.0], "pot": [38.0, 66.0], "market": [44.0, 84.0], "nursery": [72.0, 108.0], "loom": [66.0, 104.0], "spinda": [46.0, 92.0], "shrine": [54.0, 112.0]} # see-through while you are behind it: [half the width, height]
+const TALL := {"home": [72.0, 125.0], "house": [72.0, 131.0], "board": [36.0, 79.0], "pot": [38.0, 66.0], "market": [44.0, 84.0], "nursery": [72.0, 108.0], "loom": [66.0, 104.0], "spinda": [46.0, 92.0], "shrine": [54.0, 112.0], "honey": [46.0, 100.0]} # see-through while you are behind it: [half the width, height]
 const BAND := 12.0 # grass is sorted with the rest in strips this high
 const CHUNK := 360.0 # and this wide, so that what is off screen is skipped
 const TREE_KINDS := 6
@@ -108,6 +108,7 @@ var _falls := FALLS.new()
 var _teacher: Dictionary # Spinda behind its counter
 var _weavers: Array[Dictionary] = [] # the bugs at the loom
 var _cook: Dictionary # the fire Pokémon at the cooking station
+var _keeper: Dictionary # Combee in The Honey Pot
 var _seller: Dictionary # Meowth behind its counter
 var _nest: Array[Dictionary] = [] # who is in the nursery: Happiny, the fire Pokémon and two that rest
 var _added: Node2D # the sticks you put round the fire
@@ -207,6 +208,7 @@ func _ready() -> void:
 	_cook = _animal(LURE.COMERS.cheri[0])
 	_seller = _animal(TOWN.MEOWTH)
 	_teacher = _animal(TOWN.SPINDA)
+	_keeper = _animal(TOWN.COMBEE)
 	for i in WEAVING.size():
 		_weavers.append(_animal(10))
 	for i in 4:
@@ -444,6 +446,10 @@ func _at_market_and_nursery(delta: float) -> void:
 	_teacher.node.visible = teaches
 	if teaches: # it never stands still
 		_inside(_teacher, TOWN.SPINDA, KINDLE.spots.spinda - Vector2(sin(now * 1.7) * 4, 1), 22.0, Vector2(sin(now * 0.9), 1), delta)
+	var honeyed: bool = KINDLE.spots.has("honey") and TOWN.COMBEE in game.everyone()
+	_keeper.node.visible = honeyed
+	if honeyed: # it hangs in the air behind the counter
+		_inside(_keeper, TOWN.COMBEE, KINDLE.spots.honey - Vector2(sin(now * 0.8) * 5, 1), 24.0 + sin(now * 2.6) * 2.0, Vector2(sin(now * 0.5) * 0.6, 1), delta)
 	for i in _weavers.size():
 		var spins: bool = KINDLE.spots.has("loom") and i < game.loom.hands.size()
 		_inside(_weavers[i], game.loom.hands[i].dex if spins else 0, KINDLE.spots.get("loom", Vector2.ZERO) + WEAVING[i], [20.0, 20.0, 4.0, 4.0][i], Vector2(1 if i % 2 == 0 else -1, 0.5), delta)
@@ -510,11 +516,13 @@ func _state(id: String) -> Variant:
 			return town.cooking()
 		"loom":
 			return game.loom.heap()
+		"honey":
+			return game.honey.heap()
 		"nursery":
 			return game.nursery.eggs.map(func(egg: Dictionary) -> String: return egg.kind)
 		"bowl0", "bowl1":
 			var i := int(id.right(1))
-			return [camp.bowls[i].food, camp.bowls[i].meal] if camp.has_food(i) else ["", 0]
+			return [camp.bowls[i].food, camp.bowls[i].meal, camp.sweet(i)] if camp.has_food(i) else ["", 0]
 	return null
 
 

@@ -9,6 +9,7 @@ const DUNGEON := preload("res://game/dungeon.gd")
 const GROWTH := preload("res://game/growth.gd")
 const MOVES := preload("res://game/moves.gd")
 const MENU := preload("res://game/menu.gd")
+const CAVE_ART := preload("res://game/cave_art.gd")
 const TYPES := preload("res://game/camp_view.gd").TYPES
 const COLORS := preload("res://game/dungeon_view.gd").COLORS
 const FONT := preload("res://fonts/grenze-latin-400-normal.woff2")
@@ -48,14 +49,13 @@ func _process(delta: float) -> void:
 ## After a boss A goes on and B goes home.
 func buttons() -> Array:
 	var d: DUNGEON = game.dungeon
-	var berry := d.berry(game.camp)
 	var hurt: bool = d.you.hp < d.you.most - 1
 	var out := []
 	for i in MOVES.SLOTS:
 		var move: String = d.keys[i]
 		var one := {"key": MOVES.BUTTONS[i], "label": "", "call": game.strike.bind(i), "on": false}
 		if move != "":
-			one.merge({"label": MOVES.name_of(move), "on": d.rests[i] <= 0, "type": DUNGEON.FACTS.MOVES[move][1], "rest": d.rests[i] / d.rest_of(move)}, true)
+			one.merge({"label": MOVES.name_of(move), "on": d.rests[i] <= 0, "type": DUNGEON.FACTS.MOVES[move][1], "rest": d.rests[i] / d.rests_for(i)}, true)
 		out.append(one)
 	if d.resting:
 		var home := {"label": "Go home", "call": game.delve_down, "on": d.can_choose(), "way": true}
@@ -67,19 +67,17 @@ func buttons() -> Array:
 			out[0].merge({"label": "Go on", "call": game.delve_on, "on": d.can_choose(), "way": true}, true)
 			out[1].merge(home, true)
 	out.append_array([
-		{"key": "L1", "label": "Eat", "call": game.delve.bind("eat"), "on": hurt, "item": berry if berry != "" else "oran"},
-		{"key": "R1", "label": "Heal", "call": game.delve.bind("feast"), "on": hurt, "item": "ration"},
+		{"key": "R1", "label": "Heal", "call": game.feast, "on": hurt, "item": "ration"},
 		{"key": "Select", "label": "Sure?" if game.leaving() and not d.resting else "Home", "call": game.delve_home, "on": true},
 	])
-	for one: Dictionary in out.slice(4, 6):
-		one.amount = d.stock(one.item, game.camp)
-		one.on = one.on and one.amount > 0
+	out[4].amount = d.stock("ration", game.camp)
+	out[4].on = out[4].on and out[4].amount > 0
 	return out
 
 
 ## Two rows: the attacks, and the rest.
 static func box(i: int) -> Rect2:
-	return Rect2(10 + i * 98.5, 250, 96.5, 56) if i < 4 else Rect2(10 + (i - 4) * 131.5, 313, 129, 38)
+	return Rect2(10 + i * 98.5, 250, 96.5, 56) if i < 4 else Rect2(10 + (i - 4) * 197, 313, 195, 38)
 
 
 func tap(at: Vector2) -> void:
@@ -145,8 +143,8 @@ func _draw() -> void:
 			_pen.alpha = 1.0
 			_pen.restore()
 	_pen.flush(get_canvas_item())
-	_text(DUNGEON.NAME, Rect2(12, 5, 200, 26), 20, BONE, BOLD, HORIZONTAL_ALIGNMENT_LEFT)
-	_text("Wave %d of %d" % [d.wave, DUNGEON.WAVES], Rect2(200, 5, 202, 26), 17, EMBER, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(d.cave.name, Rect2(12, 5, 200, 26), 20, BONE, BOLD, HORIZONTAL_ALIGNMENT_LEFT)
+	_text("Wave %d of %d" % [d.wave, d.cave.waves], Rect2(200, 5, 202, 26), 17, EMBER, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	var still := WALKER.portrait(you.dex)
 	var size: Vector2 = still[1].size * minf(1.7, 52 / maxf(still[1].size.y, still[1].size.x))
 	draw_texture_rect_region(still[0], Rect2(Vector2(SIDE + 31, 74) - size / 2, size), still[1])
@@ -187,11 +185,11 @@ func _goal(d: DUNGEON) -> String:
 	if d.all_done():
 		return "You beat every wave. Time to go home."
 	if d.resting:
-		return "Go on to wave %d, with %d Pokémon, or go home?" % [d.wave + 1, DUNGEON.to_beat(d.wave + 1)]
+		return "Go on to wave %d, with %d Pokémon, or go home?" % [d.wave + 1, d.to_beat(d.wave + 1)]
 	if d.boss_here():
 		return "Step aside when the boss stands still. %d others left." % d.left_to_beat()
 	if d.pause > 0:
-		return "%s begins in %d s." % ["Wave %d, with a boss," % (d.wave + 1) if DUNGEON.BOSSES.has(d.wave + 1) else "Wave %d, with %d Pokémon," % [d.wave + 1, DUNGEON.to_beat(d.wave + 1)], ceili(d.pause)]
+		return "%s begins in %d s." % ["Wave %d, with a boss," % (d.wave + 1) if d.has_boss(d.wave + 1) else "Wave %d, with %d Pokémon," % [d.wave + 1, d.to_beat(d.wave + 1)], ceili(d.pause)]
 	return "%d more to beat in this wave." % d.left_to_beat()
 
 
@@ -203,7 +201,7 @@ static func _key(where: Rect2, button: Dictionary) -> Rect2:
 
 func _map(d: DUNGEON) -> void:
 	_pen.round_rect(MAP.grow(3), 7, Color("070c0c"))
-	_pen.round_rect(MAP, 5, Color("2c473b"))
+	_pen.round_rect(MAP, 5, CAVE_ART.LOOKS[d.cave.key].map)
 	for drop in d.drops:
 		_dot(drop.at, 1.6 if drop.item == "coin" else 2.6, Color("ffdf8f") if drop.item == "coin" else Color("9be3e0"))
 	for foe in d.foes:

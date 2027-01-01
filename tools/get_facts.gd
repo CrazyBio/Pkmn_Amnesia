@@ -1,10 +1,10 @@
 extends SceneTree
 ## Writes game/facts.gd: the real types, stats and attacks of every Pokémon in this game, from https://pokeapi.co.
-## Run it after adding Pokémon to lure.gd or dungeon.gd:  godot --headless --path . -s tools/get_facts.gd
+## Run it after adding Pokémon to lure.gd or caves.gd:  godot --headless --path . -s tools/get_facts.gd
 ## Answers are kept in user://pokeapi, so nothing is asked twice.
 
 const LURE := preload("res://game/lure.gd")
-const MORE := [11, 12, 14, 15, 44, 45, 47, 70, 71, 166, 168, 188, 189, 266, 267, 402] # who only lives in the dungeon
+const CAVES := preload("res://game/caves.gd") # who lives in the dungeons
 const INTO := preload("res://game/evolutions.gd") # and what yours can become
 const FROM := "https://pokeapi.co/api/v2/"
 const KEEP := "user://pokeapi/"
@@ -15,7 +15,7 @@ const GAMES := ["scarlet-violet", "sword-shield", "ultra-sun-ultra-moon", "omega
 ## Attacks that need more rules than a hit: they take you down with them, need a turn more, or only work at certain times.
 const NOT := ["self-destruct", "explosion", "misty-explosion", "dream-eater", "snore", "fake-out", "first-impression", "last-resort", "focus-punch", "belch", "future-sight",
 	"solar-beam", "solar-blade", "razor-wind", "sky-attack", "skull-bash", "fly", "dig", "dive", "bounce", "hyper-beam", "giga-impact", "rock-wrecker", "hydro-cannon", "blast-burn",
-	"frenzy-plant", "meteor-beam", "electro-shot", "steel-roller", "synchronoise", "burn-up"]
+	"frenzy-plant", "meteor-beam", "electro-shot", "steel-roller", "synchronoise", "burn-up", "comeuppance"]
 
 var failed := 0
 var _running := 0
@@ -29,7 +29,7 @@ func _work() -> void:
 	await process_frame
 	DirAccess.make_dir_recursive_absolute(KEEP)
 	var all: Array = LURE.NAMES.keys()
-	for dex: int in MORE + INTO.NAMES.keys():
+	for dex: int in CAVES.ALL.map(CAVES.everyone).reduce(func(a: Array, b: Array) -> Array: return a + b) + INTO.NAMES.keys():
 		if dex not in all:
 			all.append(dex)
 	all.sort()
@@ -49,16 +49,16 @@ func _work() -> void:
 		quit(1)
 		return
 	var out := "extends RefCounted\n## Made by tools/get_facts.gd from https://pokeapi.co. Don't change it by hand. The licence is in facts_license.txt.\n\n"
-	out += "## By number: types, the stats hp, attack, defence, special attack, special defence and speed, and [level, attack].\nconst POKEMON := {\n"
+	out += "## By number: name, types, the stats hp, attack, defence, special attack, special defence and speed, and [level, attack].\nconst POKEMON := {\n"
 	var hits := {}
 	for dex: int in all:
 		var p: Dictionary = found["pokemon/%d" % dex]
 		var kinds: Array = p.types.map(func(t: Dictionary) -> String: return t.type.name)
 		var base := STATS.map(func(s: String) -> int: return int(p.stats.filter(func(one: Dictionary) -> bool: return one.stat.name == s)[0].base_stat))
-		var can: Array = learns[dex].filter(func(one: Array) -> bool: return moves["move/" + one[1]].power != null and one[1] not in NOT)
+		var can: Array = learns[dex].filter(func(one: Array) -> bool: return moves["move/" + one[1]].power != null and moves["move/" + one[1]].power > 0 and one[1] not in NOT)
 		for one: Array in can:
 			hits[one[1]] = true
-		out += "\t%d: {\"types\": %s, \"stats\": %s, \"learns\": %s}, # %s\n" % [dex, JSON.stringify(kinds), base, JSON.stringify(can), p.name]
+		out += "\t%d: {\"name\": \"%s\", \"types\": %s, \"stats\": %s, \"learns\": %s},\n" % [dex, p.species.name.capitalize(), JSON.stringify(kinds), base, JSON.stringify(can)]
 	out += "}\n\n## Attacks: name, type, power, chance to hit in percent, and whether it is special.\nconst MOVES := {\n"
 	var ids := hits.keys()
 	ids.sort()
