@@ -315,7 +315,10 @@ func play() -> void:
 		["mountain ", Vector2(700, 230), func() -> void: game.hollow.goal = Vector2(700, 420), 2.0],
 		["visitors ", Vector2(1125, 760), func() -> void: game.wilds.map(func(x: RefCounted) -> void: x.appear(x.KINDS[x.kind][0])), 3.0],
 		["crack    ", Vector2(700, 190), func() -> void: game.mine.open = true; game.cave = game.CAVE.new(); game._go(game.Mode.CAVE), 13.0],
-		["cave     ", null, func() -> void: pass, 8.0],
+		["cave     ", null, func() -> void: pass, 14.0],
+		["found it ", null, func() -> void: pass, 14.0],
+		["pokedex  ", Vector2(700, 300), func() -> void: game.open_dex(), 1.5],
+		["page down", null, func() -> void: game.menu_box.cursor = 40; game.menu_box.first_row = 4, 1.0],
 	]:
 		if one[1] != null:
 			game.hollow.at = KINDLE.keep_off(one[1])

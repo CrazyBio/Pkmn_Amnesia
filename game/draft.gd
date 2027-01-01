@@ -6,9 +6,9 @@ const LAYOUT := preload("res://game/layout.gd")
 
 const STEP := 22.0 # units between the points that are kept
 const SHORTEST := 32.0 # anything less was a slip of the finger
-const SNAP := 26.0 # an end this near to another road joins it
-const SHORE := 46.0 # the same for a channel and the river
-const WIDE := {"road": 15.0, "ditch": 6.0}
+const SNAP := {"road": 48.0, "ditch": 40.0} # an end this near to another one joins it
+const SHORE := 60.0 # the same for a channel and the river
+const WIDE := {"road": KINDLE.ROAD_HALF, "ditch": 6.0}
 
 var kind := "road" # or "ditch"
 var stroke: Array[Vector2] = []
@@ -26,7 +26,7 @@ func begin(p: Vector2, farm: RefCounted) -> void:
 func _start(p: Vector2, farm: RefCounted) -> void:
 	why = LAYOUT.no_line(p, farm, WIDE[kind])
 	var joins := _joint(p, farm)
-	if joins != Vector2.INF and joins.distance_to(p) > 4 and (why == "" or joins.distance_to(p) < SNAP):
+	if joins != Vector2.INF and joins.distance_to(p) > 4:
 		stroke.append(joins)
 		if why != "":
 			return
@@ -78,20 +78,37 @@ func _finish(farm: RefCounted) -> void:
 	farm.add_plan(kind, KINDLE.bend(points, 2))
 
 
-## The nearest place on a road, or on the river and the channels, that an end at p can join, or Vector2.INF.
+## Where the end of a line here would snap to, for the picture: Vector2.INF when there is nothing near.
+func snap_at(p: Vector2, farm: RefCounted) -> Vector2:
+	var joins := _joint(p, farm)
+	return Vector2.INF if drawing and not stroke.is_empty() and joins.distance_to(stroke[0]) <= SHORTEST else joins
+
+
+## The nearest place on a road, or on the river and the channels, that an end at p can join, or Vector2.INF. The end of
+## another line goes first, so that two of them become one.
 func _joint(p: Vector2, farm: RefCounted) -> Vector2:
 	var lines: Array = farm.plans[kind].duplicate()
 	if kind == "road":
 		for id: String in ["main"] + KINDLE.made_roads:
 			lines.append(KINDLE.road_line(id))
+		if KINDLE.in_ring(p): # the circle round the fire joins them all
+			return Vector2.INF
 	else:
 		lines.append_array(farm.ditches)
 		if KINDLE.river_gap(p) < SHORE:
 			return Vector2(KINDLE.river_x(p.y) - KINDLE.RIVER_HALF + 6, p.y)
 	var best := Vector2.INF
 	for line: PackedVector2Array in lines:
+		for end: Vector2 in [line[0], line[-1]]:
+			if end.distance_to(p) < minf(SNAP[kind] * 0.7, best.distance_to(p)):
+				best = end
+	if best != Vector2.INF:
+		return best
+	if kind == "road" and KINDLE.in_ring(p, SNAP.road * 0.7):
+		return KINDLE.CENTRE + (p - KINDLE.CENTRE) / ((p - KINDLE.CENTRE) / KINDLE.SOIL).length() * 0.9
+	for line: PackedVector2Array in lines:
 		for i in line.size() - 1:
 			var on := Geometry2D.get_closest_point_to_segment(p, line[i], line[i + 1])
-			if on.distance_to(p) < minf(SNAP, best.distance_to(p)):
+			if on.distance_to(p) < minf(SNAP[kind], best.distance_to(p)):
 				best = on
 	return best

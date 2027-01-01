@@ -8,7 +8,7 @@ const FARM := preload("res://game/farm.gd")
 
 const EVERY := 15.0
 const CHANCE := 0.05
-const PER_FLOWER := 0.001 # for the bee, instead of CHANCE
+const PER_FLOWER := 0.01 # for the bee, instead of CHANCE. Ten flowers count, so 10% at most
 const KINDS := {
 	"bug": [10, 13, 165, 265, 543],
 	"normal": [52, 440, 190, 327, 531],
@@ -67,7 +67,7 @@ static func _growing(farm: FARM, plot: String) -> Array:
 
 
 func chance(farm: FARM) -> float:
-	return PER_FLOWER * farm.flowers.size() if kind == "bee" else CHANCE
+	return PER_FLOWER * farm.blooming() if kind == "bee" else CHANCE
 
 
 ## `owned` holds everyone you have. Returns "came", "caught", "left" or "".

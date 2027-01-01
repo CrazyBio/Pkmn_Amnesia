@@ -41,7 +41,7 @@ const YOU := 0.95 # your size
 const PIXEL := 5 / 3.0 # base pixels per sprite pixel: five of the Thor's, so they stay square
 const TUFT := Vector2(9, 8) # room per tuft of grass
 const PATCH := 6.0 # grass is cleared in squares of this size
-const TALL := {"home": [58.0, 100.0], "house": [58.0, 105.0], "board": [30.0, 66.0]} # see-through while you are behind it: [half the width, height]
+const TALL := {"home": [72.0, 125.0], "house": [72.0, 131.0], "board": [36.0, 79.0], "pot": [38.0, 66.0]} # see-through while you are behind it: [half the width, height]
 const BAND := 12.0 # grass is sorted with the rest in strips this high
 const CHUNK := 360.0 # and this wide, so that what is off screen is skipped
 const TREE_KINDS := 6
@@ -89,12 +89,15 @@ var _miners: Array[Dictionary] = []
 var _wild: Array[Dictionary] = []
 var _tone := Color.WHITE # the light of the day on everything
 var _you_were := Vector2.ZERO
+var _trimmed := false # the fire has its cut stones
 var _step := 0.0 # your walk cycle, moved on by distance
 var _pace := 0.0
 var _view := TRAINER.View.SIDE
 var _berries: Node2D
 var _bushes := {}
 var _hearth: Node2D
+var _paving: Node2D # the circle round the fire in stone
+var _cook: Dictionary # the fire Pokémon at the cooking station
 var _added: Node2D # the sticks you put round the fire
 var _warm: Node2D
 var _sticks_were := -1
@@ -106,6 +109,7 @@ var _covered := {} # thing -> the squares it covers
 var _cleared := -1
 var _falling: Array[Dictionary] = []
 var _rising: Array[Dictionary] = [] # trees that come back
+var _thin: Array = [] # the trees that a preview hides
 var _woods_were := -1
 var _steam: Node2D
 var _shown := Rect2i() # the bands and chunks that are switched on
@@ -139,6 +143,10 @@ func _ready() -> void:
 	_world.add_child(speck)
 	_kindle()
 	_world.add_child(SHEET.make(_ground))
+	_paving = SHEET.make(DESIGNS.paving)
+	_paving.position = KINDLE.CENTRE
+	_paving.visible = false
+	_world.add_child(_paving)
 	_world.add_child(_farm)
 	_flow()
 	_world.add_child(SHEET.make(_banks))
@@ -167,6 +175,7 @@ func _ready() -> void:
 	_player = _place(Vector2.ZERO, _draw_player, true)
 	_berries = _place(Vector2.ZERO, _draw_berries, true)
 	_friend = _animal(FRIEND.EEVEE)
+	_cook = _animal(LURE.COMERS.cheri[0])
 	for i in CAMP.MOST_BOWLS:
 		_visitors.append(_animal(FRIEND.EEVEE))
 	for dex: int in LURE.COMERS.wheat:
@@ -229,6 +238,7 @@ func enter() -> void:
 	scene = null
 	_falling.clear()
 	_rising.clear()
+	_thin = []
 	_woods_were = farm.woods
 	for k: int in _trees:
 		_trees[k].node.scale = Vector2.ONE * _trees[k].tree.size
@@ -332,12 +342,26 @@ func step(delta: float, clock: float) -> void:
 				node.modulate.a = 1
 				node.scale = Vector2.ZERO
 				_rising.append({"node": node, "size": _trees[k].tree.size, "time": 0.0})
+	# In a preview, the trees that stand in the way are as good as gone.
+	var thin: Array = farm.in_way(game.tool).map(func(t: Dictionary) -> int: return KINDLE.key(t)) if game.preview != "" and game.tool in farm.plans else []
+	if thin != _thin:
+		for k: int in _thin + thin:
+			if _trees.has(k):
+				_trees[k].node.modulate.a = 0.1 if k in thin else 1.0
+		_thin = thin
 	for one in _rising.duplicate():
 		one.time += delta
 		one.node.scale = Vector2.ONE * one.size * FIG.ease_io(minf(one.time / 2.5, 1))
 		if one.time > 2.5:
 			_rising.erase(one)
-	_steam.visible = "pot" in town.built and camp.searching == "cook"
+	_steam.visible = "pot" in town.built and (camp.searching == "cook" or town.cooking())
+	_cook.node.visible = town.cook > 0 and KINDLE.spots.has("pot")
+	if _cook.node.visible:
+		if _cook.sprite.id != town.cook:
+			_cook.sprite.become(town.cook)
+		var hop := absf(sin(now * 5)) * 3 if town.cooking() else 0.0
+		_pose(_cook, KINDLE.spots.pot + Vector2(-50, 4), Vector2(1, -0.4) if town.cooking() else Vector2.DOWN, "Idle", 1.0, delta)
+		_cook.sprite.position.y = -hop
 	_farm.step(delta)
 	_clear_grass()
 	if _torch_version != farm.version:
@@ -365,7 +389,13 @@ func _show_things(delta: float) -> void:
 			_things[id].visible = KINDLE.spots.has(id)
 			if KINDLE.spots.has(id):
 				_things[id].position = KINDLE.spots[id]
-		_steam.position = KINDLE.spot("pot") + Vector2(0, 1)
+		_steam.position = KINDLE.spot("pot") + Vector2(-17 if town.has_station() else 0, 1)
+		_paving.visible = KINDLE.ring_stone
+		var trimmed := "trim" in town.works
+		if trimmed != _trimmed:
+			_trimmed = trimmed
+			_hearth.queue_redraw()
+			_added.queue_redraw()
 	_book.visible = not camp.book
 	for id: String in _things:
 		if not _things[id].visible:
@@ -396,6 +426,8 @@ func _state(id: String) -> Variant:
 			return board.open_notes()
 		"crate":
 			return ["oran", "cheri", "lum"].filter(func(berry: String) -> bool: return farm.crate.get(berry, 0) > 0)
+		"pot":
+			return town.cooking()
 		"bowl0", "bowl1":
 			var i := int(id.right(1))
 			return [camp.bowls[i].food, camp.bowls[i].meal] if camp.has_food(i) else ["", 0]
@@ -406,7 +438,7 @@ func _picture(c: PEN, key: String) -> void:
 	var kind := LAYOUT.kind(key)
 	match kind:
 		"flower":
-			DESIGNS.thing(c, kind, LAYOUT.number(key) if ":" in key else farm.flowers.size())
+			DESIGNS.thing(c, kind, LAYOUT.number(key) if ":" in key else farm.flowers.size(), game.look_of(key))
 		"bed":
 			DESIGNS.thing(c, kind, false, game.look_of(key))
 		_:
@@ -448,7 +480,7 @@ func _look(delta: float) -> void:
 			_tone = tone
 			_world.modulate = tone
 	_warm.modulate.a = lerpf(0.45, 1.0, light[0])
-	_dark.material.set_shader_parameter("brightness", light[1])
+	_dark.material.set_shader_parameter("brightness", light[1] if game.preview == "" else maxf(light[1], 0.85)) # you want to see it
 	_dark.material.set_shader_parameter("sky", light[3])
 	_dark.material.set_shader_parameter("night", light[0])
 	var you := to_screen(hollow.at - Vector2(0, 16))
@@ -602,13 +634,14 @@ func _clear_grass() -> void:
 		return
 	_cleared = farm.version
 	var wanted := {}
-	for id: String in farm.lines:
-		wanted[farm.lines[id]] = KINDLE.NEW_ROAD_HALF + 2
+	var roads := _farm.shown_roads()
+	for id: String in roads:
+		wanted[roads[id]] = KINDLE.ROAD_HALF + 2
 	for line: PackedVector2Array in farm.ditches:
 		wanted[line] = 8.0
 	var all := LAYOUT.everything(farm)
 	for key: String in all:
-		if LAYOUT.kind(key) not in ["torch", "flower"]:
+		if LAYOUT.kind(key) != "torch":
 			wanted[LAYOUT.box(key, all[key]).grow(3)] = 0.0
 	var touched := {}
 	for what: Variant in _covered.keys():
@@ -686,6 +719,10 @@ func _draw_steam(c: PEN) -> void:
 
 func _stones(c: PEN) -> void:
 	c.translate(0, -7.9)
+	if _trimmed:
+		DESIGNS.trimming(c)
+		FIG.logs(c, 0, 5)
+		return
 	c.ellipse(0, 4, 34, 19, Color("3a2f25"))
 	c.ellipse(0, 4, 21, 11, Color("241b17"))
 	for i in 13:
@@ -705,7 +742,7 @@ func _sticks(c: PEN) -> void:
 	c.translate(0, -8.1)
 	for i in camp.sticks:
 		var side := Vector2.from_angle([2.6, 0.5, 1.6, 3.4, -0.3][i])
-		var foot := side * Vector2(35, 22) + Vector2(0, 4)
+		var foot := side * (Vector2(41, 27) if _trimmed else Vector2(35, 22)) + Vector2(0, 4)
 		ART.stick(c, foot.x - side.x * 9, foot.y - side.y * 5 - 6, side.x * 10, side.y * 5 + 6, 3)
 
 
@@ -755,13 +792,39 @@ func _pointing(c: PEN) -> void:
 			var from := to_screen(box.position)
 			var to := to_screen(box.end)
 			c.line([from, [to.x, from.y], to, [from.x, to.y], from], 2.4, Color("ffdf8f"))
-	elif not game.draft.stroke.is_empty():
-		var line: Array = game.draft.stroke.map(to_screen)
-		line.append(p)
-		c.line(line, 5, Color(1, 0.75, 0.45, 0.8) if game.tool == "road" else Color(0.55, 0.85, 0.95, 0.85))
+	elif game.tool == "remove":
+		_mark_removable(c)
+	else:
+		var tint := Color(1, 0.75, 0.45) if game.tool == "road" else Color(0.55, 0.85, 0.95)
+		var joins: Vector2 = game.draft.snap_at(game.aim, farm)
+		if not game.draft.stroke.is_empty():
+			var line: Array = game.draft.stroke.map(to_screen)
+			line.append(p)
+			c.line(line, (KINDLE.ROAD_HALF if game.tool == "road" else 6.0) * 2 * _world.scale.x, Color(tint, 0.28)) # as wide as it will be
+			c.line(line, 4, Color(tint, 0.85))
+		if joins != Vector2.INF: # where it will join
+			var at := to_screen(joins)
+			c.line([p, at], 2.4, Color("7fdc6a"))
+			c.ring(at.x, at.y, 12 + sin(now * 6) * 1.5, 3, Color("7fdc6a"))
+			c.ellipse(at.x, at.y, 3, 3, Color("7fdc6a"))
 	c.ring(p.x, p.y, 9, 2.2, Color("17110f"))
 	c.ring(p.x, p.y, 7.4, 2, Color("ffdf8f"))
 	c.ellipse(p.x, p.y, 1.8, 1.8, Color("ffdf8f"))
+
+
+## What the remove tool points at, in red.
+func _mark_removable(c: PEN) -> void:
+	var key := LAYOUT.removable(game.aim, farm)
+	var red := Color("ff5a48")
+	if key.begins_with("road:") or key.begins_with("ditch:"):
+		var line: PackedVector2Array = farm.ditches[LAYOUT.number(key)] if key.begins_with("ditch:") else farm.lines[key.get_slice(":", 1)]
+		c.line(Array(line).map(to_screen), 7, Color(red, 0.75))
+	elif key != "":
+		var box := LAYOUT.box(key, LAYOUT.everything(farm)[key])
+		var from := to_screen(box.position)
+		var to := to_screen(box.end)
+		c.rect(from.x, from.y, to.x - from.x, to.y - from.y, Color(red, 0.25))
+		c.line([from, [to.x, from.y], to, [from.x, to.y], from], 2.4, red)
 
 
 ## The apes at the rock face: a short run at the wall, again and again, and stone that flies off.
@@ -1003,9 +1066,9 @@ func _ground(c: PEN) -> void:
 	# Soil: the ring round the fire and the road to the river, each from its dark edge to its trodden middle.
 	for layer: Array in [[7, Color("2f3a29")], [0, Color("5b4933")], [-7, Color("6d5840")]]:
 		_soil(c, layer[0], layer[1])
-	c.ellipse(KINDLE.CENTRE.x, KINDLE.CENTRE.y + 4, 62, 40, Color("7a6347"))
-	for i in 900:
-		var p := Vector2(KINDLE.CENTRE.x - 130 + r.next() * 780, 470 + r.next() * 190)
+	c.ellipse(KINDLE.CENTRE.x, KINDLE.CENTRE.y + 4, 78, 50, Color("7a6347"))
+	for i in 1100:
+		var p := Vector2(KINDLE.CENTRE.x - 150 + r.next() * 800, 455 + r.next() * 215)
 		var a := r.next()
 		if not KINDLE.on_soil(p, -3):
 			continue

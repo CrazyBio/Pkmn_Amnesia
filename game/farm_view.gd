@@ -41,8 +41,7 @@ func build(view: Node2D) -> void:
 	add_child(_soil)
 	for i in FARM.MOST.bed + FARM.MOST.hole:
 		_plants.append(world._place(Vector2.ZERO, func(c: PEN) -> void: _plant(c, i)))
-	for i in FARM.FLOWERS:
-		_flowers.append(world._place(Vector2.ZERO, func(c: PEN) -> void: DESIGNS.thing(c, "flower", i)))
+
 
 
 func step(delta: float) -> void:
@@ -61,7 +60,7 @@ func step(delta: float) -> void:
 func _refresh() -> void:
 	_lay_dirt()
 	_cover_roads()
-	_look(_channels, farm.ditches.hash())
+	_look(_channels, _shown_ditches().hash())
 	var beds := range(farm.plots.size()).filter(func(i: int) -> bool: return farm.plots[i].kind == "bed")
 	_look(_soil, beds.map(func(i: int) -> Array: return [farm.plots[i].at, farm.plots[i].wet or farm.irrigated(i), world.game.look_of("bed:%d" % i)]))
 	for i in _plants.size():
@@ -69,10 +68,14 @@ func _refresh() -> void:
 		if _plants[i].visible:
 			_plants[i].position = farm.plots[i].at
 			_look(_plants[i], [farm.plots[i].kind, farm.plots[i].what, farm.plots[i].stage, farm.thirsty(i)])
+	while _flowers.size() < farm.flowers.size(): # as many as you like
+		var i := _flowers.size()
+		_flowers.append(world._place(Vector2.ZERO, func(c: PEN) -> void: DESIGNS.thing(c, "flower", i, world.game.look_of("flower:%d" % i) if i < farm.flowers.size() else 0)))
 	for i in _flowers.size():
 		_flowers[i].visible = i < farm.flowers.size()
 		if _flowers[i].visible:
 			_flowers[i].position = farm.flowers[i]
+			_look(_flowers[i], world.game.look_of("flower:%d" % i))
 	while _hands.size() < farm.hands.size():
 		_hands.append(world._animal(farm.hands[_hands.size()].dex))
 	for i in farm.hands.size():
@@ -89,25 +92,40 @@ func _look(node: Node2D, like: Variant) -> void:
 
 # --- On the ground ---
 
+## The roads there are, and with the preview on also the ones you planned, as "plan0" and on.
+func shown_roads() -> Dictionary:
+	if world.game.preview == "" or world.game.tool != "road":
+		return farm.lines
+	var out := farm.lines.duplicate()
+	for i in farm.plans.road.size():
+		out["plan%d" % i] = farm.plans.road[i]
+	return out
+
+
+func _shown_ditches() -> Array:
+	return farm.ditches + farm.plans.ditch if world.game.preview != "" and world.game.tool == "ditch" else farm.ditches
+
+
 ## Every road has a mesh in each layer, so that all edges are below all soil and roads run into each other. Only a new
 ## road is drawn.
 func _lay_dirt() -> void:
+	var shown := shown_roads()
 	for id: String in _dirt.keys():
-		if not farm.lines.has(id) or farm.lines[id] != _dirt[id][0]:
+		if not shown.has(id) or shown[id] != _dirt[id][0]:
 			for node: Node2D in _dirt[id][1]:
 				node.queue_free()
 			_dirt.erase(id)
-	for id: String in farm.lines:
+	for id: String in shown:
 		if _dirt.has(id):
 			continue
-		var line: PackedVector2Array = farm.lines[id]
+		var line: PackedVector2Array = shown[id]
 		var nodes := []
 		var looks := DESIGNS.dirt()
 		for i in _layers.size():
 			var pen := PEN.new()
 			if i < looks.size():
 				for part: Array in off_first_road(line, looks[i][1]):
-					pen.line(part, (KINDLE.NEW_ROAD_HALF + looks[i][0]) * 2, looks[i][2])
+					pen.line(part, (KINDLE.ROAD_HALF + looks[i][0]) * 2, looks[i][2])
 			else:
 				DESIGNS.grit(pen, line)
 			if pen.vertex_count() == 0:
@@ -136,11 +154,13 @@ static func off_first_road(line: PackedVector2Array, gap: float) -> Array:
 func _cover_roads() -> void:
 	var wanted := {}
 	var under := [] # the covered roads before this one: where two meet, the older one goes on
-	for id: String in ["main"] + farm.lines.keys():
-		if farm.surface.get(id, "dirt") == "dirt":
+	var shown := shown_roads()
+	for id: String in ["main"] + shown.keys():
+		var kind: String = world.game.preview if id.begins_with("plan") else farm.surface.get(id, "dirt")
+		if kind == "dirt":
 			continue
-		var line := KINDLE.road_line(id)
-		wanted[id] = [line, farm.surface[id], under.duplicate()]
+		var line: PackedVector2Array = KINDLE.road_line(id) if id == "main" else shown[id]
+		wanted[id] = [line, kind, under.duplicate()]
 		if id != "main":
 			under.append(line)
 	for id: String in _covers.keys():
@@ -150,8 +170,7 @@ func _cover_roads() -> void:
 		if _covers.has(id):
 			continue
 		var pen := PEN.new()
-		var half := KINDLE.ROAD_HALF if id == "main" else KINDLE.NEW_ROAD_HALF
-		var work := DESIGNS.cover.bind(pen, wanted[id][1], wanted[id][0], half, wanted[id][2], id != "main")
+		var work := DESIGNS.cover.bind(pen, wanted[id][1], wanted[id][0], KINDLE.ROAD_HALF, wanted[id][2], id != "main")
 		_covers[id] = {"key": wanted[id], "node": null, "pen": pen, "task": WorkerThreadPool.add_task(work)}
 
 
@@ -185,7 +204,7 @@ func _exit_tree() -> void:
 
 
 func _draw_channels(c: PEN) -> void:
-	DESIGNS.channel(c, farm.ditches)
+	DESIGNS.channel(c, _shown_ditches())
 
 
 func _field(c: PEN) -> void:
@@ -267,7 +286,7 @@ func _plant(c: PEN, i: int) -> void:
 func plan_marks(c: PEN, now: float) -> void:
 	var glow := 0.65 + 0.35 * sin(now * 4)
 	for kind: String in farm.plans:
-		if farm.plans[kind].is_empty():
+		if farm.plans[kind].is_empty() or (world.game.preview != "" and world.game.tool == kind): # a preview shows the thing itself
 			continue
 		for line: PackedVector2Array in farm.plans[kind]:
 			plan_line(c, line, kind)

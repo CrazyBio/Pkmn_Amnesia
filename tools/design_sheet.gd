@@ -15,7 +15,7 @@ const LINES := ["dirt", "wood", "stone", "ditch"]
 const VIEW := {
 	"tent": [3.1, 36], "cottage": [3.1, 44], "stonehouse": [3.1, 44], "house": [3.1, 46], "bag": [6, 14], "table": [6, 14], "chest": [6.4, 11],
 	"crate": [6.4, 11], "stones": [5.6, 13], "bowl": [8, 4], "birdhouse": [3.4, 46], "board": [4.4, 30], "pot": [5, 22], "torch": [6, 24], "bed": [6, 2],
-	"hole": [7, 1], "flower": [8, 8], "book": [9, 1],
+	"hole": [7, 1], "flower": [8, 8], "station": [4, 1], "book": [9, 1],
 }
 const STATES := {"crate": ["oran", "cheri", "lum"], "stones": 2, "bowl": ["oran", 4], "board": 3, "flower": 1}
 
@@ -92,10 +92,10 @@ func _road(c: PEN, id: String) -> void:
 		return
 	for layer: Array in DESIGNS.dirt():
 		for one: PackedVector2Array in [line, side]:
-			c.line(Array(one), (KINDLE.NEW_ROAD_HALF + layer[0]) * 2, layer[2])
+			c.line(Array(one), (KINDLE.ROAD_HALF + layer[0]) * 2, layer[2])
 	if id == "dirt":
 		DESIGNS.grit(c, line)
 		DESIGNS.grit(c, side)
 		return
-	DESIGNS.cover(c, id, line, KINDLE.NEW_ROAD_HALF, [], true)
-	DESIGNS.cover(c, id, side, KINDLE.NEW_ROAD_HALF, [line], true)
+	DESIGNS.cover(c, id, line, KINDLE.ROAD_HALF, [], true)
+	DESIGNS.cover(c, id, side, KINDLE.ROAD_HALF, [line], true)

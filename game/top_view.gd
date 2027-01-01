@@ -4,6 +4,7 @@ extends Control
 const FOREST := preload("res://game/forest.gd")
 const KINDLE_VIEW := preload("res://game/kindle_view.gd")
 const CAVE_VIEW := preload("res://game/cave_view.gd")
+const DUNGEON_VIEW := preload("res://game/dungeon_view.gd")
 const SHEET := preload("res://game/sheet.gd")
 const FONT := preload("res://fonts/grenze-latin-400-normal.woff2")
 const BOLD := preload("res://fonts/grenze-latin-700-normal.woff2")
@@ -16,6 +17,7 @@ var game: Node
 var _forest := FOREST.new()
 var _hollow := KINDLE_VIEW.new()
 var _cave := CAVE_VIEW.new()
+var _dungeon := DUNGEON_VIEW.new()
 var _shade := ColorRect.new()
 var _caption := Label.new()
 var _logo := TextureRect.new()
@@ -31,6 +33,8 @@ func _ready() -> void:
 	_hollow.visible = false
 	add_child(_cave)
 	_cave.visible = false
+	_dungeon.visible = false
+	add_child(_dungeon)
 	_shade.set_anchors_preset(PRESET_FULL_RECT)
 	_shade.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_shade)
@@ -110,15 +114,22 @@ func within(at: Vector2) -> Vector2:
 	return _hollow.within(at)
 
 
+## Whether the dungeon still shows the last turn.
+func delving() -> bool:
+	return _dungeon.busy()
+
+
 func step(delta: float) -> void:
 	var m := game.state as int
+	var delving_now: bool = m == game.Mode.DUNGEON
 	var in_hollow: bool = m == game.Mode.HOLLOW
 	var testing: bool = m == game.Mode.CHECK
-	var breaking: bool = m == game.Mode.CAVE and game.cave.key() != "deep" # the wall comes down where you stand
+	var breaking: bool = m == game.Mode.CAVE and game.cave.key() not in ["deep", "dex"] # the wall comes down where you stand
 	_hollow.visible = in_hollow or breaking
 	_hollow.scene = game.cave if breaking else null
 	_cave.visible = m == game.Mode.CAVE and not breaking
-	_forest.visible = not _hollow.visible and not _cave.visible and not testing
+	_dungeon.visible = delving_now
+	_forest.visible = not _hollow.visible and not _cave.visible and not testing and not delving_now
 	_logo.visible = m == game.Mode.TITLE
 	_version.visible = _logo.visible
 	_version.text = game.version_words()
@@ -128,8 +139,11 @@ func step(delta: float) -> void:
 		_report.text = "TOP SCREEN\n" + "\n".join(game.screen_report())
 	elif _hollow.visible:
 		_hollow.step(delta, game.now)
+	elif delving_now:
+		_dungeon.game = game
+		_dungeon.step(delta, game.now)
 	elif _cave.visible:
-		_cave.show_moment(game.cave.t, game.now)
+		_cave.show_moment(game.cave.t, game.now, game.cave.key())
 	else:
 		var moment: Array = game.moment()
 		_forest.show_moment(moment[0], moment[1], game.now)
@@ -139,4 +153,9 @@ func step(delta: float) -> void:
 		_caption.text = line
 	_caption.modulate.a = move_toward(_caption.modulate.a, 1.0 if line != "" else 0.0, delta * 2)
 	var named: bool = in_hollow and _hollow.here_for > 2.4 and _hollow.here_for < 7
+	if delving_now:
+		_place.text = "Floor %d" % game.dungeon.floor_no
+		named = game.mode_time > 0.3 and game.mode_time < 2.4
+	elif named:
+		_place.text = "Kindle Hollow"
 	_place.modulate.a = move_toward(_place.modulate.a, 1.0 if named else 0.0, delta / 1.2)

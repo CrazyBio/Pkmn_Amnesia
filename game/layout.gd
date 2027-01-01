@@ -7,23 +7,23 @@ const KINDLE := preload("res://game/kindle.gd")
 ## The ground it takes: half its width and depth, and how far the middle of that is above its foot.
 const ROOM := {
 	"home": [56, 26, 12], "house": [54, 26, 12], "table": [25, 11, 2], "chest": [18, 9, 2], "crate": [17, 9, 2], "stones": [30, 10, 2],
-	"bag": [20, 10, 2], "birdhouse": [18, 8, 1], "board": [31, 9, 1], "pot": [22, 9, 0], "bowl": [17, 8, 0], "bed": [21, 16, 0],
-	"hole": [19, 12, 0], "flower": [11, 7, 1], "torch": [6, 5, 0],
+	"bag": [20, 10, 2], "birdhouse": [18, 8, 1], "board": [31, 9, 1], "pot": [30, 10, 0], "bowl": [17, 8, 0], "bed": [21, 16, 0],
+	"hole": [19, 12, 0], "flower": [17, 10, 0], "torch": [6, 5, 0],
 }
 const NAMES := {
 	"home": "your house", "house": "the farmhouse", "table": "the crafting table", "chest": "the chest", "crate": "the farm crate", "stones": "the stone crate",
-	"bag": "the bag", "birdhouse": "the birdhouse", "board": "the notice board", "pot": "the cooking pot", "bowl": "a bowl", "bed": "a bed",
-	"hole": "a berry tree", "flower": "a flower", "torch": "a torch",
+	"bag": "the bag", "birdhouse": "the birdhouse", "board": "the notice board", "pot": "the cooking pot", "bowl": "a bowl", "bed": "a crop field",
+	"hole": "a berry plot", "flower": "a flower bed", "torch": "a torch",
 }
 ## What comes with a house the first time, and where it stands then. You can move it afterwards.
 const WITH := {
-	"home": {"table": Vector2(-54, 42), "chest": Vector2(48, 40)},
-	"house": {"crate": Vector2(51, 30)},
+	"home": {"table": Vector2(-60, 48), "chest": Vector2(54, 46)},
+	"house": {"crate": Vector2(60, 38)},
 }
 ## How many designs the player can choose from, for what has more than one. See designs.gd.
-const LOOKS := {"cottage": 3, "stonehouse": 3, "house": 3, "bag": 2, "table": 3, "crate": 2, "birdhouse": 2, "bed": 3}
+const LOOKS := {"cottage": 3, "stonehouse": 3, "house": 3, "bag": 2, "table": 3, "crate": 2, "birdhouse": 2, "bed": 3, "flower": 3}
 const TREE_ROOM := 14.0 # between a trunk and the ground that something takes
-const BY_ROAD := 10.0 # of a road may be taken by nothing else than its edge
+const TORCH_ROOM := 24.0 # between two torches
 
 
 static func looks(model: String) -> int:
@@ -40,7 +40,8 @@ static func number(key: String) -> int:
 
 static func box(key: String, at: Vector2) -> Rect2:
 	var room: Array = ROOM[kind(key)]
-	return Rect2(at.x - room[0], at.y - room[1] - room[2], room[0] * 2, room[1] * 2)
+	var big: float = KINDLE.BIG.get(kind(key), 1.0)
+	return Rect2(at.x - room[0] * big, at.y - (room[1] + room[2]) * big, room[0] * 2 * big, room[1] * 2 * big)
 
 
 ## Everything that stands in the hollow: {key: place}.
@@ -64,8 +65,11 @@ static func why_not(key: String, at: Vector2, farm: RefCounted, moving := false)
 	var others := everything(farm)
 	if moving:
 		others.erase(key)
+	var torch := kind(key) == "torch" # may stand on a road, but not beside another one
+	if torch and others.keys().any(func(other: String) -> bool: return kind(other) == "torch" and others[other].distance_to(at) < TORCH_ROOM):
+		return "There is a torch here already."
 	for one in boxes:
-		var why := _in_way(one, farm)
+		var why := _in_way(one, farm, torch)
 		if why != "":
 			return why
 		for other: String in others:
@@ -74,7 +78,7 @@ static func why_not(key: String, at: Vector2, farm: RefCounted, moving := false)
 	return ""
 
 
-static func _in_way(one: Rect2, farm: RefCounted) -> String:
+static func _in_way(one: Rect2, farm: RefCounted, on_roads := false) -> String:
 	for corner: Vector2 in [one.position, Vector2(one.end.x, one.position.y), one.end, Vector2(one.position.x, one.end.y)]:
 		if not in_land(corner):
 			return _edge(corner)
@@ -83,11 +87,11 @@ static func _in_way(one: Rect2, farm: RefCounted) -> String:
 	for b: Dictionary in KINDLE.bushes:
 		if one.intersects(Rect2(b.at - Vector2(25, 13), Vector2(50, 24))):
 			return "A berry bush is in the way."
-	for id: String in ["main"] + KINDLE.made_roads:
-		if _touches(one, KINDLE.road_line(id), (KINDLE.ROAD_HALF if id == "main" else KINDLE.NEW_ROAD_HALF) - 3):
+	for id: String in [] if on_roads else ["main"] + KINDLE.made_roads:
+		if _touches(one, KINDLE.road_line(id), KINDLE.ROAD_HALF - 3):
 			return "The road is in the way."
-	for line: PackedVector2Array in farm.plans.road:
-		if _touches(one, line, KINDLE.NEW_ROAD_HALF - 3):
+	for line: PackedVector2Array in [] if on_roads else farm.plans.road:
+		if _touches(one, line, KINDLE.ROAD_HALF - 3):
 			return "Your road plan runs here."
 	for line: PackedVector2Array in farm.ditches + farm.plans.ditch:
 		if _touches(one, line, 4):
@@ -142,10 +146,29 @@ static func under(p: Vector2, farm: RefCounted) -> String:
 	var best := ""
 	for key: String in all:
 		var room := box(key, all[key]).grow(7)
-		room = room.grow_side(SIDE_TOP, 34 if kind(key) in ["home", "house"] else 14) # you point at the thing, not at its foot
+		room = room.grow_side(SIDE_TOP, 42 if kind(key) in ["home", "house"] else 16) # you point at the thing, not at its foot
 		if room.has_point(p) and (best == "" or p.distance_to(all[key]) < p.distance_to(all[best])):
 			best = key
 	return best
+
+
+## What the remove tool would take away here: a field, a berry plot, a flower bed, "ditch:2" or "road:" and its name.
+static func removable(p: Vector2, farm: RefCounted) -> String:
+	var key := under(p, farm)
+	var on: int = farm.ditch_at(p)
+	if on >= 0 and KINDLE.gap_to_line(farm.ditches[on], p) < 9: # right on the water, even close to a field
+		return "ditch:%d" % on
+	if kind(key) in ["bed", "hole", "flower"]:
+		return key
+	if key != "":
+		return ""
+	var ditch: int = farm.ditch_at(p)
+	if ditch >= 0:
+		return "ditch:%d" % ditch
+	for id: String in KINDLE.made_roads:
+		if KINDLE.on_road(id, p):
+			return "road:" + id
+	return ""
 
 
 static func move(key: String, to: Vector2, farm: RefCounted) -> void:

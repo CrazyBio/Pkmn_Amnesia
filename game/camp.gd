@@ -10,17 +10,17 @@ const ITEMS := {
 	"wheat": {"name": "Wheat", "tab": "Food", "text": "From your farm. Birds like it."},
 	"stew": {"name": "Forest Stew", "tab": "Food", "text": "Put it in a bowl. Its smell brings rare Pokémon."},
 	"bread": {"name": "Berry Bread", "tab": "Food", "text": "Share it: everyone at work is faster for a day."},
-	"ration": {"name": "Trail Bundle", "tab": "Food", "text": "Food for the dungeons. It keeps until you can go there."},
-	"stick": {"name": "Sticks", "tab": "Crafting", "text": "Put them round the fire. Each one helps a Pokémon trust you."},
+	"ration": {"name": "Trail Bundle", "tab": "Food", "text": "For in a dungeon: everyone is well again, also who fainted."},
+	"stick": {"name": "Sticks", "tab": "Crafting", "text": "Put them round the fire. Each gives light and helps a Pokémon trust you, until it breaks."},
 	"log": {"name": "Logs", "tab": "Crafting", "text": "For crafting, at your bag or your crafting table."},
 	"stone": {"name": "Stones", "tab": "Crafting", "text": "For crafting, and for a house of stone."},
-	"torch": {"name": "Torches", "tab": "Crafting", "text": "Stand where you want the light and use one. A picks it up again."},
+	"torch": {"name": "Torches", "tab": "Crafting", "text": "Choose where each one stands. Beside it, A picks it up again."},
 	"plank": {"name": "Planks", "tab": "Crafting", "text": "For building. Treecko and Chimchar help with that."},
-	"oran_seed": {"name": "Oran Seeds", "tab": "Crafting", "text": "Grows a berry tree in a tree hole. You dig those once you have a farmhouse."},
-	"cheri_seed": {"name": "Cheri Seeds", "tab": "Crafting", "text": "Grows a berry tree in a tree hole. You dig those once you have a farmhouse."},
-	"lum_seed": {"name": "Lum Seeds", "tab": "Crafting", "text": "Grows a berry tree in a tree hole. You dig those once you have a farmhouse."},
-	"wheat_seed": {"name": "Wheat Seeds", "tab": "Crafting", "text": "From the deep woods. Sow them in the beds of your farm."},
-	"flower": {"name": "Flower Seeds", "tab": "Crafting", "text": "Plant them where you like, ten at most. Each one helps the farm."},
+	"oran_seed": {"name": "Oran Seeds", "tab": "Seeds", "text": "Grows a berry tree in a berry plot. You make those once you have a farmhouse."},
+	"cheri_seed": {"name": "Cheri Seeds", "tab": "Seeds", "text": "Grows a berry tree in a berry plot. You make those once you have a farmhouse."},
+	"lum_seed": {"name": "Lum Seeds", "tab": "Seeds", "text": "Grows a berry tree in a berry plot. You make those once you have a farmhouse."},
+	"wheat_seed": {"name": "Wheat Seeds", "tab": "Seeds", "text": "From the deep woods. Sow them in the crop fields of your farm."},
+	"flower": {"name": "Flower Seeds", "tab": "Seeds", "text": "A flower bed, where you like. The first ten help the farm and attract a bee."},
 	"bowl": {"name": "Bowl", "tab": "Crafting", "text": "Put it where you like and fill it with berries or wheat."},
 	"book": {"name": "Old book", "tab": "Crafting", "text": "Where to search, and what you can find there."},
 }
@@ -40,7 +40,7 @@ const RECIPES := {
 const MEALS := {
 	"stew": {"cost": {"oran": 3, "cheri": 3, "lum": 3}, "makes": 1, "text": "Brings rare Pokémon to a bowl. 3 of each berry."},
 	"bread": {"cost": {"wheat": 6, "oran": 2}, "makes": 1, "text": "Makes your workers faster. 6 wheat, 2 Oran."},
-	"ration": {"cost": {"wheat": 2, "cheri": 2, "lum": 2}, "makes": 1, "text": "For the dungeons. 2 wheat, 2 Cheri, 2 Lum."},
+	"ration": {"cost": {"wheat": 2, "cheri": 2, "lum": 2}, "makes": 1, "text": "Heals your team in a dungeon. 2 wheat, 2 Cheri, 2 Lum."},
 }
 const BERRIES := ["oran", "cheri", "lum"]
 const FOODS := BERRIES + ["wheat", "stew"] # what can go in a bowl
@@ -61,6 +61,7 @@ const PICKED := 3 # berries from one bush
 const REGROW := 60.0
 const BUSH_REGROWS := 10 # times that a bush grows back; after that it is gone, and the last berries bring a seed
 const MAX_STICKS := 5
+const STICK_LASTS := 300.0 # seconds; then one breaks, and the fire loses its part of the light
 const TRUST_PER_STICK := 0.1
 
 const BUSH_REACH := 58.0
@@ -74,6 +75,7 @@ const RIVER_REACH := 26.0
 
 var bag := {}
 var sticks := 0
+var stick_time := 0.0 # since the last one broke
 var bowls: Array[Dictionary] = [] # {food: "empty" or a berry, meal: how many of them}
 var pointless: Array = [] # foods that nobody new comes for; main.gd keeps this up to date
 var book := false # whether you have picked up the book
@@ -98,6 +100,7 @@ func load_from(save: Dictionary) -> void:
 		if count > 0:
 			bag[id] = count
 	sticks = clampi(int(save.sticks), 0, MAX_STICKS)
+	stick_time = clampf(float(save.get("stick_time", 0)), 0, STICK_LASTS)
 	book = save.book
 	picks = {}
 	for b: Dictionary in KINDLE.BUSHES:
@@ -112,6 +115,7 @@ func load_from(save: Dictionary) -> void:
 func store_in(save: Dictionary) -> void:
 	save.bag = bag.duplicate()
 	save.sticks = sticks
+	save.stick_time = snappedf(stick_time, 0.1)
 	save.book = book
 	save.picks = picks.duplicate()
 	save.bowls = bowls.duplicate(true)
@@ -254,8 +258,32 @@ func search(where: String, on: Variant = null) -> void:
 	target = on
 
 
+## The sticks burn up one by one. Returns what to tell the player, if anything.
+func _burn_down(delta: float) -> String:
+	if sticks == 0:
+		stick_time = 0.0
+		return ""
+	stick_time += delta
+	if stick_time < STICK_LASTS:
+		return ""
+	stick_time -= STICK_LASTS
+	sticks -= 1
+	return "The last stick breaks. The fire burns low." if sticks == 0 else "A stick in the fire breaks. %d of %d left." % [sticks, MAX_STICKS]
+
+
+## Seconds until the next stick breaks.
+func stick_left() -> float:
+	return STICK_LASTS - stick_time
+
+
 ## Returns what to tell the player, if anything.
 func step(delta: float, walking: bool) -> String:
+	var broke := _burn_down(delta)
+	var words := _go_on(delta, walking)
+	return broke if words == "" else words
+
+
+func _go_on(delta: float, walking: bool) -> String:
 	for id: String in bare.keys():
 		bare[id] -= delta
 		if bare[id] <= 0:

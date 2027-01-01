@@ -5,7 +5,7 @@ const RAND := preload("res://game/rand.gd")
 const SIZE := Vector2(1800, 1100)
 const CENTRE := Vector2(700, 560) # the campfire
 const CLEARING := Vector2(215, 160)
-const SOIL := Vector2(118, 78)
+const SOIL := Vector2(147.5, 97.5) # the circle round the fire
 const START := CENTRE + Vector2(-44, 34)
 const BOOK := CENTRE + Vector2(-14, 62) # lies there until you pick it up
 ## Where things stood before 0.15, when every place was fixed. Only the bag and the crate for stones still start there.
@@ -25,10 +25,12 @@ const SPOTS := {
 }
 ## What you can't walk through: [how far its middle is above its foot, radius].
 const SOLID := {
-	"bag": [0, 19], "birdhouse": [0, 9], "board": [0, 25], "pot": [0, 16], "home": [14, 52], "table": [0, 21], "chest": [0, 15],
+	"bag": [0, 19], "birdhouse": [0, 9], "board": [0, 25], "pot": [0, 22], "home": [14, 52], "table": [0, 21], "chest": [0, 15],
 	"stones": [0, 15], "house": [12, 52], "crate": [0, 15],
 }
-const YARD := Rect2(1184, 372, 170, 160) # nothing grows there
+## How much bigger than first drawn these are. designs.gd, the room they take and what you bump into all use it.
+const BIG := {"home": 1.25, "house": 1.25, "table": 1.2, "chest": 1.2, "crate": 1.2, "stones": 1.2, "pot": 1.2, "board": 1.2, "birdhouse": 1.2, "bowl": 1.2}
+const YARD := Rect2(1164, 356, 210, 176) # nothing grows there
 const MINE_X := 700.0 # the rock face
 const QUARRY := Rect2(MINE_X - 140, 100, 280, 130) # nor there
 const SPEED := 128.0 # on a dirt road
@@ -39,7 +41,7 @@ const GET_GOING := 0.16 # seconds to full speed
 const STOPPING := 0.1 # and back. A stick that passes through the middle lets go for less than that
 const TURN := 30.0 # radians a second. Turning costs no speed
 const ROAD_END := 1322.0
-const ROAD_HALF := 21.0
+const ROAD_HALF := 26.25 # every road is as wide as the first one
 const RIVER_HALF := 52.0
 const BUSHES := [
 	{"id": "oran", "at": Vector2(900, 532)},
@@ -52,12 +54,12 @@ const CELL := 100.0
 const SNAP_EVERY := 50.0 # this far off the road there is a chance to step on a twig
 const SNAP_CHANCE := 0.08
 
-const NEW_ROAD_HALF := 15.0
 
 static var spots := {"bag": SPOTS.bag, "stones": SPOTS.stones} # what stands in the hollow, and where
 static var bushes: Array = BUSHES # the ones that are still there
 static var made_roads: Array = [] # the names of the roads you drew; these two are set by farm.gd
 static var surface := {} # road -> "wood" or "stone"; the others are dirt. "main" is the one that was there already
+static var ring_stone := false # the circle round the fire is paved, set by town.gd
 static var _bounds := {}
 static var blocks: Array = [] # [place, radius] of berry trees and torches
 static var _felled := {}
@@ -244,11 +246,22 @@ static func gap_to_road(id: String, p: Vector2) -> float:
 
 ## Soil underfoot, with the roads you made.
 static func on_soil(p: Vector2, margin := 0.0) -> bool:
-	return on_first_soil(p, margin) or made_roads.any(func(id: String) -> bool: return gap_to_road(id, p) < NEW_ROAD_HALF + margin)
+	return on_first_soil(p, margin) or made_roads.any(func(id: String) -> bool: return gap_to_road(id, p) < ROAD_HALF + margin)
+
+
+## How far it is to the edge of the nearest road or the circle round the fire; 0 when you are on it.
+static func off_road(p: Vector2) -> float:
+	var from_ring := (p - CENTRE).length() * (1 - 1 / maxf(((p - CENTRE) / SOIL).length(), 1))
+	var best := minf(from_ring, road_gap(p) - ROAD_HALF)
+	for id: String in made_roads:
+		best = minf(best, gap_to_line(road_line(id), p) - ROAD_HALF)
+	return maxf(best, 0)
 
 
 ## How fast you walk here, as a part of SPEED.
 static func ground(p: Vector2) -> float:
+	if ring_stone and in_ring(p):
+		return PACE.stone
 	var best := 1.0 if on_first_soil(p) else ON_GRASS
 	for id: String in ["main"] + made_roads:
 		if best < PACE[surface.get(id, "dirt")] and on_road(id, p):
@@ -260,7 +273,7 @@ static func ground(p: Vector2) -> float:
 static func on_road(id: String, p: Vector2) -> bool:
 	if in_ring(p, -4):
 		return false
-	return p.x > CENTRE.x and road_gap(p) < ROAD_HALF if id == "main" else gap_to_road(id, p) < NEW_ROAD_HALF
+	return p.x > CENTRE.x and road_gap(p) < ROAD_HALF if id == "main" else gap_to_road(id, p) < ROAD_HALF
 
 
 static func in_ring(p: Vector2, margin := 0.0) -> bool:
@@ -290,7 +303,8 @@ static func keep_off(p: Vector2) -> Vector2:
 	p = _push(p, CENTRE + Vector2(0, 4), FIRE_R)
 	for id: String in spots:
 		if SOLID.has(id):
-			p = _push(p, spots[id] - Vector2(0, SOLID[id][0]), SOLID[id][1])
+			var big: float = BIG.get(id, 1.0)
+			p = _push(p, spots[id] - Vector2(0, SOLID[id][0] * big), SOLID[id][1] * big)
 	for b: Dictionary in bushes:
 		p = _push(p, b.at, 25)
 	for b: Array in blocks:

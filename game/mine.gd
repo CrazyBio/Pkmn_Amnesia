@@ -123,5 +123,5 @@ func actions(player: Vector2) -> Array:
 	if absf(x) < MIDDLE and cracked():
 		return [{"id": "crack", "label": "Touch the crack"}]
 	if absf(x) < MIDDLE and open:
-		return [{"id": "cave", "label": "Look into the cave"}]
+		return [{"id": "cave", "label": "Enter the dungeon"}]
 	return [{"id": "mine", "label": "Mine here"}]

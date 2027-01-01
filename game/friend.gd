@@ -12,6 +12,8 @@ const EDGE := KINDLE.CENTRE + Vector2(-115, -82)
 const BESIDE := 40.0
 const SHY := [Phase.ARRIVING, Phase.WATCHING, Phase.CREEPING, Phase.EATING]
 const HINT_EVERY := 18.0
+const WANDER := 64.0 # units a second
+const FURTHEST := 580.0 # ten metres from a road, with FARM.METRE units in each
 
 var phase: Phase = Phase.HIDDEN
 var time := 0.0 # in this phase
@@ -20,11 +22,15 @@ var heading := Vector2.DOWN
 var moving := false
 var fright := 0.0 # runs away at 1
 var berries: Variant = null # a Vector2 once they are on the ground
+var dice := RandomNumberGenerator.new()
 
 var _lines: Array = [] # [text, seconds left]
 var _was_moving := false
 var _side := -1.0 # of you
 var _pace := 0.0
+var _goal := KINDLE.START
+var _rest := 4.0 # seconds that it still sits
+var _stuck := 0.0
 
 
 ## Already a friend: starts beside you.
@@ -112,7 +118,7 @@ func step(delta: float, player: Vector2, walking: bool) -> bool:
 				_lines.append(["Eevee. You know its name, and not why.", 6.0])
 				return true
 		Phase.FRIEND:
-			_follow(player, delta)
+			_wander(player, delta)
 		Phase.FLEEING:
 			if _move(DARK, 170, delta) and time > 5:
 				_go(Phase.ARRIVING)
@@ -156,6 +162,34 @@ func _follow(player: Vector2, delta: float) -> bool:
 	_pace = move_toward(_pace, clampf(gap * 2.6, 30, 190), 700 * delta)
 	_move(spot, _pace, delta)
 	return false
+
+
+## Walks about in the hollow by itself, a while here and a while there. It looks up when you come near.
+func _wander(player: Vector2, delta: float) -> void:
+	if _rest > 0:
+		_rest -= delta
+		if at.distance_to(player) < 70:
+			_look_at(player)
+		if _rest <= 0:
+			_goal = _somewhere()
+			_stuck = 0.0
+		return
+	var was := at
+	var there := _move(_goal, WANDER, delta)
+	_stuck = _stuck + delta if at.distance_to(was) < WANDER * delta * 0.3 else 0.0
+	if there or _stuck > 0.4:
+		moving = false
+		_rest = dice.randf_range(2, 8)
+
+
+## A place to go to, mostly near a road, and with the whole way there less than FURTHEST from one.
+func _somewhere() -> Vector2:
+	for i in 24:
+		var to := KINDLE.inside(KINDLE.keep_off(KINDLE.inside(at + Vector2.from_angle(dice.randf() * TAU) * dice.randf_range(70, 380))))
+		var near := 30 + pow(dice.randf(), 2) * (FURTHEST - 130)
+		if [0.34, 0.67, 1.0].all(func(k: float) -> bool: return KINDLE.off_road(at.lerp(to, k)) < (near if k == 1.0 else FURTHEST - 100)):
+			return to
+	return KINDLE.START
 
 
 func _look_at(p: Vector2) -> void:

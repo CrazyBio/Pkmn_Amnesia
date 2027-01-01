@@ -25,6 +25,8 @@ const HOME := preload("res://game/home.gd")
 const MINE := preload("res://game/mine.gd")
 const WILD := preload("res://game/wild.gd")
 const CAVE := preload("res://game/cave.gd")
+const DEX := preload("res://game/dex.gd")
+const DUNGEON := preload("res://game/dungeon.gd")
 const TOWN := preload("res://game/town.gd")
 const BOARD := preload("res://game/board.gd")
 const LAYOUT := preload("res://game/layout.gd")
@@ -43,7 +45,8 @@ func check(ok: bool, label: String) -> void:
 ## All of it, or only the parts named after --, so parts can run side by side.
 func _init() -> void:
 	var parts := ["randomness", "cutscene", "naming", "land", "walking", "befriending", "searching", "crafting", "luring", "scavenging", "overlays", "clearing", "regrowing", "paving", "building", "torches", "growing", "helping",
-		"saves", "packs", "drawing", "sprites", "walkers", "planted_feet", "even_time", "learning", "daylight", "own_house", "mining", "wild_ones", "old_farms", "notes", "cooking", "bowls", "placing", "reading", "designing"]
+		"saves", "packs", "drawing", "sprites", "walkers", "planted_feet", "even_time", "learning", "daylight", "own_house", "mining", "wild_ones", "old_farms", "notes", "cooking", "bowls", "placing", "reading", "designing",
+		"burning_down", "stone_circle", "snapping", "removing", "station", "wandering", "pokedex", "many_flowers", "road_steps", "dungeon_floors", "dungeon_turns", "dungeon_balance"]
 	var only := OS.get_cmdline_user_args()
 	for part: String in only if not only.is_empty() else PackedStringArray(parts):
 		if part not in parts:
@@ -257,14 +260,7 @@ func befriending() -> void:
 	var took := wait_for(f, FRIEND.Phase.FRIEND, KINDLE.START)
 	check(took > 6 and took < 30, "keeping still makes a friend, took %.1f s" % took)
 	check(f.line() != "" and f.berries == null, "it has eaten, and there are words for it")
-	# It keeps up through the forest.
-	var k := KINDLE.new()
-	for spot: Vector2 in [Vector2(900, 580), Vector2(1200, 540), Vector2(1100, 800), Vector2(600, 850), Vector2(300, 500), Vector2(500, 250), KINDLE.START]:
-		k.goal = spot
-		for s in 1500:
-			k.walk(Vector2.ZERO, 1 / 60.0)
-			f.step(1 / 60.0, k.at, k.walking)
-		check(f.at.distance_to(k.at) < 70, "it follows towards %s, %.0f away" % [spot, f.at.distance_to(k.at)])
+
 	# Walking around it scares it off, it returns, and the berries are still there.
 	for off: Vector2 in [Vector2(-44, 34), Vector2(0, 80), Vector2(60, -20), Vector2(0, -70), Vector2(-60, -40)]:
 		var spot := KINDLE.CENTRE + off
@@ -593,10 +589,15 @@ func overlays() -> void:
 	for id: String in ["oran", "cheri", "lum", "stick", "stone"]:
 		c.add(id, 2)
 	m.show_bag(false)
-	check(m.tabs() == ["Food", "Crafting"] and m.entries(c, [], FARM.new()) == ["oran", "cheri", "lum"], "berries are in the Food tab")
+	check(m.tabs() == ["Food", "Seeds", "Crafting"] and m.entries(c, [], FARM.new()) == ["oran", "cheri", "lum"], "berries are in the Food tab")
+	m.turn(1)
+	check(m.entries(c, [], FARM.new()).is_empty(), "no seeds yet")
+	for id: String in ["oran_seed", "wheat_seed", "flower"]:
+		c.add(id, 1)
+	check(m.entries(c, [], FARM.new()) == ["oran_seed", "wheat_seed", "flower"], "seeds have their own tab")
 	m.turn(1)
 	check(m.entries(c, [], FARM.new()) == ["stick", "stone"], "sticks and stones are in the Crafting tab")
-	m.show_bag(true, 2)
+	m.show_bag(true, 3)
 	check(m.entries(c, [], FARM.new()) == ["make_bowl", "make_torch", "make_plank", "make_stick"], "the bag by the fire can craft")
 	# The D-pad reaches the tabs and every cell, and the chosen one is always on show.
 	m.show("party")
@@ -755,8 +756,9 @@ func paving() -> void:
 	check(worst < 0.42, "a jerk of %.2f" % worst)
 	c.bag = {}
 	var goes: int = f.cost_of("lane", "stone").stone
+	var wood: int = f.cost_of("lane", "wood").log
 	f.remove_road("lane", c)
-	check(c.bag == {"stone": goes} and not f.lines.has("lane"), "a road that goes gives back its stones")
+	check(c.bag == {"log": wood, "stone": goes} and not f.lines.has("lane"), "a road that goes gives back its wood and stones")
 	var save := SAVE.fresh()
 	f.store_in(save)
 	save = SAVE.migrate(JSON.parse_string(JSON.stringify(save)))
@@ -854,7 +856,7 @@ func building() -> void:
 	LAYOUT.move("bed:0", Vector2(1100, 560), f)
 	check(not f.irrigated(0), "a bed that moves away is dry")
 	check(f.ditch_at(Vector2(1250, 905)) >= 0 and f.ditch_at(Vector2(600, 700)) < 0, "you can find it again")
-	f.fill_ditch(f.ditch_at(Vector2(1250, 905)))
+	f.fill_ditch(f.ditch_at(Vector2(1250, 905)), c)
 	check(f.ditches.size() == 1, "and fill it in")
 	start_over()
 
@@ -958,6 +960,13 @@ func own_house() -> void:
 	h.load_from(SAVE.fresh())
 	var c := CAMP.new()
 	var here := KINDLE.SPOTS.home + Vector2(0, -18) as Vector2
+	if LAYOUT.why_not("home", here, f) != "": # the nearest place that is free
+		for i in 400:
+			var at := here + Vector2.from_angle(i * 0.7) * i * 0.4
+			if LAYOUT.why_not("home", at, f) == "":
+				print("a house fits %.0f units from where it was" % at.distance_to(here))
+				here = at.round()
+				break
 	c.bag = {"stick": 39}
 	check(h.needs(c, KINDLE.START) != "", "39 sticks are too few")
 	check(KINDLE.bench() == KINDLE.SPOTS.bag, "the bag is by the fire")
@@ -1062,7 +1071,7 @@ func mining() -> void:
 		seconds += 1 / 60.0
 		if s.caption() != "" and (seen.is_empty() or seen[-1] != s.caption()):
 			seen.append(s.caption())
-	check(seen.size() == 6 and absf(seconds - 28.5) < 0.5, "all 6 lines in %.1f seconds, got %s" % [seconds, seen])
+	check(seen.size() == 9 and absf(seconds - 41.5) < 0.5 and seen[-1].contains("Pokédex"), "all 9 lines in %.1f seconds, got %s" % [seconds, seen])
 	s = CAVE.new()
 	for i in 30:
 		s.next_line()
@@ -1087,7 +1096,7 @@ func wild_ones() -> void:
 	check(here.normal.draws(f, false) and here.rock.draws(f, true), "wheat the normal ones, the cave the rocks")
 	for at: Vector2 in SAVE.OLD_FLOWERS:
 		f.flowers.append(at)
-	for want: Array in [["bug", 0.05], ["normal", 0.05], ["rock", 0.05], ["bee", 0.01]]:
+	for want: Array in [["bug", 0.05], ["normal", 0.05], ["rock", 0.05], ["bee", 0.1]]:
 		var w: RefCounted = here[want[0]]
 		var came := 0
 		var who := {}
@@ -1103,7 +1112,10 @@ func wild_ones() -> void:
 			w.phase = WILD.Phase.NONE
 			check(w.step(15.0, f, true, c, KINDLE.START, WILD.KINDS[want[0]]) != "came", "never one you have")
 	f.flowers = [SAVE.OLD_FLOWERS[3]] as Array[Vector2]
-	check(is_equal_approx(here.bee.chance(f), 0.001), "0.1% for a single flower")
+	check(is_equal_approx(here.bee.chance(f), 0.01), "1% for a single flower")
+	for i in 30:
+		f.flowers.append(Vector2(300 + i * 20, 900))
+	check(is_equal_approx(here.bee.chance(f), 0.1), "and never more than 10%")
 	# It comes to where the trees are now.
 	LAYOUT.move("hole:8", Vector2(1100, 560), f)
 	here.bug.look_round(f)
@@ -1292,9 +1304,9 @@ func old_farms() -> void:
 	check(f.lines.keys() == ["farm", "lane", "door"] and f.surface == {"main": "stone"} and f.house and KINDLE.ground(Vector2(1036, 778)) == 1, "the roads and the house stand")
 	check(f.plans.road.size() == 1 and KINDLE.gap_to_line(f.plans.road[0], Vector2(694, 425)) < 6, "a road that was pointed out is a plan now")
 	check(KINDLE.trees().all(func(t: Dictionary) -> bool: return KINDLE.gap_to_line(f.lines.farm, t.at) > 15), "with nothing in the way")
-	check(f.plots.size() == 12 and f.plots[0].what == "oran" and f.plots[9].what == "oran" and f.plots[11].what == "" and f.is_tree(4) and not f.is_tree(3), "what grew still grows")
-	check(c.count("oran_seed") == 4, "the four beds too many give their seeds back, got %s" % c.bag)
-	check(range(4).all(f.irrigated), "the channel waters all four beds, got %s" % [range(4).filter(f.irrigated)])
+	check(f.plots.size() == 16 and f.plots[0].what == "oran" and f.plots[13].what == "oran" and f.plots[15].what == "" and f.is_tree(8) and not f.is_tree(7), "what grew still grows")
+	check(c.count("oran_seed") == 0, "all eight beds stay, got %s" % c.bag)
+	check(range(4).all(f.irrigated), "the channel waters the beds beside it, got %s" % [range(8).filter(f.irrigated)])
 	check(f.flowers == [Vector2(800, 614), Vector2(1230, 1040)], "flowers stand where they stood, got %s" % [f.flowers])
 	for id: String in ["house", "crate", "birdhouse", "bag", "bowl0", "stones"]:
 		check(KINDLE.spots.get(id) == KINDLE.SPOTS[id], id + " is where it was")
@@ -1310,7 +1322,7 @@ func old_farms() -> void:
 	KINDLE.store_spots(again)
 	var was := KINDLE.spots.duplicate()
 	var back := start_over(SAVE.migrate(JSON.parse_string(JSON.stringify(again))))
-	check(KINDLE.spots == was and back.lines.keys() == f.lines.keys() and back.plots.size() == 12 and back.ditches.size() == 1 and back.hands.size() == 1, "all of it survives a save")
+	check(KINDLE.spots == was and back.lines.keys() == f.lines.keys() and back.plots.size() == 16 and back.ditches.size() == 1 and back.hands.size() == 1, "all of it survives a save")
 	start_over()
 
 
@@ -1372,15 +1384,15 @@ func growing() -> void:
 	print("wheat gives two seeds %.1f%% of the time" % (two / 200.0))
 	check(absf(two / 20000.0 - 0.1) < 0.01, "two seeds in 10% of the harvests")
 	# A berry tree stays and fruits five more times. The last harvest brings a seed, and then it is gone.
-	f.plant(4, "lum")
+	f.plant(8, "lum")
 	for i in 3:
-		check(not f.ripe(4), "not yet")
-		f.water(4)
+		check(not f.ripe(8), "not yet")
+		f.water(8)
 		f.step(151, KINDLE.START)
-	check(KINDLE.blocks.any(func(b: Array) -> bool: return b[0] == f.place(4)), "you walk round a berry tree")
+	check(KINDLE.blocks.any(func(b: Array) -> bool: return b[0] == f.place(8)), "you walk round a berry tree")
 	for harvest in 6:
-		check(f.ripe(4) and f.plots[4].what == "lum", "it has fruit, time %d" % (harvest + 1))
-		var got := f.reap(4)
+		check(f.ripe(8) and f.plots[8].what == "lum", "it has fruit, time %d" % (harvest + 1))
+		var got := f.reap(8)
 		check(got.lum == 8 and (harvest < 5 or got.get("lum_seed", 0) == 1), "eight berries, got %s" % got)
 		if harvest < 5:
 			if harvest == 2: # a save remembers how far it is
@@ -1388,10 +1400,10 @@ func growing() -> void:
 				f.store_in(half_way)
 				var later := FARM.new()
 				later.load_from(JSON.parse_string(JSON.stringify(half_way)))
-				check(later.fruits_left(4) == 2, "two more after the next, got %d" % later.fruits_left(4))
-			f.water(4)
+				check(later.fruits_left(8) == 2, "two more after the next, got %d" % later.fruits_left(8))
+			f.water(8)
 			f.step(151, KINDLE.START)
-	check(f.plots[4].what == "" and f.fruits_left(4) == 5 and not KINDLE.blocks.any(func(b: Array) -> bool: return b[0] == f.place(4)), "after six harvests the hole is empty")
+	check(f.plots[8].what == "" and f.fruits_left(8) == 5 and not KINDLE.blocks.any(func(b: Array) -> bool: return b[0] == f.place(8)), "after six harvests the hole is empty")
 	f.ditches = [PackedVector2Array([Vector2(1390, 899), Vector2(1080, 899)])]
 	f.tell_land()
 	f.plant(0, "oran")
@@ -1414,17 +1426,17 @@ func helping() -> void:
 	f.assign(3, party)
 	f.assign(2, party)
 	check(f.hands.size() == 2 and party.size() == 5, "and they come back")
-	for i in range(4, 12):
+	for i in range(8, 16):
 		f.plant(i, "cheri")
 	for i in 30 * 1800:
 		f.step(1 / 30.0, KINDLE.START)
 	print("half an hour with one of each: %s in the crate" % [f.crate])
 	check(f.crate.get("cheri", 0) >= 200, "they keep the farm going by themselves")
-	check(range(4, 12).all(func(i: int) -> bool: return f.plots[i].what == "cheri"), "a tree that is done is planted again with its last seed")
+	check(range(8, 16).all(func(i: int) -> bool: return f.plots[i].what == "cheri"), "a tree that is done is planted again with its last seed")
 	check(f.crate.cheri_seed >= 0, "no seed is used twice")
 	check(f.earned.count("harvest") * 8 == f.crate.cheri, "what they harvest counts")
 	f.crate = {}
-	for i in 12:
+	for i in 16:
 		f.clear_plot(i)
 		if i < 4:
 			f.plant(i, "wheat")
@@ -1712,11 +1724,438 @@ func placing() -> void:
 	var was := f.place(3)
 	LAYOUT.move("bed:3", Vector2(1100, 560), f)
 	check(f.place(3) == Vector2(1100, 560) and f.plots[3].what == "wheat" and f.actions(was, c, []).filter(func(a: Dictionary) -> bool: return a.get("plot", -1) == 3).is_empty(), "a bed moves with what grows in it")
-	check(f.how_many_plots("hole") == 8 and f.how_many_plots("bed") == 4 and FARM.MOST == {"bed": 4, "hole": 9}, "four beds, and room for a ninth tree")
+	check(f.how_many_plots("hole") == 8 and f.how_many_plots("bed") == 8 and FARM.MOST == {"bed": 8, "hole": 9}, "eight fields, and room for a ninth tree")
 	# Whoever stands where something comes is moved aside, never into something else.
 	for key: String in KINDLE.spots:
 		var aside := KINDLE.keep_off(KINDLE.spots[key])
 		check(KINDLE.keep_off(aside).distance_to(aside) < 30, "you get out of " + key)
+	start_over()
+
+
+## A stick breaks every five minutes, and takes its part of the trust and the light with it.
+func burning_down() -> void:
+	var c := CAMP.new()
+	c.add("stick", 9)
+	for i in 5:
+		c.add_stick()
+	check(c.step(299, false) == "" and c.sticks == 5, "nothing breaks in the first 299 seconds")
+	check(c.step(2, false).contains("4 of 5") and c.sticks == 4 and is_equal_approx(c.trust(), 0.4), "then one does, 20% less")
+	check(absf(c.stick_left() - 299) < 0.01, "and the next has five minutes again")
+	var save := SAVE.fresh()
+	c.store_in(save)
+	var back := CAMP.new()
+	back.load_from(JSON.parse_string(JSON.stringify(save)))
+	check(back.sticks == 4 and absf(back.stick_time - c.stick_time) < 0.11, "a save remembers how far it has burnt")
+	for i in 4 * 300 + 5:
+		c.step(1, false)
+	check(c.sticks == 0 and c.trust() == 0, "after twenty minutes more the fire has none")
+	c.step(1000, false)
+	c.add_stick()
+	check(c.step(299, false) == "" and c.sticks == 1, "a new stick lasts its full time")
+	c.search("river")
+	check(c.step(2, true) == "You stop." and c.sticks == 0, "it also breaks while you are busy")
+
+
+## The circle round the fire: a quarter bigger, and paved only after the trimming.
+func stone_circle() -> void:
+	check(KINDLE.SOIL.is_equal_approx(Vector2(118, 78) * 1.25) and is_equal_approx(KINDLE.ROAD_HALF, 21 * 1.25), "the circle and the road are 25% bigger")
+	start_over()
+	var t := TOWN.new()
+	t.load_from(SAVE.fresh())
+	var c := CAMP.new()
+	var here := KINDLE.CENTRE + Vector2(-120, 20)
+	check(t.to_improve() == ["trim"] and KINDLE.ground(here) == 1.0, "first only the trimming")
+	check(t.needs("trim", c) != "", "it takes stones")
+	c.add("stone", 80)
+	t.build("trim", c)
+	check(t.to_improve() == ["ring"] and c.count("stone") == 60, "then the circle")
+	t.build("ring", c)
+	check(t.to_improve().is_empty() and c.count("stone") == 0 and KINDLE.ground(here) == KINDLE.PACE.stone, "you walk on it as on a stone road")
+	var save := SAVE.fresh()
+	t.store_in(save)
+	KINDLE.ring_stone = false
+	var back := TOWN.new()
+	back.load_from(JSON.parse_string(JSON.stringify(save)))
+	check(back.works == ["trim", "ring"] and KINDLE.ring_stone, "it is saved")
+	back.load_from(SAVE.fresh())
+	check(not KINDLE.ring_stone, "and a new game starts with soil")
+
+
+## Ends of roads and channels join what is near.
+func snapping() -> void:
+	var f := start_over()
+	var d := DRAFT.new()
+	var main := Vector2(1000, KINDLE.road_y(1000))
+	var joined := d.snap_at(main + Vector2(0, 44), f)
+	check(KINDLE.gap_to_line(KINDLE.road_line("main"), joined) < 1, "a road joins the main road from 44 units away, at %s" % joined)
+	check(d.snap_at(main + Vector2(0, 90), f) == Vector2.INF, "but not from 90")
+	var ring := d.snap_at(KINDLE.CENTRE + Vector2(-170, 0), f)
+	check(ring != Vector2.INF and KINDLE.in_ring(ring), "and the circle round the fire, at %s" % ring)
+	var one: Array = [Vector2(300, 900), Vector2(360, 900), Vector2(440, 900)]
+	f.add_plan("road", PackedVector2Array(one))
+	check(d.snap_at(Vector2(465, 915), f) == one[2], "a planned road is joined at its end")
+	check(d.snap_at(Vector2(370, 935), f).distance_to(Vector2(370, 900)) < 1, "or in the middle")
+	f.add_plan("road", PackedVector2Array([Vector2(300, 700), Vector2(440, 700)]))
+	var drawn := stroke(f, "road", [Vector2(462, 890), Vector2(462, 800), Vector2(462, 718)])
+	check(drawn.why != "" or f.plans.road[-1][0] == one[2] and f.plans.road[-1][-1] == Vector2(440, 700), "both ends of a stroke snap, got %s to %s" % [f.plans.road[-1][0], f.plans.road[-1][-1]])
+	check(DESIGNS.goes_on(one, [Vector2(440, 900), Vector2(500, 905), Vector2(560, 910)]) and not DESIGNS.goes_on(one, [Vector2(440, 900), Vector2(440, 960)]) and not DESIGNS.goes_on(one, [Vector2(360, 900), Vector2(360, 960)]), "paving runs on where two roads meet end to end, not round a corner")
+	# Every road is as wide as the main one.
+	f.cancel_plan("road")
+	f.add_plan("road", PackedVector2Array(one))
+	f.build_roads()
+	check(KINDLE.ground(Vector2(360, 900 + 25)) == 1.0 and KINDLE.ground(Vector2(360, 900 + 28)) < 1.0, "a new road is as wide as the first")
+	# Channels: to the river, and to each other.
+	d.kind = "ditch"
+	var bank := KINDLE.river_x(900) - KINDLE.RIVER_HALF
+	check(d.snap_at(Vector2(bank - 50, 900), f).x > bank, "a channel joins the river from 50 units away")
+	f.ditches.append(PackedVector2Array([Vector2(1100, 950), Vector2(1200, 950)]))
+	check(d.snap_at(Vector2(1085, 975), f) == Vector2(1100, 950), "and the end of another channel")
+	start_over()
+
+
+## Fields, berry plots, flower beds, channels and roads can go again.
+func removing() -> void:
+	var f := old_town()
+	var c := CAMP.new()
+	var party := [7, 1]
+	f.assign(0, party)
+	f.assign(1, party)
+	f.plant(2, "wheat")
+	f.step(0.1, KINDLE.START)
+	check(f.hands.any(func(h: Dictionary) -> bool: return h.job == 2), "one goes to water the field")
+	check(LAYOUT.removable(f.place(2), f) == "bed:2", "you point at the field")
+	var next := f.place(3)
+	f.remove_plot(2, c)
+	check(f.how_many_plots("bed") == 7 and f.place(2) == next and c.bag == {"wheat_seed": 1}, "the field is gone and its seed is back")
+	check(f.hands.all(func(h: Dictionary) -> bool: return h.job == -1), "nobody works on it any more")
+	f.step(0.1, KINDLE.START)
+	f.plant(7, "lum")
+	f.plots[7].stage = FARM.TREE_CYCLES
+	var tree := f.place(7)
+	check(KINDLE.blocks.any(func(b: Array) -> bool: return b[0] == tree), "the tree stands")
+	f.remove_plot(7, c)
+	check(c.count("lum") == 8 and c.count("lum_seed") == 1 and not KINDLE.blocks.any(func(b: Array) -> bool: return b[0] == tree), "a berry plot too, with its harvest")
+	for i in 600:
+		f.step(1, KINDLE.START)
+	check(true, "the workers go on")
+	c.bag = {}
+	f.ditches = [PackedVector2Array([Vector2(1390, 899), Vector2(1216, 899)])]
+	f.tell_land()
+	check(LAYOUT.removable(Vector2(1300, 904), f) == "ditch:0", "you point at the channel")
+	f.fill_ditch(0, c)
+	check(f.ditches.is_empty() and c.bag == {"stick": 30, "log": 15} and not range(f.plots.size()).any(f.irrigated), "three metres come back, got %s" % c.bag)
+	check(LAYOUT.removable(Vector2(1036, 778), f).begins_with("road:"), "you point at a road")
+	for stays: Vector2 in [KINDLE.spot("house") + Vector2(0, -20), Vector2(840, KINDLE.road_y(840))]:
+		check(LAYOUT.removable(stays, f) == "", "a house and the main road stay, got '%s' at %s" % [LAYOUT.removable(stays, f), stays])
+	c.bag = {"flower": 1}
+	f.put_flower(Vector2(400, 900), c, 2)
+	check(LAYOUT.removable(Vector2(400, 898), f) == "flower:%d" % (f.flowers.size() - 1), "you point at the flowers")
+	f.remove_flower(f.flowers.size() - 1, c)
+	check(c.bag == {"flower": 1}, "and their seed comes back")
+	start_over()
+
+
+## The cooking station: a fire Pokémon cooks what is in the chest.
+func station() -> void:
+	LAYOUT.put("pot", Vector2(500, 760), start_over())
+	var t := TOWN.new()
+	var c := CAMP.new()
+	t.load_from(SAVE.fresh())
+	check("station" not in t.to_improve(), "no station without a pot")
+	c.bag = {"stone": 45, "stick": 6, "plank": 12}
+	t.build("pot", c)
+	check("station" in t.to_improve() and t.needs("station", c) == "", "the pot can become one")
+	t.build("station", c)
+	check(t.has_station() and c.bag.is_empty() and t.actions(KINDLE.spot("pot") + Vector2(0, 30))[0].label == "Cooking station", "it takes stones and planks")
+	c.bag = {"wheat": 13, "oran": 5, "cheri": 1, "stick": 4}
+	t.choose("bread")
+	check(not t.start()[0], "nobody cooks yet")
+	var party := [133, 7, 4, 155]
+	check(TOWN.eligible(party) == [4, 155], "only fire Pokémon can")
+	t.assign(0, party)
+	check(t.cook == 4 and party == [133, 7, 155], "Charmander goes")
+	t.assign(1, party)
+	check(t.cook == 155 and party == [133, 7, 4], "there is room for one: Cyndaquil takes its place")
+	check(not t.start()[0], "the chest is empty")
+	t.move("wheat", c, false)
+	t.move("oran", c, false)
+	check(t.pantry == {"wheat": 13, "oran": 5} and t.enough_for("bread") == 2 and t.enough_for("stew") == 0, "enough for two loaves")
+	t.change_amount(5)
+	check(not t.start()[0] and t.amount == 6, "not for six")
+	t.change_amount(-4)
+	check(t.start()[0] and t.cooking() and not t.choose("stew")[0] and not t.change_amount(1)[0], "two it is, and the order stays")
+	var said := []
+	var seconds := 0
+	while t.cooking() and seconds < 100:
+		var words := t.cook_on(1, {})
+		if words != "":
+			said.append(words)
+		seconds += 1
+		if seconds == 25: # a save goes on where it was
+			var save := SAVE.fresh()
+			t.store_in(save)
+			t.load_from(JSON.parse_string(JSON.stringify(save)))
+	check(seconds == 40 and t.pantry == {"wheat": 1, "oran": 1, "bread": 2}, "two loaves in 40 seconds, got %s in %d" % [t.pantry, seconds])
+	check(said.size() == 1 and said[0].contains("2 Berry Bread"), "and you hear about it: %s" % [said])
+	t.move("bread", c, true)
+	check(c.count("bread") == 2, "you take them out")
+	# Someone empties the chest halfway.
+	t.pantry = {"wheat": 12, "oran": 4}
+	t.start()
+	t.cook_on(21, {})
+	t.pantry.erase("wheat")
+	check(t.cook_on(1, {}).contains("empty") and not t.cooking(), "without food it stops")
+	t.assign(0, party)
+	check(t.cook == 0 and 155 in party, "and the cook comes back")
+	# The menu.
+	var m := MENU.new()
+	m.show("station")
+	check(m.tabs() == ["Cook", "Chest", "Bag", "Helper"] and m.entries(c, party, FARM.new(), {}, null, t).size() == 7, "four tabs")
+	c.bag = {"wheat": 1, "stick": 3}
+	m.turn(2)
+	check(m.entries(c, party, FARM.new(), {}, null, t) == ["wheat"], "only food goes in")
+	m.turn(1)
+	check(m.entries(c, party, FARM.new(), {}, null, t) == [4, 155], "and the helpers")
+
+
+## Eevee walks about by itself, never more than ten metres from a road.
+func wandering() -> void:
+	old_town()
+	check(is_equal_approx(FRIEND.FURTHEST, FARM.METRE * 10), "ten metres")
+	var f := FRIEND.new()
+	f.dice.seed = 4
+	f.join(KINDLE.START)
+	var furthest := 0.0
+	var box := Rect2(f.at, Vector2.ZERO)
+	var walked := 0.0
+	var stands := 0
+	var steps := 20 * 60 * 20 # twenty minutes
+	for i in steps:
+		var was := f.at
+		f.step(1 / 20.0, KINDLE.START, false)
+		walked += was.distance_to(f.at)
+		stands += int(not f.moving)
+		box = box.expand(f.at)
+		if i % 10 == 0:
+			furthest = maxf(furthest, KINDLE.off_road(f.at))
+			check(KINDLE.inside(f.at).distance_to(f.at) < 1, "it stays on the land")
+	print("Eevee in 20 minutes: %.0f units, %.0f%% of the time still, %.0f from a road at most, over %s" % [walked, stands * 100.0 / steps, furthest, box.size])
+	check(furthest <= FRIEND.FURTHEST, "ten metres from a road at most")
+	check(box.size.x > 500 and box.size.y > 300 and walked > 15000, "it sees a lot of the land")
+	start_over()
+
+
+func pokedex() -> void:
+	var all := DEX.all()
+	check(all.size() == LURE.NAMES.size() and all.size() > 40 and all[0] == 1 and all[-1] == 570, "everyone is in it, in order: %d" % all.size())
+	var ways := {}
+	for dex: int in all:
+		check(DEX.hint(dex) != "", "a hint for %d" % dex)
+		ways[DEX.way(dex)] = true
+		check(ResourceLoader.exists("res://sprites/%d.png" % dex) or WALKER.portrait(dex)[1].size.x > 8, "a picture of %d" % dex)
+	check(ways.size() == DEX.HINTS.size(), "every hint is used, got %s" % [ways.keys()])
+	check(ResourceLoader.exists("res://sprites/0.png"), "and the question mark")
+	check(DEX.how_many([133, 7]) == 2, "it counts what you have")
+	var m := MENU.new()
+	m.show("dex")
+	check(m.entries(CAMP.new(), [], FARM.new()) == all and m.tabs().is_empty(), "the overlay shows them all")
+	for i in 20:
+		m.move(Vector2.DOWN, all.size())
+	check(m.cursor / 7 - m.first_row == 2 and m.cursor / 7 == (all.size() - 1) / 7, "down goes to the last row")
+	for slot in 21:
+		check(MENU.PANEL.encloses(m.box(slot)) and not m.box(slot).intersects(MENU.CROSS), "it fits")
+	m.first_row = 0
+	check(m.hit(m.box(20).get_center(), all.size()) == ["cell", 20], "and you can touch one")
+
+
+## Dirt, then wood, then stone.
+func road_steps() -> void:
+	var f := old_town()
+	var c := CAMP.new()
+	c.bag = {"log": 500, "stone": 900}
+	check(f.can_lay("farm", "wood") and not f.can_lay("farm", "stone") and not f.can_lay("", "wood"), "dirt becomes wood first")
+	var was := c.bag.duplicate()
+	var told := f.lay("farm", "stone", c)
+	check(not told[0] and told[1].contains("First wood") and c.bag == was and not f.surface.has("farm"), "no stone on dirt, and nothing is lost")
+	check(f.lay("farm", "wood", c)[0] and not f.can_lay("farm", "wood") and f.can_lay("farm", "stone"), "then stone")
+	check(f.lay("farm", "stone", c)[0] and not f.can_lay("farm", "stone") and not f.can_lay("farm", "wood"), "and that is the last")
+	check(not f.lay("farm", "wood", c)[0], "never back")
+	start_over()
+
+
+## A hundred of each floor: everything can be reached and nothing stands in a wall.
+func dungeon_floors() -> void:
+	for dex: int in LURE.NAMES:
+		check(DUNGEON.TYPES.values().filter(func(all: Array) -> bool: return dex in all).size() == 1, "one type for %d" % dex)
+	for dex: int in DUNGEON.FOES.keys() + [DUNGEON.GUARD]:
+		check(WALKER.has(dex), "%d can walk" % dex)
+	check(DUNGEON.against("water", "rock") == 2.0 and DUNGEON.against("fire", "rock") == 0.5 and DUNGEON.against("normal", "water") == 1.0, "types matter")
+	for i in 100:
+		var d := DUNGEON.new()
+		d.dice.seed = i
+		d.begin([7, 1, 133], {7: 3})
+		check(d.team[1].most == 30 and d.team.size() == 4, "hearts make them stronger")
+		for number in DUNGEON.FLOORS:
+			if number > 0:
+				d.go_down()
+			var reached := {d.you().at: true}
+			var line := [d.you().at]
+			while not line.is_empty():
+				var here: Vector2i = line.pop_back()
+				for way: Vector2i in DUNGEON.WAYS:
+					if d.is_open(here + way) and not reached.has(here + way):
+						reached[here + way] = true
+						line.append(here + way)
+			var goal: Vector2i = d.stairs if number < 2 else d.chest
+			check(reached.has(goal), "floor %d of %d has a way to the end" % [number + 1, i])
+			check((d.team + d.foes).all(func(one: Dictionary) -> bool: return reached.has(one.at)) and d.things.keys().all(func(at: Vector2i) -> bool: return reached.has(at)), "and to everything")
+			var places := (d.team + d.foes).map(func(one: Dictionary) -> Vector2i: return one.at)
+			check(places.all(func(at: Vector2i) -> bool: return places.count(at) == 1), "one in each place")
+			check(reached.keys().all(func(at: Vector2i) -> bool: return at.x > 0 and at.y > 0 and at.x < DUNGEON.WIDE - 1 and at.y < DUNGEON.HIGH - 1), "with rock all round")
+			check(d.foes.size() >= 1 and d.is_seen(d.you().at), "someone lives there")
+
+
+func dungeon_turns() -> void:
+	var d := DUNGEON.new()
+	var c := CAMP.new()
+	d.dice.seed = 3
+	d.begin([7, 4])
+	d.foes = []
+	d.things = {}
+	d._open.fill(0)
+	d.rooms = [Rect2i(2, 2, 12, 6)] as Array[Rect2i]
+	d._dig(d.rooms[0])
+	d.stairs = Vector2i(12, 6)
+	for i in 3:
+		d.team[i].at = Vector2i(5 - i, 4)
+	check(not d.walk(Vector2i.UP) == false and d.you().at == Vector2i(5, 3) and d.team[1].at == Vector2i(5, 4), "they follow, got %s" % d.team[1].at)
+	check(d.walk(Vector2i.DOWN) and d.you().at == Vector2i(5, 4) and d.who_at(Vector2i(5, 3)).get("dex", 0) == 7, "you change places")
+	d.you().at = Vector2i(2, 2)
+	var turn := d.turns
+	check(not d.walk(Vector2i.LEFT) and d.turns == turn and d.you().way == Vector2i.LEFT, "a wall costs no turn")
+	d.things[Vector2i(3, 2)] = ["stone", 3]
+	d.walk(Vector2i.RIGHT)
+	check(d.found == {"stone": 3} and d.things.is_empty() and d.stock("stone", c) == 3, "you pick things up")
+	# A foe in line.
+	var foe := d._someone(74, "Geodude", "rock", 14, 3)
+	foe.merge({"at": Vector2i(8, 2), "awake": true, "goal": DUNGEON.NOWHERE, "guard": false}, true)
+	d.foes.append(foe)
+	d.team[1].at = Vector2i(3, 7)
+	d.team[2].at = Vector2i(2, 7)
+	d.events.clear()
+	check(d.throw_stone(c) and foe.hp < 14 and d.found == {"stone": 2} and d.events[0].thrown, "a stone hits from far away")
+	check(foe.at == Vector2i(7, 2), "and it comes closer, at %s" % foe.at)
+	d.you().way = Vector2i.DOWN
+	check(not d.throw_stone(c), "nobody there, no stone lost")
+	for i in 20:
+		if d.foes.is_empty():
+			break
+		d.strike()
+	check(d.foes.is_empty() and d.events.any(func(e: Dictionary) -> bool: return e.kind == "faint" and e.who == foe.id), "together you beat it")
+	check(d.events.any(func(e: Dictionary) -> bool: return e.kind == "hit" and e.words.contains("Water Gun") and e.words.contains("hits hard")), "water works well against rock")
+	# Healing.
+	d.team[1].hp = 3
+	check(not d.eat(c), "no berry")
+	c.bag = {"cheri": 1, "ration": 1}
+	check(d.eat(c) and d.team[1].hp >= 15 and c.count("cheri") == 0, "the weakest eats")
+	d.down = [d.team.pop_back()]
+	d.down[0].hp = 0
+	check(d.feast(c) and d.team.size() == 3 and d.down.is_empty() and d.team.all(func(one: Dictionary) -> bool: return one.hp == one.most), "a Trail Bundle wakes who fainted")
+	check(not d.feast(c), "once")
+	check(not d.go_home(), "not from here")
+	d.you().at = d.stairs
+	check(d.go_home() and d.over == "home" and not d.walk(Vector2i.UP), "from the stairs you can go home")
+	# Who comes along is kept.
+	var t := TOWN.new()
+	t.choose_team([133, 7, 4, 1])
+	check(t.team == [133, 7, 4] and not t.take_along(1)[0] and t.take_along(7)[0] and t.take_along(1)[0] and t.team == [133, 4, 1], "three come along, got %s" % [t.team])
+	t.wins = 2
+	var kept := SAVE.fresh()
+	t.store_in(kept)
+	kept = JSON.parse_string(JSON.stringify(kept))
+	var t2 := TOWN.new()
+	t2.load_from(kept)
+	check(t2.team == [133, 4, 1] and t2.wins == 2, "after a break too, got %s" % [t2.team])
+	t2.choose_team([133, 1])
+	check(t2.team == [133, 1], "who left the party doesn't come")
+	# The chest is shut as long as the guard stands.
+	d = DUNGEON.new()
+	d.begin([7])
+	d.go_down()
+	d.go_down()
+	d.you().at = d.chest + Vector2i.LEFT
+	check(not d.walk(Vector2i.RIGHT), "the guard keeps it shut")
+	d.foes = []
+	check(d.walk(Vector2i.RIGHT) and d.over == "won" and d.found.stone >= 40, "then it is yours")
+
+
+## Plays it from start to end: to the foe beside you, or else on to the goal.
+func plays(number: int, numbers: Array, bag: Dictionary) -> Array:
+	var d := DUNGEON.new()
+	var c := CAMP.new()
+	c.bag = bag.duplicate()
+	d.dice.seed = number
+	d.begin(numbers)
+	for i in 700:
+		if d.over != "":
+			break
+		if d.on_stairs():
+			d.go_down()
+		d.events.clear()
+		var near := d._beside(d.you().at, d.foes)
+		if d.team.any(func(one: Dictionary) -> bool: return one.hp < one.most * 0.4) and d.eat(c):
+			continue
+		if not near.is_empty():
+			if not d.foe_ahead().is_empty() or not d.walk(near[0].at - d.you().at):
+				d.strike()
+			continue
+		var guard: bool = d.floor_no == DUNGEON.FLOORS and not d.foes.is_empty()
+		var goal: Vector2i = d.foes[0].at if guard else d.stairs if d.floor_no < DUNGEON.FLOORS else d.chest
+		var to := d.next_step(d.you().at, goal, true)
+		if to == DUNGEON.NOWHERE: # someone sleeps in the way
+			var were := d.foes
+			d.foes = []
+			to = d.next_step(d.you().at, goal, true)
+			d.foes = were
+		if to == DUNGEON.NOWHERE or not d.walk(to - d.you().at):
+			d.strike()
+	return [d.over, d.turns, d.floor_no, d.you().hp]
+
+
+func dungeon_balance() -> void:
+	var from := Time.get_ticks_usec()
+	var wins := {}
+	var turns := 0
+	var open_end := 0
+	for one: Array in [["three", [7, 4, 1], {"oran": 6}], ["one", [133], {"oran": 6}], ["alone", [], {"oran": 6}], ["three, no food", [133, 16, 4], {}]]:
+		wins[one[0]] = 0
+		for i in 60:
+			var end := plays(i, one[1], one[2])
+			open_end += int(end[0] == "") # this player sometimes dances round a foe that won't come
+			wins[one[0]] += int(end[0] == "won")
+			turns += end[1]
+	print("of 60 runs won: %s, %.2f ms a turn" % [wins, (Time.get_ticks_usec() - from) / 1000.0 / turns])
+	check(open_end < 5, "it comes to an end, %d did not" % open_end)
+	check(wins.three > 40 and wins.three > wins.one and wins.alone < 6, "a team makes it, alone you don't")
+
+
+## More than ten flower beds, each with its own design.
+func many_flowers() -> void:
+	var f := start_over()
+	var c := CAMP.new()
+	c.add("flower", 14)
+	var words := ""
+	for i in 14:
+		words = f.put_flower(Vector2(200 + i * 40, 900), c, i % 3)
+	check(f.flowers.size() == 14 and c.count("flower") == 0 and words.contains("for show"), "14 beds: " + words)
+	check(is_equal_approx(f.growth(), 1.5) and is_equal_approx(f.eaten_chance(), 0.3), "ten of them count")
+	check(f.look_of("flower:4", "flower") == 1, "each has its design")
+	f.set_look("flower:4", 2)
+	var save := SAVE.fresh()
+	f.store_in(save)
+	var back := FARM.new()
+	back.load_from(JSON.parse_string(JSON.stringify(save)))
+	check(back.flowers == f.flowers and back.look_of("flower:4", "flower") == 2 and back.look_of("flower:13", "flower") == 1, "all of it is saved")
 	start_over()
 
 

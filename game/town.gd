@@ -1,63 +1,246 @@
 extends RefCounted
-## What you build for everyone: the notice board and the cooking pot. Also what a meal does for the ones at work.
+## What you build for everyone: the notice board and the cooking pot, and what you make of the campfire and the pot
+## later. Also the cooking station, where a fire Pokémon cooks by itself, and what a meal does for the ones at work.
 ## No drawing.
 
 const KINDLE := preload("res://game/kindle.gd")
 const CAMP := preload("res://game/camp.gd")
 const FARM := preload("res://game/farm.gd")
 const SKY := preload("res://game/sky.gd")
+const LURE := preload("res://game/lure.gd")
+const BOARD := preload("res://game/board.gd")
 
 const BUILDINGS := {
-	"board": {"name": "Notice board", "reach": 40.0, "label": "Read the board", "cost": {"plank": 6, "stick": 4},
+	"board": {"name": "Notice board", "reach": 46.0, "label": "Read the board", "cost": {"plank": 6, "stick": 4},
 		"text": "Every morning your Pokémon ask for something on it.", "stands": "The notice board stands. Every morning there are new notes on it."},
-	"pot": {"name": "Cooking pot", "reach": 33.0, "label": "Cook", "cost": {"stone": 15, "stick": 6},
+	"pot": {"name": "Cooking pot", "reach": 46.0, "label": "Cook", "cost": {"stone": 15, "stick": 6},
 		"text": "For meals from berries and wheat.", "stands": "The pot hangs over its embers. Cook something from berries and wheat."},
+}
+## Better versions of what stands already. They need no place of their own.
+const WORKS := {
+	"trim": {"name": "Stone trimming", "cost": {"stone": 20},
+		"text": "Cut stones round the campfire. After that you can pave the circle.", "stands": "The fire burns between cut stones now. The circle round it can be paved."},
+	"ring": {"name": "Circle of stone", "cost": {"stone": 60},
+		"text": "Paves the circle round the fire. You walk as fast there as on stone.", "stands": "The whole circle round the fire is stone now."},
+	"station": {"name": "Cooking station", "cost": {"stone": 30, "plank": 12},
+		"text": "For your pot. With a chest and a fire Pokémon that cooks for you.", "stands": "A cooking station. Send a fire Pokémon there and fill its chest."},
 }
 const BREAD_TIME := 24 * SKY.HOUR # seconds that one loaf lasts
 const HURRY := 1.5 # how fast they work on it
+const COOK_TIME := 20.0 # seconds for one meal at the station
+const MOST_MEALS := 50 # in one go
+const PANTRY := CAMP.BERRIES + ["wheat", "stew", "bread", "ration"] # what goes in the station's chest
 
 var built: Array = []
+var works: Array = []
 var bread_left := 0.0
+var pantry := {} # the chest in the station
+var cook := 0 # the fire Pokémon at the station, or 0
+var recipe := "stew"
+var amount := 1 # how many to make
+var left := 0 # and how many are still to come
+var cook_time := 0.0
 
 
 func load_from(save: Dictionary) -> void:
-	built = save.town.get("built", []).filter(func(id: String) -> bool: return BUILDINGS.has(id))
-	bread_left = clampf(float(save.town.get("bread", 0)), 0, BREAD_TIME)
+	var t: Dictionary = save.town
+	built = t.get("built", []).filter(func(id: String) -> bool: return BUILDINGS.has(id))
+	works = t.get("works", []).filter(func(id: String) -> bool: return WORKS.has(id))
+	bread_left = clampf(float(t.get("bread", 0)), 0, BREAD_TIME)
+	pantry = {}
+	for id: String in t.get("pantry", {}):
+		if id in PANTRY and int(t.pantry[id]) > 0:
+			pantry[id] = int(t.pantry[id])
+	cook = int(t.get("cook", 0))
+	recipe = t.get("recipe", "stew") if CAMP.MEALS.has(t.get("recipe", "stew")) else "stew"
+	team = Array(t.get("team", [])).map(func(dex: float) -> int: return int(dex)).filter(func(dex: int) -> bool: return LURE.NAMES.has(dex)).slice(0, TEAM)
+	wins = maxi(int(t.get("wins", 0)), 0)
+	amount = clampi(int(t.get("amount", 1)), 1, MOST_MEALS)
+	left = clampi(int(t.get("left", 0)), 0, MOST_MEALS) if cook > 0 else 0
+	cook_time = float(t.get("cook_time", 0))
+	KINDLE.ring_stone = "ring" in works
 
 
 func store_in(save: Dictionary) -> void:
-	save.town = {"built": built.duplicate(), "bread": snappedf(bread_left, 0.1)}
+	save.town = {"built": built.duplicate(), "works": works.duplicate(), "bread": snappedf(bread_left, 0.1), "pantry": pantry.duplicate(), "team": team.duplicate(), "wins": wins,
+		"cook": cook, "recipe": recipe, "amount": amount, "left": left, "cook_time": snappedf(cook_time, 0.1)}
 
 
 func to_build() -> Array:
 	return BUILDINGS.keys().filter(func(id: String) -> bool: return id not in built)
 
 
+## What can be made better now. The circle only after the trimming, the station only when there is a pot.
+func to_improve() -> Array:
+	return WORKS.keys().filter(func(id: String) -> bool: return id not in works and (id != "ring" or "trim" in works) and (id != "station" or "pot" in built))
+
+
+static func about(id: String) -> Dictionary:
+	return BUILDINGS[id] if BUILDINGS.has(id) else WORKS[id]
+
+
 static func price(id: String) -> String:
-	var cost: Dictionary = BUILDINGS[id].cost
+	var cost: Dictionary = about(id).cost
 	return " and ".join(cost.keys().map(func(part: String) -> String: return "%d %s" % [cost[part], CAMP.ITEMS[part].name.to_lower()]))
 
 
 ## Why it can't be built now, or "".
 func needs(id: String, camp: CAMP) -> String:
-	var cost: Dictionary = BUILDINGS[id].cost
+	var cost: Dictionary = about(id).cost
 	if not FARM.can_pay(camp, cost):
 		return "It takes %s. You have %s." % [price(id), " and ".join(cost.keys().map(func(part: String) -> String: return str(camp.count(part))))]
 	return ""
 
 
 func build(id: String, camp: CAMP) -> void:
-	FARM.pay(camp, BUILDINGS[id].cost)
-	built.append(id)
+	FARM.pay(camp, about(id).cost)
+	if BUILDINGS.has(id):
+		built.append(id)
+	else:
+		works.append(id)
+		KINDLE.ring_stone = "ring" in works
+
+
+func has_station() -> bool:
+	return "station" in works
 
 
 func actions(player: Vector2) -> Array:
 	for id: String in built:
 		var far := player.distance_to(KINDLE.spot(id))
 		if far < BUILDINGS[id].reach and far < player.distance_to(KINDLE.bench()):
-			return [{"id": id, "label": BUILDINGS[id].label}]
+			return [{"id": id, "label": "Cooking station" if id == "pot" and has_station() else BUILDINGS[id].label}]
 	return []
 
+
+# --- Who comes along into the dungeon ---
+
+const TEAM := 3
+
+var team: Array = []
+var wins := 0 # times you came through
+
+
+## Keeps who you took last time, as far as they are in the party. The first time, the first ones come.
+func choose_team(party: Array) -> void:
+	team = team.filter(func(dex: int) -> bool: return dex in party)
+	if team.is_empty():
+		team = party.slice(0, TEAM)
+
+
+func take_along(dex: int) -> Array:
+	if dex in team:
+		team.erase(dex)
+		return [true, LURE.NAMES[dex] + " stays here."]
+	if team.size() >= TEAM:
+		return [false, "%d can come along. Leave someone here first." % TEAM]
+	team.append(dex)
+	return [true, LURE.NAMES[dex] + " comes along."]
+
+
+# --- The cooking station ---
+
+func cooking() -> bool:
+	return cook > 0 and left > 0
+
+
+## The one who cooks, in a list.
+func cooks() -> Array:
+	return [cook] if cook > 0 else []
+
+
+static func eligible(party: Array) -> Array:
+	return party.filter(func(dex: int) -> bool: return dex in LURE.COMERS.cheri)
+
+
+## Sends a fire Pokémon to the station, or back. `which` counts the one that cooks first. There is room for one, so a
+## new one takes its place.
+func assign(which: int, party: Array) -> Array:
+	if which < cooks().size():
+		var was := cook
+		party.append(was)
+		cook = 0
+		left = 0
+		cook_time = 0.0
+		return [true, LURE.NAMES[was] + " is back in your party."]
+	var dex: int = eligible(party)[which - cooks().size()]
+	party.erase(dex)
+	if cook > 0:
+		party.append(cook)
+	cook = dex
+	return [true, LURE.NAMES[dex] + " cooks for you now."]
+
+
+## How many of a meal the chest has enough for.
+func enough_for(meal: String) -> int:
+	var cost: Dictionary = CAMP.MEALS[meal].cost
+	return cost.keys().map(func(part: String) -> int: return pantry.get(part, 0) / cost[part]).min()
+
+
+## Moves all of one thing into the chest or out of it.
+func move(id: String, camp: CAMP, out: bool) -> int:
+	var many: int = pantry.get(id, 0) if out else camp.count(id)
+	camp.add(id, many if out else -many)
+	_put(id, -many if out else many)
+	return many
+
+
+func _put(id: String, many: int) -> void:
+	pantry[id] = pantry.get(id, 0) + many
+	if pantry[id] <= 0:
+		pantry.erase(id)
+
+
+func choose(meal: String) -> Array:
+	if cooking():
+		return [false, "%s is still cooking. Stop it first." % LURE.NAMES[cook]]
+	recipe = meal
+	return [true, ""]
+
+
+func change_amount(by: int) -> Array:
+	if cooking():
+		return [false, "%s is still cooking. Stop it first." % LURE.NAMES[cook]]
+	amount = clampi(amount + by, 1, MOST_MEALS)
+	return [true, ""]
+
+
+func start() -> Array:
+	if cook == 0:
+		return [false, "Nobody cooks here yet. Send a fire Pokémon, in the tab Helper."]
+	var most := enough_for(recipe)
+	if most < amount:
+		return [false, "The chest has enough for %d. %s" % [most, CAMP.MEALS[recipe].text]]
+	left = amount
+	cook_time = 0.0
+	return [true, "%s starts cooking." % LURE.NAMES[cook]]
+
+
+func stop() -> Array:
+	left = 0
+	cook_time = 0.0
+	return [true, "The cooking stops. What was not used is still in the chest."]
+
+
+## One moment at the station. Returns what to tell the player, if anything.
+func cook_on(delta: float, hearts: Dictionary) -> String:
+	if not cooking():
+		return ""
+	if enough_for(recipe) < 1:
+		left = 0
+		return "%s stops cooking. The chest at the station is empty." % LURE.NAMES[cook]
+	cook_time += delta * BOARD.pace(hearts, cook, hurry())
+	if cook_time < COOK_TIME:
+		return ""
+	cook_time = 0.0
+	for part: String in CAMP.MEALS[recipe].cost:
+		_put(part, -CAMP.MEALS[recipe].cost[part])
+	_put(recipe, CAMP.MEALS[recipe].makes)
+	left -= 1
+	return "%s is done: %s. It is in the chest at the station." % [LURE.NAMES[cook], BOARD.counted(recipe, amount)] if left == 0 else ""
+
+
+# --- Bread ---
 
 ## Shares a loaf with everyone at work.
 func share_bread(camp: CAMP) -> Array:

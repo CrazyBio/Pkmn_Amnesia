@@ -6,6 +6,7 @@ const HANDS := preload("res://game/hands.gd")
 const CAVE_VIEW := preload("res://game/cave_view.gd")
 const SHEET := preload("res://game/sheet.gd")
 const CAMP_VIEW := preload("res://game/camp_view.gd")
+const DELVE_VIEW := preload("res://game/delve_view.gd")
 const MARK := preload("res://game/github.svg")
 const FONT := preload("res://fonts/grenze-latin-400-normal.woff2")
 const BOLD := preload("res://fonts/grenze-latin-700-normal.woff2")
@@ -18,13 +19,16 @@ var game: Node:
 	set(to):
 		game = to
 		camp.game = to
+		delve.game = to
 var camp := CAMP_VIEW.new()
+var delve := DELVE_VIEW.new()
 var touches := {} # finger -> position, for the screen test
 
 var _pen := PEN.new()
 var _behind := ColorRect.new()
 var _litter: Array[Node2D] = []
 var _dark_was := -1.0
+var _shade := ColorRect.new() # the fade over the dungeon
 
 
 func _ready() -> void:
@@ -39,9 +43,17 @@ func _ready() -> void:
 		add_child(sheet)
 		_litter.append(sheet)
 	add_child(camp)
+	add_child(delve)
+	_shade.set_anchors_preset(PRESET_FULL_RECT)
+	_shade.mouse_filter = MOUSE_FILTER_IGNORE
+	_shade.color = Color("010303")
+	_shade.visible = false
+	add_child(_shade)
 
 
 func _process(_delta: float) -> void:
+	_shade.visible = game.state == game.Mode.DUNGEON and game.blackout() > 0
+	_shade.color.a = game.blackout()
 	var cutscene: bool = game.state in [game.Mode.PLAY, game.Mode.NAMED]
 	var alpha := HANDS.litter_alpha(game.story.key(), game.story.t) if cutscene and game.state == game.Mode.PLAY else 0.0
 	_litter[0].visible = alpha > 0 and game.story.key() != "wood"
@@ -83,6 +95,8 @@ func tap(at: Vector2) -> void:
 				game.press_key(id)
 		game.Mode.HOLLOW:
 			camp.tap(at)
+		game.Mode.DUNGEON:
+			delve.tap(at)
 
 
 func menu_box(i: int) -> Rect2:
@@ -100,6 +114,8 @@ func _draw() -> void:
 			_flush()
 			_menu()
 			var note: String = Engine.get_meta("boot_note", "")
+			if note == "" and game.save.name != "" and game.menu == 1:
+				note = "A new game. It replaces %s's save." % game.save.name
 			_text(note if note != "" else "A or tap: next line.  Start: skip to the name.", Rect2(12, 327, 294, 20), 14, MOSS, FONT, HORIZONTAL_ALIGNMENT_LEFT)
 		game.Mode.CHECK:
 			_draw_check()

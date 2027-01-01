@@ -18,6 +18,15 @@ const MOSS := [Color("3b6b3f"), Color("4f8a4a"), Color("6fa655")]
 ## crate, the heap of stones (0 to 3), the papers on the board, [food, how many] in a bowl, whether a bed is wet, the
 ## number of a flower.
 static func thing(c: PEN, id: String, state: Variant = null, look := 0) -> void:
+	var same: String = {"tent": "home", "cottage": "home", "stonehouse": "home", "station": "pot"}.get(id, id)
+	var big: float = KINDLE.BIG.get(same, 1.0)
+	c.save()
+	c.scale(big, big)
+	_thing(c, id, state, look)
+	c.restore()
+
+
+static func _thing(c: PEN, id: String, state: Variant, look: int) -> void:
 	match id:
 		"tent":
 			LAND.home(c, 1)
@@ -45,6 +54,8 @@ static func thing(c: PEN, id: String, state: Variant = null, look := 0) -> void:
 			_bark_board(c, state if state != null else 0)
 		"pot":
 			LAND.pot(c)
+		"station":
+			_station(c, state == true)
 		"torch":
 			_branch_torch(c)
 		"bed":
@@ -52,7 +63,7 @@ static func thing(c: PEN, id: String, state: Variant = null, look := 0) -> void:
 		"hole":
 			_mound(c)
 		"flower":
-			_flower(c, state if state != null else 0)
+			[_round_bed, _tulip_box, _woven_bed][look].call(c, state if state != null else 0)
 		"book":
 			_book(c)
 
@@ -346,16 +357,137 @@ static func _mound(c: PEN) -> void:
 		ART.leaf(c, p.x, p.y - 0.8, (r.next() - 0.5) * 7, 1 - r.next() * 4, [Color("7c5b34"), Color("4f8a4a"), Color("a5683a")][i % 3])
 
 
-static func _flower(c: PEN, i: int) -> void:
-	var color: Color = PETALS[i % PETALS.size()]
-	c.ellipse(1, 1, 12, 4.5, Color(0.01, 0.04, 0.04, 0.4))
-	for b: Array in [[-7, -11], [7, -12], [0, -18], [-3, -6], [5, -5]]:
-		c.line([[b[0] * 0.4, 0], [b[0], b[1]]], 1.4, Color("4f8f4a"))
-		ART.leaf(c, b[0] * 0.5, b[1] * 0.4, signf(b[0] + 0.1) * 5, -2, Color("5da862"))
+## One flower of five petals on its stalk, with its root at x, y.
+static func _bloom(c: PEN, x: float, y: float, lean: float, high: float, color: Color, size := 1.0) -> void:
+	var tip := Vector2(x + lean, y - high)
+	c.line([[x, y], [x + lean * 0.3, y - high * 0.5], tip], 1.4, Color("4f8f4a"))
+	ART.leaf(c, x + lean * 0.2, y - high * 0.35, 5 if lean >= 0 else -5, -2, Color("5da862"))
+	c.ellipse(tip.x, tip.y, 4.9 * size, 4.7 * size, INK)
+	for k in 5:
+		var at := tip + Vector2.from_angle(k / 5.0 * TAU - 0.3) * 2.5 * size
+		c.ellipse(at.x, at.y, 2 * size, 2 * size, color)
+	c.ellipse(tip.x, tip.y, 1.5 * size, 1.4 * size, Color("8a5a2c") if color != PETALS[4] else Color("ffe9a8"))
+
+
+## A round flower bed between field stones.
+static func _round_bed(c: PEN, i: int) -> void:
+	c.ellipse(1, 2, 19, 10, Color(0.01, 0.04, 0.04, 0.4))
+	c.ellipse(0, 0, 16, 8, Color("3a2a1d"))
+	c.ellipse(0, -0.8, 14.6, 7, Color("5a402b"))
+	for k in 14:
+		var a := k / 14.0 * TAU
+		if sin(a) < 0.2:
+			_pebble(c, a, k)
+	var spots := [[-9, -3, -3, 12], [0, -4.6, 0, 18], [9, -3, 3, 13], [-4, 0, -2, 10], [5, 0.4, 2, 11], [-10, 2, -4, 7], [0.6, 3, 1, 7], [10.6, 2, 3, 7]]
+	for k in spots.size():
+		_bloom(c, spots[k][0], spots[k][1], spots[k][2], spots[k][3], PETALS[(i + k % 3) % PETALS.size()])
+	for k in 14:
+		var a := k / 14.0 * TAU
+		if sin(a) >= 0.2:
+			_pebble(c, a, k)
+
+
+static func _pebble(c: PEN, a: float, k: int) -> void:
+	var at := Vector2(cos(a) * 16, sin(a) * 8)
+	c.ellipse(at.x, at.y, 4, 3.2, INK)
+	c.ellipse(at.x, at.y - 0.3, 3.2, 2.4, Color("7b8882") if k % 2 else Color("939d92"))
+	c.ellipse(at.x - 0.8, at.y - 1, 1.5, 0.9, Color("b9c3b9"))
+
+
+## Two rows of tulips in a wooden box.
+static func _tulip_box(c: PEN, i: int) -> void:
+	c.ellipse(1, 7, 20, 5, Color(0.01, 0.04, 0.04, 0.4))
+	c.rect(-17.4, -9, 34.8, 12, INK)
+	c.rect(-16, -7.8, 32, 11, Color("5a402b"))
+	for row in 2:
 		for k in 5:
-			var at := Vector2(b[0], b[1]) + Vector2.from_angle(k / 5.0 * TAU - 0.3) * 2.7
-			c.ellipse(at.x, at.y, 2, 2, color)
-		c.ellipse(b[0], b[1], 1.5, 1.4, Color("8a5a2c") if i % 5 != 4 else Color("ffe9a8"))
+			var x := -12.4 + k * 6.2 + row * 0.6
+			var y := -5.0 + row * 6
+			var high := 15.0 - row * 2 + k % 2 * 2
+			var color: Color = PETALS[(i + row * 2) % PETALS.size()]
+			c.line([[x, y], [x, y - high]], 1.5, Color("4f8f4a"))
+			ART.leaf(c, x, y - 1, 3.4, -6, Color("5da862"))
+			ART.leaf(c, x, y - 1, -3, -5, Color("3f7f48"))
+			for edge: Array in [[1.1, INK], [0.0, color]]:
+				c.poly([[x - 2.6 - edge[0], y - high - 4 - edge[0]], [x - 1.2, y - high - 2.4 - edge[0]], [x, y - high - 5 - edge[0]], [x + 1.2, y - high - 2.4 - edge[0]], [x + 2.6 + edge[0], y - high - 4 - edge[0]], [x + 2.4 + edge[0], y - high + 0.6], [x, y - high + 2 + edge[0]], [x - 2.4 - edge[0], y - high + 0.6]], edge[1])
+			c.line([[x - 1, y - high - 1.6], [x - 1, y - high + 0.4]], 0.9, color.lightened(0.35))
+	c.rect(-18.6, 1, 37.2, 9, INK)
+	for k in 2:
+		c.rect(-17.4, 2.2 + k * 3.5, 34.8, 3, Color("a5805a") if k == 0 else Color("8a6a48"))
+	for x: float in [-16.0, 16.0]:
+		c.rect(x - 2, -1, 4, 12, INK)
+		c.rect(x - 1, 0, 2, 10, Color("c69c6b"))
+
+
+## Tall flowers behind a low fence of woven twigs.
+static func _woven_bed(c: PEN, i: int) -> void:
+	c.ellipse(1, 3, 19, 9, Color(0.01, 0.04, 0.04, 0.4))
+	c.ellipse(0, 0, 16, 8, Color("4a3524"))
+	for k in 9: # spikes of lavender at the back
+		var x := -12.0 + k * 3
+		var high := 15.0 + (k * 7 % 5) * 1.6
+		c.line([[x, -2], [x * 1.12, -high]], 1.1, Color("5f8450"))
+		for n in 4:
+			c.ellipse(x * 1.12 + (n % 2 - 0.5) * 1.2, -high + n * 2.2, 1.7, 1.4, Color("9a86d8") if n % 2 else Color("7c68c0"))
+	for s: Array in [[-7, 1, -2, 14], [7, 1, 2, 15], [0, 2, 0, 19]]:
+		_bloom(c, s[0], s[1], s[2], s[3], PETALS[(i + 2) % PETALS.size()], 1.35)
+	for row in 3:
+		var y := 1.6 + row * 2.4
+		c.move(-17, y - 4)
+		c.quad(0, y + 6.4, 17, y - 4)
+		c.stroke(3, INK)
+		c.stroke(1.7, [Color("a5805a"), Color("7a5c3e"), Color("c69c6b")][row])
+	for k in 7:
+		var x := -15.0 + k * 5
+		var y := 5.4 - x * x * 0.022
+		c.line([[x, y + 2.4], [x, y - 6.4]], 2.8, INK)
+		c.line([[x, y + 2], [x, y - 6]], 1.6, Color("8a6a48"))
+
+
+# --- Round the fire ---
+
+## Cut stones round the fire, two high in front.
+static func trimming(c: PEN) -> void:
+	c.ellipse(0, 5, 41, 24, SHADE)
+	c.ellipse(0, 4, 37, 21.5, Color("2a302d"))
+	c.ellipse(0, 3, 24, 13, Color("241b17"))
+	for k in 20:
+		var a := -PI / 2 + (1 if k % 2 else -1) * (k / 2 + 0.5) / 10.0 * PI # from the back to the front
+		var out := Vector2(cos(a), sin(a))
+		var side := Vector2(-sin(a), cos(a) * 0.6) * 4.7
+		var near := Vector2(out.x * 26, out.y * 14.6) + Vector2(0, 1.5)
+		var far := Vector2(out.x * 36, out.y * 21) + Vector2(0, 1.5)
+		var up := Vector2(0, -5)
+		var tone: Color = [Color("8b9890"), Color("77837d"), Color("9aa69c"), Color("828f87")][k * 7 % 4]
+		if out.y > -0.3: # the side you see
+			c.poly([far - side * 1.16 + up, far + side * 1.16 + up, far + side * 1.16 + Vector2(0, 3), far - side * 1.16 + Vector2(0, 3)], INK)
+			c.poly([far - side + up, far + side + up, far + side + Vector2(0, 2), far - side + Vector2(0, 2)], tone.darkened(0.34))
+		c.poly([near - side * 0.84 + up, far - side * 1.16 + up, far + side * 1.16 + up, near + side * 0.84 + up], INK)
+		c.poly([near.lerp(far, 0.08) - side * 0.68 + up, near.lerp(far, 0.93) - side * 0.96 + up, near.lerp(far, 0.93) + side * 0.96 + up, near.lerp(far, 0.08) + side * 0.68 + up], tone)
+		c.line([near.lerp(far, 0.8) - side * 0.7 + up, near.lerp(far, 0.8) + side * 0.7 + up], 1, tone.lightened(0.25))
+
+
+## The circle round the fire in stone: ring after ring of setts, and a kerb.
+static func paving(c: PEN) -> void:
+	var r := RAND.new(21)
+	var size := KINDLE.SOIL
+	c.ellipse(0, 2, size.x + 1, size.y + 1, Color("2f3a29"))
+	c.ellipse(0, 0, size.x - 1, size.y - 1, Color("4b4438"))
+	var rings := 11
+	for ring in rings:
+		var outer := 1.0 - ring * 0.066
+		var inner := outer - (0.06 if ring else 0.05)
+		var many := roundi((size.x + size.y) * outer * PI / (15.0 if ring else 20.0))
+		for k in many:
+			var from := (k + 0.05 + ring * 0.5) / many * TAU
+			var to := (k + 0.95 + ring * 0.5) / many * TAU
+			var corners := [Vector2.from_angle(from) * outer, Vector2.from_angle((from + to) / 2) * outer * 1.002, Vector2.from_angle(to) * outer, Vector2.from_angle(to) * inner, Vector2.from_angle(from) * inner].map(func(p: Vector2) -> Vector2: return p * size)
+			var tone: Color = [Color("b3a58c"), Color("a5977f"), Color("bfb199"), Color("9c9180")][int(r.next() * 4)] if ring and ring != 5 else [Color("8b9890"), Color("99a59c")][k % 2]
+			c.poly(corners, tone)
+			c.line([corners[0].lerp(corners[4], 0.25), corners[2].lerp(corners[3], 0.25)], 0.9, tone.lightened(0.16))
+	for k in 16: # a little grass between them
+		var at := Vector2.from_angle(r.next() * TAU) * (0.5 + r.next() * 0.46) * size
+		ART.leaf(c, at.x, at.y, (r.next() - 0.5) * 4, -2.6, MOSS[k % 3])
 
 
 # --- Where things go ---
@@ -432,6 +564,64 @@ static func _berries_on(c: PEN, berries: Array, y: float, half: float) -> void:
 		for k in 3:
 			ART.berry(c, id, -half + n * half * 2 / 8.0, y - n % 2 * 2.6, 3)
 			n += 1
+
+
+## The pot with a stove of stone under it, a worktop and a chest built in. `busy` when something is on the fire.
+static func _station(c: PEN, busy: bool) -> void:
+	c.ellipse(2, 1, 35, 9, SHADE)
+	for x: float in [-29.0, 29.0]: # a rack at the back
+		c.line([[x, 0], [x, -58]], 4.8, INK)
+		c.line([[x, 0], [x, -58]], 3.2, Color("7a5c3e"))
+	c.line([[-32, -55], [32, -55]], 5, INK)
+	c.line([[-32, -55], [32, -55]], 3.4, Color("a5805a"))
+	for hangs: Array in [[10, Color("93a39a")], [17, Color("c9973e")]]:
+		c.line([[hangs[0], -54], [hangs[0], -44]], 1.5, INK)
+		c.ellipse(hangs[0], -41, 3.6, 4, INK)
+		c.ellipse(hangs[0], -41, 2.5, 2.9, hangs[1])
+	for k in 3:
+		c.ellipse(24 + k % 2 * 2, -50 + k * 3.6, 2, 2, Color("c8472f"))
+	c.rect(-32, -22, 64, 24, INK)
+	_stones_in(c, -30.8, -20, 33, 20.6, 4, 12)
+	# The fire
+	for edge: Array in [[1.5, INK], [0.0, Color("2b1a14")]]:
+		c.move(-23 - edge[0], 1)
+		c.to(-23 - edge[0], -8)
+		c.quad(-14.5, -20 - edge[0] * 2, -6 + edge[0], -8)
+		c.to(-6 + edge[0], 1)
+		c.fill(edge[1])
+	var heat := 1.0 if busy else 0.62
+	c.ellipse(-14.5, -1, 7, 2.6, Color("d9482a"))
+	for f: Array in [[-18, 7.0], [-14.4, 11.0], [-11, 7.6]]:
+		c.poly([[f[0] - 2.6, 0], [f[0], -f[1] * heat], [f[0] + 2.6, 0]], Color("ff8f45"))
+		c.poly([[f[0] - 1.4, 0], [f[0], -f[1] * heat * 0.6], [f[0] + 1.4, 0]], Color("ffdf8f"))
+	# The chest
+	c.rect(3.4, -19.6, 27.4, 20.6, Color("8a6a48"))
+	for k in 3:
+		c.line([[4, -6 + k * 4.4 - 2], [30.4, -6 + k * 4.4 - 2]], 0.9, Color("5f452d"))
+	c.rect(3.4, -19.6, 27.4, 8, Color("a5805a"))
+	c.line([[3.4, -11.4], [30.8, -11.4]], 1.6, INK)
+	for x: float in [7.0, 27.0]:
+		c.rect(x - 1.5, -19.6, 3, 20.6, Color("55625e"))
+	c.rect(14.4, -13.6, 5.4, 6, INK)
+	c.rect(15.4, -12.6, 3.4, 4, Color("e0b455"))
+	# The worktop
+	c.rect(-34, -25.4, 68, 6.4, INK)
+	c.rect(-32.8, -24.4, 65.6, 4.2, Color("c69c6b"))
+	c.line([[-31, -23.6], [31, -23.6]], 1, Color("dfbd8b"))
+	c.ellipse(20, -26, 7, 2.6, INK)
+	c.ellipse(20, -26.6, 6, 2, Color("efe3cc"))
+	c.ellipse(18.6, -28, 2.4, 2.2, Color("c8472f"))
+	c.ellipse(22, -27.8, 2.2, 2, Color("7fb556"))
+	# The pot
+	c.ellipse(-14, -33, 14, 11, INK)
+	c.ellipse(-14, -33, 12.6, 9.6, Color("3d4645"))
+	c.ellipse(-18, -34, 5, 5, Color("566260"))
+	c.ellipse(-14, -40, 13.2, 4.6, INK)
+	c.ellipse(-14, -40.4, 11.8, 3.5, Color("6a7674"))
+	c.ellipse(-14, -40, 10, 2.6, Color("7a4a2a"))
+	c.ellipse(-17, -40.4, 2.4, 1.1, Color("d08a4a"))
+	c.line([[-9, -40], [-2, -53]], 3, INK)
+	c.line([[-9, -40], [-2, -53]], 1.7, Color("c69c6b"))
 
 
 static func _barrel(c: PEN, berries: Array) -> void:
@@ -556,7 +746,7 @@ static func dirt() -> Array:
 static func grit(c: PEN, line: PackedVector2Array) -> void:
 	var r := RAND.new(line.size())
 	for i in line.size() * 4:
-		var p: Vector2 = line[int(r.next() * line.size())] + Vector2(r.next() - 0.5, r.next() - 0.5) * 20
+		var p: Vector2 = line[int(r.next() * line.size())] + Vector2(r.next() - 0.5, r.next() - 0.5) * 34
 		var a := r.next()
 		if i % 5 == 0:
 			c.ellipse(p.x, p.y, 1.4 + a * 1.6, 1 + a * 0.8, Color("8d8878"))
@@ -582,12 +772,22 @@ static func along(line: PackedVector2Array, step: float) -> Array:
 ## Boards or stones over a whole road. This runs on another thread, so it reads nothing that can change. `older` are
 ## the covered roads that go on where this one meets them.
 static func cover(c: PEN, kind: String, line: PackedVector2Array, half: float, older: Array, off_first: bool) -> void:
+	var room := older.map(func(o: PackedVector2Array) -> float: return 5.0 if goes_on(line, o) else KINDLE.ROAD_HALF + 2)
 	var free := func(at: Vector2) -> bool:
-		return not KINDLE.in_ring(at, 1) and not (off_first and KINDLE.on_first_soil(at, 3)) and not older.any(func(o: PackedVector2Array) -> bool: return KINDLE.gap_to_line(o, at) < KINDLE.NEW_ROAD_HALF + 2)
+		return not KINDLE.in_ring(at, 1) and not (off_first and KINDLE.on_first_soil(at, 3)) and not range(older.size()).any(func(i: int) -> bool: return KINDLE.gap_to_line(older[i], at) < room[i])
 	if kind == "wood":
 		_boardwalk(c, line, half - 1, free)
 	else:
 		_setts(c, line, half - 1, free)
+
+
+## Whether two roads meet end to end, more or less straight on. Then the cover of one runs on into the other.
+static func goes_on(a: PackedVector2Array, b: PackedVector2Array) -> bool:
+	for one: Array in [[a[0], a[mini(3, a.size() - 1)]], [a[-1], a[maxi(a.size() - 4, 0)]]]:
+		for two: Array in [[b[0], b[mini(3, b.size() - 1)]], [b[-1], b[maxi(b.size() - 4, 0)]]]:
+			if one[0].distance_to(two[0]) < 4 and (one[1] - one[0]).normalized().dot((two[1] - two[0]).normalized()) < -0.75:
+				return true
+	return false
 
 
 static func _across(c: PEN, at: Array, half: float, wide: float, color: Color) -> void:
@@ -607,11 +807,11 @@ static func _boardwalk(c: PEN, line: PackedVector2Array, half: float, free: Call
 	for i in spots.size():
 		if not free.call(spots[i][0]):
 			continue
-		for k in 4:
-			var at: Vector2 = spots[i][0] + spots[i][1].orthogonal() * (-half + half * 0.5 * (k + 0.5)) * 0.86
+		for k in 6:
+			var at: Vector2 = spots[i][0] + spots[i][1].orthogonal() * (-half + half / 3 * (k + 0.5)) * 0.9
 			var on: Vector2 = spots[i][1] * 5.7
 			var tone: Color = [Color("b08a5c"), Color("a37d51"), Color("bb9667")][(k + (i + k) / 3) % 3]
-			var side: Vector2 = spots[i][1].orthogonal() * half * 0.185
+			var side: Vector2 = spots[i][1].orthogonal() * half * 0.135
 			c.poly([at - on - side, at - on + side, at + on + side, at + on - side], tone)
 			if (i + k) % 3 == 0:
 				c.line([at + on - side, at + on + side], 1, Color("4a3524"))
@@ -628,7 +828,7 @@ static func _boardwalk(c: PEN, line: PackedVector2Array, half: float, free: Call
 static func _setts(c: PEN, line: PackedVector2Array, half: float, free: Callable) -> void:
 	var r := RAND.new(7)
 	var rows := along(line, 6.4)
-	var across := 5 if half > 18 else 4
+	var across := 6
 	for at: Array in rows:
 		if free.call(at[0]):
 			_across(c, at, half, 7.6, Color("4b4438"))

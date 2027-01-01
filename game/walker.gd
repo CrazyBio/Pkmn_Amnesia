@@ -63,6 +63,12 @@ static func prepare(dex: int) -> void:
 			_sheet(dex, anim)
 
 
+## One still picture of it, as it stands looking at you: [texture, which part].
+static func portrait(dex: int) -> Array:
+	var size := Vector2(_all[str(dex)].Idle[0], _all[str(dex)].Idle[1]) if has(dex) else Vector2.ONE
+	return [_sheet(dex, "Idle"), Rect2(Vector2.ZERO, size)]
+
+
 ## Call every frame. An animation this Pokémon doesn't have becomes Idle.
 ## `moved` is the distance covered since the last call. Walk follows it rather than the clock, so feet don't slide.
 func play(anim: String, heading: Vector2, delta: float, moved := 0.0) -> void:

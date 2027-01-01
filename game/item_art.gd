@@ -316,6 +316,71 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 			c.line([[8.4, 3], [15, -10]], 3.2, Color("e0b455"))
 			c.poly([[3.4, 6], [8.6, 8.8], [3, 15]], INK)
 			c.poly([[4.4, 7], [7.6, 8.6], [4, 13]], Color("7fb9bb"))
+		"remove":
+			c.line([[11, -14], [-3, 3]], 5, INK)
+			c.line([[11, -14], [-3, 3]], 3, Color("a5805a"))
+			c.line([[7, -17], [15, -11]], 5, INK)
+			c.line([[7, -17], [15, -11]], 3, Color("8a6a48"))
+			c.poly([[-9, -3], [3, 7], [-3, 14], [-13, 15], [-14, 5]], INK)
+			c.poly([[-8.6, -0.6], [0.6, 7], [-4, 12.4], [-11.6, 13.2], [-12.4, 5.6]], Color("93a39a"))
+			c.line([[-8, 2], [-10, 10]], 1.6, Color("c3cec3"))
+			c.ellipse(8, 13, 8, 3.6, Color("5a402b"))
+		"order_less", "order_more":
+			c.ellipse(0, 0, 14, 14, INK)
+			c.ellipse(0, 0, 12.6, 12.6, Color("4c6358"))
+			c.line([[-7, 0], [7, 0]], 4, Color("efe3cc"))
+			if id == "order_more":
+				c.line([[0, -7], [0, 7]], 4, Color("efe3cc"))
+		"order_start":
+			for f: Array in [[11.0, 27.0, INK], [9.4, 23.0, Color("d9482a")], [6.6, 16.0, Color("ff8f45")], [3.6, 9.0, Color("ffdf8f")]]:
+				c.move(-f[0], 9)
+				c.quad(-f[0] * 1.2, 9 - f[1] * 0.5, 1, 11 - f[1])
+				c.quad(f[0] * 1.3, 9 - f[1] * 0.5, f[0], 9)
+				c.quad(0, 15, -f[0], 9, 5)
+				c.fill(f[2])
+		"order_stop":
+			c.round_rect(Rect2(-12, -12, 24, 24), 4, INK)
+			c.round_rect(Rect2(-10.6, -10.6, 21.2, 21.2), 3, Color("c8372f"))
+		"cook_self":
+			c.line([[10, -15], [-3, 4]], 5, INK)
+			c.line([[10, -15], [-3, 4]], 3, Color("c69c6b"))
+			c.ellipse(-6, 8, 9, 7, INK)
+			c.ellipse(-6, 8, 7.6, 5.6, Color("a5805a"))
+			c.ellipse(-6, 6.6, 5.6, 3.2, Color("7a4a2a"))
+		"enter":
+			c.round_rect(Rect2(-15, -16, 30, 32), 12, INK)
+			c.round_rect(Rect2(-13, -14, 26, 30), 11, Color("5b7674"))
+			c.round_rect(Rect2(-9.6, -10, 19.2, 26), 9, Color("0a1213"))
+			for i in 4:
+				c.rect(-8 + i * 1.3, 12 - i * 5, 16 - i * 2.6, 3, Color("93a39a").lerp(Color("1b2a2d"), i / 4.0))
+		"trim":
+			for i in 9:
+				var a := i / 9.0 * TAU
+				c.ellipse(cos(a) * 12.4, sin(a) * 7 + 7, 5, 4.2, INK)
+				c.ellipse(cos(a) * 12.4, sin(a) * 7 + 6.6, 3.9, 3.1, Color("8b9890") if i % 2 else Color("77837d"))
+			c.poly([[-6, 8], [0, -14], [6, 8]], Color("d9482a"))
+			c.poly([[-4, 8], [0, -6], [4, 8]], Color("ff8f45"))
+		"ring":
+			c.ellipse(0, 1, 17, 12.4, INK)
+			c.ellipse(0, 1, 15.6, 11, Color("8b9890"))
+			for ring: float in [12.6, 8.0]:
+				for i in 12:
+					var a := (i + ring) / 12.0 * TAU
+					c.ellipse(cos(a) * ring, sin(a) * ring * 0.7 + 1, 2.6, 1.9, Color("bfb199") if i % 2 else Color("a5977f"))
+			c.ellipse(0, 1, 4.4, 3.2, Color("ff8f45"))
+		"station":
+			c.rect(-16, -1, 32, 15, INK)
+			c.rect(-14.8, 0, 16, 13, Color("8b9890"))
+			c.rect(1.4, 0, 13.4, 13, Color("a5805a"))
+			c.line([[1.4, 5], [14.8, 5]], 1.3, INK)
+			c.ellipse(8, 6, 1.6, 1.8, Color("e0b455"))
+			c.ellipse(-7, 10, 4.4, 4.6, Color("2b1a14"))
+			c.ellipse(-7, 11, 2.8, 2.8, Color("ff8f45"))
+			c.rect(-17.4, -3, 34.8, 4, INK)
+			c.rect(-16.2, -2, 32.4, 2, Color("dfbd8b"))
+			c.ellipse(-6, -8, 9, 6.6, INK)
+			c.ellipse(-6, -8, 7.6, 5.2, Color("4c5755"))
+			c.ellipse(-6, -11.6, 7.4, 2.4, Color("7a4a2a"))
 		"torch", "make_torch":
 			for edge: Array in [[5.6, INK], [3.8, Color("7a5c3e")]]:
 				c.line([[2, 16], [0, 11], [1, 6]], edge[0], edge[1])

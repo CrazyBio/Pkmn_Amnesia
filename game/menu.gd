@@ -6,14 +6,18 @@ const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
 const FARM := preload("res://game/farm.gd")
 const MINE := preload("res://game/mine.gd")
+const DEX := preload("res://game/dex.gd")
+const TOWN := preload("res://game/town.gd")
 
 const PANEL := Rect2(22, 22, 368, 278)
 const CROSS := Rect2(354, 28, 30, 30)
 const USE := Rect2(294, 254, 84, 36)
 const COLUMNS := 4
 const ROWS := 2
+const DEX_COLUMNS := 7 # the Pokédex has smaller pictures
+const DEX_ROWS := 3
 
-var open := "" # "", "bag", "party", "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot" or "book"
+var open := "" # "", "bag", "party", "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "dex" or "book"
 var plot := -1 # the bed or tree hole you are choosing a seed for
 var bowl := -1 # the bowl you are choosing food for
 var at_camp := false # opened at the bag by the fire, where you can craft
@@ -47,8 +51,12 @@ func tabs() -> Array:
 	if plot >= 0 or bowl >= 0:
 		return [] # only what can go in there
 	match open:
-		"party", "mine", "board", "pot":
+		"party", "mine", "board", "pot", "dex":
 			return []
+		"station":
+			return ["Cook", "Chest", "Bag", "Helper"]
+		"team":
+			return ["Go in", "Team"]
 		"build":
 			return ["Build", "Roads"]
 		"book":
@@ -61,14 +69,26 @@ func tabs() -> Array:
 			return ["Crate", "Bag"]
 		"chest":
 			return ["Chest", "Bag"]
-	return ["Food", "Crafting", "Craft"] if at_camp else ["Food", "Crafting"]
+	return ["Food", "Seeds", "Crafting", "Craft"] if at_camp else ["Food", "Seeds", "Crafting"]
 
 
 ## What the open tab holds: item ids, "make_" and an item id, projects, or Pokémon numbers.
-func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = null) -> Array:
+func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = null, town: TOWN = null) -> Array:
 	match open:
+		"station":
+			match tab:
+				0:
+					return CAMP.MEALS.keys().map(func(id: String) -> String: return "make_" + id) + ["cook_self", "order_less", "order_more", "order_stop" if town.cooking() else "order_start"]
+				3:
+					return town.cooks() + TOWN.eligible(party)
+			var inside: Dictionary = town.pantry if tab == 1 else camp.bag
+			return TOWN.PANTRY.filter(func(id: String) -> bool: return inside.get(id, 0) > 0)
+		"dex":
+			return DEX.all()
 		"party":
 			return party
+		"team":
+			return ["enter"] if tab == 0 else party
 		"pot":
 			return CAMP.MEALS.keys().map(func(id: String) -> String: return "make_" + id)
 		"skills", "book":
@@ -88,7 +108,7 @@ func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = nul
 	if plot >= 0:
 		var things: Array = CAMP.SEEDS if farm.is_tree(plot) else ["wheat_seed"]
 		return things.filter(func(id: String) -> bool: return camp.count(id) > 0)
-	if tab == 2:
+	if tab == 3:
 		return CAMP.RECIPES.keys().map(func(id: String) -> String: return "make_" + id)
 	return CAMP.ITEMS.keys().filter(func(id: String) -> bool: return CAMP.ITEMS[id].tab == tabs()[tab] and camp.count(id) > 0)
 
@@ -115,23 +135,31 @@ func move(way: Vector2, total: int) -> void:
 		elif way.y > 0:
 			on_tabs = false
 		return
-	if way.y < 0 and cursor < COLUMNS:
+	if way.y < 0 and cursor < columns():
 		on_tabs = not tabs().is_empty()
 		return
 	if way.x != 0:
 		cursor += int(way.x)
-	elif way.y > 0 and cursor / COLUMNS < (total - 1) / COLUMNS:
-		cursor += COLUMNS
+	elif way.y > 0 and cursor / columns() < (total - 1) / columns():
+		cursor += columns()
 	elif way.y < 0:
-		cursor -= COLUMNS
+		cursor -= columns()
 	keep_in(total)
+
+
+func columns() -> int:
+	return DEX_COLUMNS if open == "dex" else COLUMNS
+
+
+func rows() -> int:
+	return DEX_ROWS if open == "dex" else ROWS
 
 
 ## After something is used up there may be fewer things than before.
 func keep_in(total: int) -> void:
 	cursor = clampi(cursor, 0, maxi(total - 1, 0))
-	var row := cursor / COLUMNS
-	first_row = clampi(first_row, row - ROWS + 1, row)
+	var row := cursor / columns()
+	first_row = clampi(first_row, row - rows() + 1, row)
 
 
 func tab_box(i: int) -> Rect2:
@@ -145,6 +173,8 @@ static func cell_box(slot: int) -> Rect2:
 
 ## The same for what is open: the notes on the board are bigger.
 func box(slot: int) -> Rect2:
+	if open == "dex":
+		return Rect2(32 + slot % DEX_COLUMNS * 50, 66 + slot / DEX_COLUMNS * 62, 47, 59)
 	return Rect2(36 + slot * 116, 70, 108, 174) if open == "board" else cell_box(slot)
 
 
@@ -152,13 +182,13 @@ func box(slot: int) -> Rect2:
 func hit(at: Vector2, total: int) -> Array:
 	if CROSS.grow(6).has_point(at) or not PANEL.has_point(at):
 		return ["close", 0]
-	if USE.has_point(at):
+	if USE.has_point(at) and open != "dex":
 		return ["use", 0]
 	for i in tabs().size():
 		if tab_box(i).has_point(at):
 			return ["tab", i]
-	for slot in COLUMNS * ROWS:
-		var i := slot + first_row * COLUMNS
+	for slot in columns() * rows():
+		var i := slot + first_row * columns()
 		if i < total and box(slot).has_point(at):
 			return ["cell", i]
 	return ["", 0]

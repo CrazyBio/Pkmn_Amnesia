@@ -1,0 +1,51 @@
+extends RefCounted
+## The Pokédex you find in the mountain: every Pokémon that lives round Kindle Hollow, and for the ones you don't have
+## yet a hint how to get them. The hints come from the same lists as the rules, so they are never wrong. No drawing.
+
+const LURE := preload("res://game/lure.gd")
+const WILD := preload("res://game/wild.gd")
+const FRIEND := preload("res://game/friend.gd")
+
+const HINTS := {
+	"eevee": "It waits at the edge of the firelight. Put berries down near the fire and keep still.",
+	"oran": "A water Pokémon. It comes to a bowl with Oran Berries.",
+	"cheri": "A fire Pokémon. It comes to a bowl with Cheri Berries.",
+	"lum": "A grass Pokémon. It comes to a bowl with Lum Berries.",
+	"wheat": "A bird. It comes to a bowl with wheat.",
+	"stew": "A rare one. Only Forest Stew in a bowl brings it here.",
+	"bug": "A bug. It visits berry trees that grow on your farm. Walk up to it and feed it.",
+	"normal": "It walks between growing crops. Plant wheat, walk up to it and feed it.",
+	"rock": "It lives in the mountain and wanders through the hollow now and then. Feed it.",
+	"bee": "It hums round flower beds. Each one gives 1% more chance, up to ten.",
+}
+
+static var _all: Array = []
+
+
+## Every number, in order.
+static func all() -> Array:
+	if _all.is_empty():
+		_all = LURE.NAMES.keys()
+		_all.sort()
+	return _all
+
+
+## How one comes to you, a key of HINTS.
+static func way(dex: int) -> String:
+	if dex == FRIEND.EEVEE:
+		return "eevee"
+	for food: String in LURE.COMERS:
+		if dex in LURE.COMERS[food]:
+			return food
+	for kind: String in WILD.KINDS:
+		if dex in WILD.KINDS[kind]:
+			return kind
+	return ""
+
+
+static func hint(dex: int) -> String:
+	return HINTS.get(way(dex), "")
+
+
+static func how_many(owned: Array) -> int:
+	return all().filter(func(dex: int) -> bool: return dex in owned).size()

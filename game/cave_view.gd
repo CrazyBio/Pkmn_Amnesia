@@ -9,6 +9,8 @@ const TRAINER := preload("res://game/trainer.gd")
 const HANDS := preload("res://game/hands.gd")
 const CAVE := preload("res://game/cave.gd")
 const LAND := preload("res://game/land_art.gd")
+const DEX_ART := preload("res://game/dex_art.gd")
+const LYING := Vector2(414, 262) # where the red light blinks
 const MIDDLE := Vector2(320, 172) # where it goes down
 ## From the way in to the depths: how wide, how high, the rock, its lit edge.
 const RINGS := [
@@ -24,6 +26,7 @@ const CRYSTALS := [[96, 262, 1.5, 0.3], [548, 240, 1.7, -0.35], [186, 92, 1.0, 2
 var t := 0.0
 var now := 0.0
 var _stage := Node2D.new()
+var _find: Node2D # what you picked up, close by
 
 
 func _ready() -> void:
@@ -31,14 +34,32 @@ func _ready() -> void:
 	_stage.add_child(SHEET.make(_rock))
 	_stage.add_child(SHEET.make(_shine, true, true))
 	_stage.add_child(SHEET.make(_you, true))
+	_find = SHEET.make(_found, true)
+	add_child(_find)
 
 
-func show_moment(seconds: float, clock: float) -> void:
+func show_moment(seconds: float, clock: float, key := "deep") -> void:
 	t = seconds
 	now = clock
-	var zoom := 1.0 + FIG.ease_io(t / 14) * 0.16
+	_find.visible = key == "dex"
+	var middle := LYING if _find.visible else MIDDLE
+	var zoom := 2.6 if _find.visible else 1.0 + FIG.ease_io(t / 14) * 0.16
 	_stage.scale = Vector2(zoom, zoom)
-	_stage.position = MIDDLE * (1 - zoom)
+	_stage.position = middle * (1 - zoom)
+	_stage.modulate = Color(0.34, 0.38, 0.42) if _find.visible else Color.WHITE
+
+
+## The Pokédex in front of the dark: dusty at first, then it opens and lights up.
+func _found(c: PEN) -> void:
+	var open := FIG.ease_io((t - CAVE.OPENS_AT) / 1.1)
+	c.glow(320, 176, 250, Color("3aa7b4"), 0.5 * open)
+	c.glow(320, 176, 190, Color("ff6a4a"), 0.3 * (1 - open) * (0.75 + 0.25 * sin(now * 5)))
+	c.save()
+	c.translate(320, 184 + sin(now * 1.6) * 3 + (1 - FIG.ease_io(t / 1.2)) * 90)
+	c.rotate(-0.06 * (1 - open))
+	c.scale(1.5, 1.5)
+	DEX_ART.draw(c, open, smoothstep(0.8, 1.0, open), now, 1 - FIG.ease_io((t - 1.2) / 2.2))
+	c.restore()
 
 
 ## The ragged edge of one hole after the other.
@@ -98,6 +119,20 @@ func _shine(c: PEN) -> void:
 
 
 func _you(c: PEN) -> void:
+	if _find.visible:
+		return
+	if t > CAVE.BLINKS_AT - 1: # half under the stones
+		c.save()
+		c.translate(LYING.x, LYING.y)
+		c.rotate(0.5)
+		c.scale(0.1, 0.1)
+		DEX_ART.draw(c, 0, 0, now, 0.4)
+		c.restore()
+		LAND.rock(c, LYING.x + 9, LYING.y + 7, 6)
+		LAND.rock(c, LYING.x - 9, LYING.y + 8, 5)
+		if t > CAVE.BLINKS_AT and fposmod(t, 1.0) < 0.55:
+			c.glow(LYING.x - 3, LYING.y - 5, 46, Color("ff3b2a"), 0.9)
+			c.ellipse(LYING.x - 3, LYING.y - 5, 2.4, 2.4, Color("ffd0c0"))
 	if t > 8.2: # far below, something looks back
 		FIG.eyes(c, MIDDLE.x + 4, MIDDLE.y + 24, 0.5, 0.0 if fposmod(t, 3.7) < 0.14 else FIG.ease_io((t - 8.2) * 1.6))
 	c.ellipse(322, 297, 32, 9, Color(0.01, 0.03, 0.04, 0.55))
@@ -113,6 +148,19 @@ func _you(c: PEN) -> void:
 ## Your hand on the rock, the rock giving way, and then the dark with the crystals in it.
 static func hand(c: PEN, cave: CAVE, now: float) -> void:
 	c.rect(0, 0, 412, 360, Color("0a1416"))
+	if cave.key() == "dex": # it lies in your hand
+		var open := FIG.ease_io((cave.t - CAVE.OPENS_AT) / 1.1)
+		c.glow(206, 170, 230, Color("3aa7b4"), 0.45 * open)
+		HANDS._hand(c, 206, 300, 0.0, 1, 0.9, 0.3, true)
+		c.save()
+		c.translate(206, 196 - (1 - FIG.ease_io(cave.t / 1.2)) * 60)
+		c.rotate(0.05 * sin(now * 1.1))
+		DEX_ART.draw(c, open, smoothstep(0.8, 1.0, open), now, 1 - FIG.ease_io((cave.t - 1.2) / 2.2))
+		c.restore()
+		var wipe := clampf((cave.t - 1.0) / 2.6, 0, 1)
+		if wipe > 0 and wipe < 1: # the other hand wipes it clean
+			HANDS._hand(c, 250 + sin(wipe * PI * 4) * 62, 196 + (1 - sin(wipe * PI)) * 200, -0.35, 1, 0.9, 0.3, false)
+		return
 	var fallen := cave.fallen()
 	var shake := Vector2(sin(now * 61), sin(now * 47 + 1)) * cave.shaking() * 5
 	var r := RAND.new(3)

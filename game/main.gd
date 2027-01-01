@@ -27,12 +27,16 @@ const SAVE := preload("res://game/save.gd")
 const WALKER := preload("res://game/walker.gd")
 const PACKS := preload("res://shell/packs.gd")
 
-enum Mode { TITLE, PLAY, NAME, NAMED, HOLLOW, CHECK, CAVE }
+const DUNGEON := preload("res://game/dungeon.gd")
+
+enum Mode { TITLE, PLAY, NAME, NAMED, HOLLOW, CHECK, CAVE, DUNGEON }
 
 const GITHUB := "https://github.com/CrazyBio/Pkmn_Amnesia"
 const FALLING_ASLEEP := 1.2 # seconds; waking up takes as long
+const DIVE := 0.5 # seconds to dark on the stairs of the dungeon, and as long to light
 const AIM_SPEED := 200.0 # units a second that the stick moves what you place or draw
 const EDGE := 42.0 # a finger this near to the edge of the top screen moves the picture along
+const PREVIEWS := {"road": ["", "dirt", "wood", "stone"], "ditch": ["", "water"]}
 const DIRECTIONS := {"move_up": Vector2.UP, "move_down": Vector2.DOWN, "move_left": Vector2.LEFT, "move_right": Vector2.RIGHT}
 
 var state: Mode = Mode.TITLE
@@ -54,6 +58,8 @@ var wilds: Array[WILD] = [] # bugs, normal ones, rock and ground ones
 var cave := CAVE.new()
 var town := TOWN.new() # the notice board and the pot, and what a meal does
 var board := BOARD.new() # the notes, and who likes you how much
+var dungeon: DUNGEON = null # the run you are on
+var _dive := -1.0 # seconds since you took the stairs, or -1
 var asleep := -1.0 # seconds since you lay down, or -1
 var menu_box := MENU.new() # the Bag and Party overlays
 var tool := "" # what you do over the land while you stand still: "place", "move", "restyle", "design", "road", "ditch", or ""
@@ -63,10 +69,12 @@ var ghost := {} # what you are placing or choosing a design for: {key, moving, w
 var draft := DRAFT.new() # the line you are drawing
 var finger := false # a finger is on the top screen
 var finger_at := Vector2.ZERO
+var preview := "" # while you draw: what your plan is shown as, one of PREVIEWS
 var now := 0.0
 var mode_time := 0.0
 var menu := 0
 
+var _new_game := false # "Wake up" was chosen: once you have a name, a new save begins
 var _sleep_left := 0.0 # seconds of the world that still go by
 var _said := ""
 var _then := "" # to say when that is over
@@ -150,6 +158,10 @@ func _process(delta: float) -> void:
 				cave.t = 99.0
 			if cave.over():
 				_go(Mode.HOLLOW)
+				say("You have a Pokédex now. L1 opens it.", 6)
+		Mode.DUNGEON:
+			_said_for -= delta
+			_delve_on(delta)
 	top.step(delta)
 	sound.step(self)
 	# In the hollow the bottom screen only draws when camp_view.gd asks for it.
@@ -242,13 +254,16 @@ func _input(event: InputEvent) -> void:
 
 # --- Called by buttons and touch ---
 
+## A new game. The old save stays until you have a name.
 func start() -> void:
+	_new_game = true
 	story = STORY.new()
 	naming = NAMING.new()
 	_go(Mode.PLAY)
 
 
 func resume() -> void:
+	_new_game = false
 	naming.text = save.name
 	enter_hollow()
 
@@ -260,11 +275,14 @@ func press_key(id: String) -> void:
 
 
 func enter_hollow() -> void:
-	if save.name != naming.text:
-		save.merge(SAVE.fresh(), true)
+	if _new_game or save.name != naming.text:
+		finish_old_save()
+		save = SAVE.fresh()
+		_new_game = false
 	save.name = naming.text
 	KINDLE.load_spots(save)
 	tool = ""
+	preview = ""
 	finger = false
 	camp = CAMP.new()
 	camp.load_from(save)
@@ -310,6 +328,14 @@ func enter_hollow() -> void:
 	for dex: int in save.friends + LURE.COMERS.oran + LURE.COMERS.cheri + LURE.COMERS.lum + LURE.COMERS.wheat + LURE.COMERS.stew + WILD.KINDS.bug + WILD.KINDS.normal + WILD.KINDS.rock + WILD.KINDS.bee + [FRIEND.EEVEE]:
 		WALKER.prepare(dex)
 	_go(Mode.HOLLOW)
+
+
+## Before a new game replaces it, the last one is put aside, next to the save.
+func finish_old_save() -> void:
+	settle()
+	_save_again = false
+	if save.name != "":
+		SAVE.write(save, save_path.trim_suffix(".json") + "_before.json")
 
 
 func keep() -> void:
@@ -370,11 +396,11 @@ func live(delta: float, stick: Vector2) -> void:
 		sound.snap()
 	camp.pointless = LURE.nobody_left(everyone())
 	camp.helpers = {"woods": FARM.how_many(party(), LURE.COMERS.lum), "river": FARM.how_many(party(), LURE.COMERS.oran)}
-	var before := camp.bag.hash()
+	var before := [camp.bag.hash(), camp.sticks]
 	say(camp.step(delta, hollow.walking))
 	if camp.finished != "":
 		_finish(camp.finished)
-	if camp.bag.hash() != before:
+	if [camp.bag.hash(), camp.sticks] != before:
 		keep()
 	_work_goes_on(delta)
 	# Growing changes little by little, so that is saved now and then instead of in the middle of every step.
@@ -422,6 +448,10 @@ func _work_goes_on(delta: float) -> void:
 		_then = "The bread is finished. Everyone works at their own pace again."
 	for who: RefCounted in [farm, mine, birds]:
 		who.hurry = town.hurry()
+	var to_cook := town.left
+	say(town.cook_on(delta, board.hearts), 5)
+	if town.left != to_cook:
+		_unsaved += 0.01
 	if "board" in town.built and board.due(sky.hours) and menu_box.open != "board" and board.write(sky.hours, everyone(), _what_there_is()):
 		_then = "There are new notes on the board."
 		_unsaved += 0.01
@@ -492,7 +522,7 @@ func _sleep(delta: float) -> void:
 
 
 func everyone() -> Array:
-	return farm.everyone(party()) + mine.numbers()
+	return farm.everyone(party()) + mine.numbers() + town.cooks()
 
 
 func say(text: String, seconds := 3.5) -> void:
@@ -506,9 +536,8 @@ func party() -> Array:
 
 
 func _notification(what: int) -> void:
-	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST] and state == Mode.HOLLOW:
-		if _unsaved > 0:
-			keep()
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST] and state in [Mode.HOLLOW, Mode.DUNGEON]:
+		keep()
 		finish_saving()
 
 
@@ -580,7 +609,7 @@ func cut() -> void:
 		say("You need a grass Pokémon in your party to cut a tree.")
 
 
-## One button for each thing: A acts, X cuts, Y is the bag, B builds, Start is the party.
+## One button for each thing: A acts, X cuts, Y is the bag, B builds, Start is the party, L1 the Pokédex.
 func _hollow_input() -> void:
 	if Input.is_action_just_pressed("act"):
 		act()
@@ -594,6 +623,8 @@ func _hollow_input() -> void:
 		open_party()
 	elif Input.is_action_just_pressed("next_tab"):
 		open_skills()
+	elif Input.is_action_just_pressed("prev_tab"):
+		open_dex()
 
 
 func act() -> void:
@@ -619,7 +650,9 @@ func act() -> void:
 			_go(Mode.CAVE)
 			return
 		"cave":
-			say("It goes down into the dark. The way in to the dungeons will open here.", 5)
+			hollow.goal = null
+			town.choose_team(party())
+			menu_box.show("team")
 			return
 		"stones":
 			say(mine.take(camp))
@@ -633,7 +666,7 @@ func act() -> void:
 			return
 		"house", "crate", "mine", "chest", "board", "pot":
 			hollow.goal = null
-			menu_box.show(what.id)
+			menu_box.show("station" if what.id == "pot" and town.has_station() else what.id)
 			return
 		"plant":
 			if not _has_seeds(what.plot):
@@ -712,7 +745,7 @@ func _finish(kind: String) -> void:
 			farm.set_look("house", camp.target.look)
 			hollow.at = KINDLE.keep_off(hollow.at)
 			sound.bell()
-			say("The farmhouse stands. Make beds and tree holes near it.", 6)
+			say("The farmhouse stands. Make crop fields and berry plots near it.", 6)
 		"cook":
 			say(camp.craft(camp.target)[1], 5)
 			sound.bell()
@@ -734,6 +767,7 @@ func start_tool(what: String) -> void:
 	hollow.goal = null
 	camp.searching = ""
 	tool = what
+	preview = ""
 	finger = false
 	aim = hollow.at + Vector2(0, -10)
 	look = aim
@@ -763,6 +797,8 @@ func _grab(key: String) -> void:
 
 ## What something is drawn as: your house is a tent, a cottage and then a stone house.
 func model_of(key: String) -> String:
+	if key == "pot" and town.has_station():
+		return "station"
 	if key != "home":
 		return LAYOUT.kind(key)
 	return ["tent", "cottage", "stonehouse"][clampi(home.stage + int(tool == "design" and ghost.next), 1, 3) - 1]
@@ -882,6 +918,11 @@ func _tool_input(delta: float) -> void:
 				pick_style()
 			elif Input.is_action_just_pressed("back"):
 				leave_tool()
+		"remove":
+			if Input.is_action_just_pressed("act"):
+				remove_it()
+			elif Input.is_action_just_pressed("back"):
+				leave_tool()
 		"move":
 			if Input.is_action_just_pressed("act"):
 				pick_up()
@@ -900,6 +941,8 @@ func _tool_input(delta: float) -> void:
 				farm.undo_plan(tool)
 			elif Input.is_action_just_pressed("bag"):
 				drop_plan()
+			elif Input.is_action_just_pressed("next_tab"):
+				next_preview()
 			elif Input.is_action_just_pressed("back"):
 				leave_tool()
 
@@ -920,6 +963,35 @@ func _draw_on(p: Vector2) -> void:
 
 func _stop_drawing() -> void:
 	draft.end(farm)
+	keep()
+
+
+## Shows your plan as if it were built: a road of dirt, of wood and of stone, and then as a plan again.
+func next_preview() -> void:
+	var all: Array = PREVIEWS[tool]
+	preview = all[(all.find(preview) + 1) % all.size()]
+	if preview != "" and farm.plans[tool].is_empty():
+		say("Draw something first. Then you see it as it will be.", 2.5)
+	farm.version += 1
+
+
+## Takes away what you point at.
+func remove_it() -> void:
+	var key := LAYOUT.removable(aim, farm)
+	match LAYOUT.kind(key):
+		"bed", "hole":
+			say(farm.remove_plot(LAYOUT.number(key), camp))
+		"flower":
+			say(farm.remove_flower(LAYOUT.number(key), camp))
+		"ditch":
+			say(farm.fill_ditch(LAYOUT.number(key), camp)[1])
+		"road":
+			say(farm.remove_road(key.get_slice(":", 1), camp)[1])
+		_:
+			say("Point at a field, a berry plot, a flower bed, a channel or a road that you made.", 3)
+			return
+	sound.snap()
+	finger = false
 	keep()
 
 
@@ -952,6 +1024,9 @@ func leave_tool() -> void:
 		return
 	if tool in DRAFT.WIDE:
 		_stop_drawing()
+		if preview != "":
+			preview = ""
+			farm.version += 1
 		if not farm.plans[tool].is_empty():
 			var left: int = farm.in_way(tool).size()
 			say("%s %s" % ["%d trees are in the way." % left if left > 0 else "Nothing is in the way.", "You build it from the Build menu." if left == 0 else "Cut them, then build it from the Build menu."], 5)
@@ -997,8 +1072,14 @@ func put_down() -> void:
 				goes_on = farm.how_many_plots(key) < FARM.MOST[key]
 				say("%d of %d." % [farm.how_many_plots(key), FARM.MOST[key]])
 			"flower":
-				say(farm.put_flower(at, camp))
-				goes_on = camp.count("flower") > 0 and farm.flowers.size() < FARM.FLOWERS
+				say(farm.put_flower(at, camp, ghost.look), 4.5)
+				goes_on = camp.count("flower") > 0
+			"torch":
+				var put := farm.put_torch(at, camp)
+				say(put[1])
+				if not put[0]:
+					return
+				goes_on = camp.count("torch") > 0
 		if not goes_on:
 			tool = ""
 	sound.snap()
@@ -1022,8 +1103,11 @@ func tool_buttons() -> Array:
 			return [{"label": "Choose it", "key": "A", "call": pick_style}, {"label": "Done", "key": "B", "call": leave_tool}]
 		"move":
 			return [{"label": "Pick it up", "key": "A", "call": pick_up}, {"label": "Done", "key": "B", "call": leave_tool}]
+		"remove":
+			return [{"label": "Remove it", "key": "A", "call": remove_it}, {"label": "Done", "key": "B", "call": leave_tool}]
 		"road", "ditch":
-			return [{"label": "Undo", "key": "X", "call": farm.undo_plan.bind(tool)}, {"label": "Erase", "key": "Y", "call": drop_plan}, {"label": "Done", "key": "B", "call": leave_tool}]
+			return [{"label": "Undo", "key": "X", "call": farm.undo_plan.bind(tool)}, {"label": "Erase", "key": "Y", "call": drop_plan},
+				{"label": "Preview", "key": "R1", "call": next_preview}, {"label": "Done", "key": "B", "call": leave_tool}]
 	return []
 
 
@@ -1039,9 +1123,21 @@ func tool_words() -> Array:
 			return ["Change a design", "Tap what you built on the top screen, or point at it and press A."]
 		"move":
 			return ["Move what you built", "Tap it on the top screen, or point at it and press A."]
+		"remove":
+			var key := LAYOUT.removable(aim, farm)
+			if key == "":
+				return ["Remove what you made", "Point at a field, berry plot, flower bed, channel or road."]
+			var what: String = {"ditch": "this channel", "road": "this road"}.get(LAYOUT.kind(key), "")
+			return ["Remove %s?" % (what if what != "" else LAYOUT.NAMES[LAYOUT.kind(key)]), "What it took, or its seed, comes back to your bag."]
 	var left: int = farm.in_way(tool).size()
 	var long := "%d steps" % roundi(farm.plan_length(tool) / 10) if tool == "road" else "%d metres" % (farm.metres() if not farm.plans.ditch.is_empty() else 0)
-	return ["Your plan: %s, %d tree%s in the way" % [long, left, "" if left == 1 else "s"], "Draw on the top screen with your finger, or hold A and steer."]
+	var how := "Draw with your finger, or hold A and steer. Ends snap together."
+	if preview != "" and not farm.plans[tool].is_empty():
+		how = {"dirt": "Preview: a dirt road.", "water": "Preview: the channel, full of water."}.get(preview, "")
+		if FARM.ROAD_COST.has(preview):
+			var goes: Array = FARM.ROAD_COST[preview]
+			how = "Preview: a road of %s. That takes about %d %s%s." % [preview, maxi(roundi(farm.plan_length(tool) / goes[1]), 1), CAMP.ITEMS[goes[0]].name.to_lower(), ", after wood" if preview == "stone" else ""]
+	return ["Your plan: %s, %d tree%s in the way" % [long, left, "" if left == 1 else "s"], how]
 
 
 ## Shows another part of the land, from the map.
@@ -1100,6 +1196,108 @@ func open_skills() -> void:
 	menu_box.show("skills")
 
 
+## The Pokédex lies in the cave. Until then there is nothing to open.
+func open_dex() -> void:
+	if not mine.open:
+		say("You have no Pokédex yet. Maybe the mountain hides one.", 4.5)
+		return
+	hollow.goal = null
+	menu_box.show("dex")
+
+
+# --- The dungeon ---
+
+func enter_dungeon() -> void:
+	menu_box.close()
+	keep()
+	dungeon = DUNGEON.new()
+	dungeon.dice.randomize()
+	dungeon.begin(town.team, board.hearts)
+	for dex: int in DUNGEON.FOES.keys() + [DUNGEON.GUARD]:
+		WALKER.prepare(dex)
+	_dive = -1.0
+	_said = ""
+	_then = ""
+	_go(Mode.DUNGEON)
+
+
+func _delve_on(delta: float) -> void:
+	if _dive >= 0:
+		_dive += delta
+		if _dive >= DIVE and dungeon.on_stairs() and dungeon.over == "":
+			dungeon.go_down()
+			mode_time = 0.0 # the name of the floor
+		if _dive >= DIVE * 2:
+			_dive = -1.0
+		return
+	if top.delving():
+		return
+	if dungeon.over != "":
+		_leave_dungeon()
+		return
+	var stick := Input.get_vector("move_left", "move_right", "move_up", "move_down", 0.4)
+	if dungeon.on_stairs() and Input.is_action_just_pressed("act"):
+		delve_down()
+	elif dungeon.on_stairs() and Input.is_action_just_pressed("back"):
+		delve_home()
+	elif Input.is_action_just_pressed("act"):
+		delve("strike")
+	elif Input.is_action_just_pressed("cut"):
+		delve("stone")
+	elif Input.is_action_just_pressed("bag"):
+		delve("eat")
+	elif Input.is_action_just_pressed("party"):
+		delve("feast")
+	elif stick != Vector2.ZERO:
+		dungeon.walk(Vector2i(signi(int(stick.x * 100)), 0) if absf(stick.x) > absf(stick.y) else Vector2i(0, signi(int(stick.y * 100))))
+
+
+## One turn of something else than walking.
+func delve(what: String) -> void:
+	if state != Mode.DUNGEON or _dive >= 0 or top.delving() or dungeon.over != "":
+		return
+	match what:
+		"strike":
+			dungeon.strike()
+		"stone":
+			if not dungeon.throw_stone(camp):
+				say("You have no stones." if dungeon.stock("stone", camp) == 0 else "Nobody is in the way you look.", 2)
+		"eat":
+			if not dungeon.eat(camp):
+				say("You have no berries." if dungeon.berry(camp) == "" else "Everyone is well.", 2)
+		"feast":
+			if not dungeon.feast(camp):
+				say("You have no Trail Bundle. You cook one at the pot." if dungeon.stock("ration", camp) == 0 else "Everyone is well.", 2.5)
+
+
+func delve_down() -> void:
+	if _dive < 0 and not top.delving() and dungeon.on_stairs():
+		_dive = 0.0
+
+
+func delve_home() -> void:
+	if _dive < 0 and not top.delving():
+		dungeon.go_home()
+
+
+## Back in front of the cave. What you found comes along, unless you fell.
+func _leave_dungeon() -> void:
+	var words: String = {"won": "You made it through the test dungeon. The treasure is yours.", "home": "You are back, with all that you found.", "lost": "You wake up in front of the cave. What you found is gone."}[dungeon.over]
+	if dungeon.over != "lost":
+		for id: String in dungeon.found:
+			camp.add(id, dungeon.found[id])
+	if dungeon.over == "won":
+		town.wins += 1
+		sound.bell()
+	dungeon = null
+	hollow.at = KINDLE.keep_off(Vector2(KINDLE.MINE_X, KINDLE.cliff(KINDLE.MINE_X) + 46))
+	hollow.goal = null
+	hollow.heading = Vector2.DOWN
+	keep()
+	_go(Mode.HOLLOW)
+	say(words, 6)
+
+
 func open_party() -> void:
 	hollow.goal = null
 	menu_box.show("party")
@@ -1112,7 +1310,7 @@ func menu_entries() -> Array:
 		return _to_build() if menu_box.tab == 0 else _road_work()
 	if menu_box.open == "house" and menu_box.tab == 1:
 		return _farm_work() + ["make_plank"]
-	return menu_box.entries(camp, party(), farm, home.chest, mine)
+	return menu_box.entries(camp, party(), farm, home.chest, mine, town)
 
 
 func _to_build() -> Array:
@@ -1123,7 +1321,7 @@ func _to_build() -> Array:
 		out.append("house")
 	if not birds.built:
 		out.append("birdhouse")
-	return out + town.to_build() + _plots_to_make() + ["move", "restyle"]
+	return out + town.to_build() + town.to_improve() + _plots_to_make() + ["move", "restyle", "remove"]
 
 
 func _plots_to_make() -> Array:
@@ -1172,7 +1370,10 @@ func _overlay_input() -> void:
 		else:
 			open_party()
 	elif Input.is_action_just_pressed("prev_tab"):
-		menu_box.turn(-1)
+		if menu_box.open == "dex":
+			menu_box.close()
+		else:
+			menu_box.turn(-1)
 	elif Input.is_action_just_pressed("next_tab"):
 		menu_box.turn(1)
 	elif Input.is_action_just_pressed("act"):
@@ -1201,7 +1402,7 @@ func tap_menu(at: Vector2) -> void:
 
 func use_chosen() -> void:
 	var entries := menu_entries()
-	if menu_box.open == "party" or entries.is_empty():
+	if menu_box.open in ["party", "dex"] or entries.is_empty():
 		return
 	var result: Array = _choose(entries[menu_box.cursor])
 	menu_box.note = result[1]
@@ -1223,9 +1424,18 @@ func _choose(entry: Variant) -> Array:
 		return given
 	if entry is int and menu_box.open == "mine":
 		return mine.assign(menu_box.cursor, party())
+	if entry is int and menu_box.open == "station":
+		return town.assign(menu_box.cursor, party())
+	if menu_box.open == "team":
+		if entry is int:
+			return town.take_along(entry)
+		enter_dungeon()
+		return [false, ""]
 	if entry is int:
 		return farm.assign(menu_box.cursor, party())
 	var id: String = entry
+	if menu_box.open == "station":
+		return _at_station(id)
 	if id.begins_with("make_"):
 		var what := id.trim_prefix("make_")
 		if menu_box.open != "pot":
@@ -1250,7 +1460,7 @@ func _choose(entry: Variant) -> Array:
 			return [true, "%d %s %s." % [amount, CAMP.ITEMS[id].name, "into your bag" if taking else "into the crate"]]
 	if menu_box.bowl >= 0:
 		var filled := camp.fill(id, menu_box.bowl)
-		if camp.bowls[menu_box.bowl].meal >= CAMP.FULL_BOWL or camp.count(id) == 0:
+		if camp.bowls[menu_box.bowl].meal >= CAMP.FULL_BOWL or camp.count(id) == 0: # nothing left to do here
 			menu_box.close()
 			say(filled)
 		return [true, filled]
@@ -1268,20 +1478,34 @@ func _choose(entry: Variant) -> Array:
 	if id == "bowl":
 		start_placing("bowl%d" % camp.bowls.size())
 		return [false, ""]
-	if id == "flower":
-		if farm.flowers.size() >= FARM.FLOWERS:
-			return [false, "%d flowers are enough." % FARM.FLOWERS]
-		start_placing("flower")
+	if id in ["flower", "torch"]:
+		start_placing(id)
 		return [false, ""]
-	if id == "torch":
-		var ahead := hollow.at + hollow.heading * 18 # in front of you if it can, or else where you stand
-		var put := farm.put_torch(ahead if farm.no_torch(ahead) == "" else hollow.at, camp)
-		if put[0]:
-			hollow.at = KINDLE.keep_off(hollow.at)
-			menu_box.close()
-			say(put[1])
-		return put
 	return camp.use(id, hollow.at)
+
+
+## The cooking station: what to make and how much, what is in its chest, and who cooks.
+func _at_station(id: String) -> Array:
+	match menu_box.tab:
+		1, 2:
+			var out: bool = menu_box.tab == 1
+			return [true, "%d %s %s." % [town.move(id, camp, out), CAMP.ITEMS[id].name, "into your bag" if out else "into the chest"]]
+	match id:
+		"order_less":
+			return town.change_amount(-1)
+		"order_more":
+			return town.change_amount(1)
+		"order_start":
+			return town.start()
+		"order_stop":
+			return town.stop()
+		"cook_self":
+			if not camp.can_make(town.recipe):
+				return [false, "From your bag, by hand: " + CAMP.MEALS[town.recipe].text]
+			menu_box.close()
+			_work("cook", town.recipe)
+			return [false, ""]
+	return town.choose(id.trim_prefix("make_"))
 
 
 ## Everything in the Build menu and behind the farmhouse. First whether you have what it takes, then where it goes.
@@ -1297,7 +1521,17 @@ func _choose_work(id: String) -> Array:
 				start_placing(id)
 		"bed", "hole":
 			start_placing(id)
-		"move", "restyle":
+		"trim", "ring", "station":
+			var lacks := town.needs(id, camp)
+			if lacks != "":
+				return [false, lacks]
+			town.build(id, camp)
+			farm.version += 1
+			menu_box.close()
+			sound.bell()
+			say(TOWN.WORKS[id].stands, 6)
+			return [true, ""]
+		"move", "restyle", "remove":
 			start_tool(id)
 		"design_road", "design_ditch":
 			start_tool(id.trim_prefix("design_"))
@@ -1316,7 +1550,7 @@ func _choose_work(id: String) -> Array:
 				sound.bell()
 			return dug
 		"fill_ditch":
-			return farm.fill_ditch(farm.ditch_at(hollow.at))
+			return farm.fill_ditch(farm.ditch_at(hollow.at), camp)
 		"remove_road":
 			return farm.remove_road(farm.road_at(hollow.at), camp)
 		"lay_wood", "lay_stone":
@@ -1340,6 +1574,10 @@ func tap_top(at: Vector2) -> void:
 				menu_box.close()
 			elif asleep < 0:
 				hollow.goal = top.to_map(at)
+		Mode.DUNGEON: # one step that way
+			var way := at - Vector2(320, 180)
+			if _dive < 0 and not top.delving() and dungeon.over == "" and way.length() > 24:
+				dungeon.walk(Vector2i(signi(int(way.x)), 0) if absf(way.x) > absf(way.y) else Vector2i(0, signi(int(way.y))))
 
 
 func change_transport() -> void:
@@ -1381,6 +1619,8 @@ func caption() -> String:
 			return _said if _said_for > 0 else friend.line()
 		Mode.CAVE:
 			return cave.caption()
+		Mode.DUNGEON:
+			return _said if _said_for > 0 else ""
 	return ""
 
 
@@ -1395,6 +1635,8 @@ func blackout() -> float:
 			return maxf(1.0 - smoothstep(0.0, 0.8, mode_time), sleeping)
 		Mode.CAVE:
 			return cave.blackout()
+		Mode.DUNGEON:
+			return clampf(minf(_dive, DIVE * 2 - _dive) / DIVE * 1.15, 0, 1) if _dive >= 0 else 1.0 - smoothstep(0.0, 0.8, mode_time) if dungeon != null and dungeon.floor_no == 1 else 0.0
 	return 0.0
 
 
