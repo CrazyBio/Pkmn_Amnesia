@@ -4,10 +4,11 @@ extends RefCounted
 
 const CAMP := preload("res://game/camp.gd")
 const MINE := preload("res://game/mine.gd")
+const NETS := preload("res://game/nets.gd")
 
 const PAGES := [
 	{"tab": "River", "title": "Stand by the water and search"},
-	{"tab": "Trees", "title": "Stand by a tree near the fire or a road"},
+	{"tab": "Trees", "title": "Stand by a tree at the edge of the forest"},
 	{"tab": "Woods", "title": "Stand by a tree deep in the forest"},
 	{"tab": "More", "title": "Other ways to find things"},
 ]
@@ -17,7 +18,9 @@ const PAGES := [
 static func rows(page: int) -> Array:
 	match page:
 		0:
-			return [["stone", _some("stones"), _percent(CAMP.SEARCH_CHANCE)], ["", "Nothing", _percent(1 - CAMP.SEARCH_CHANCE)]]
+			return [["stone", _some("stones"), _percent(CAMP.SEARCH_CHANCE)], ["", "Nothing", _percent(1 - CAMP.SEARCH_CHANCE)],
+				["net", "In a fishing net: " + _some("stones"), _percent(NETS.FINDS[0][1])], ["stick", "In a net: 1 to %d sticks" % NETS.FINDS[1][2], _percent(NETS.FINDS[1][1])],
+				["log", "In a net: 1 log, or a seed (%s)" % _percent(NETS.FINDS[3][1]), _percent(NETS.FINDS[2][1])]]
 		1:
 			return [["stick", _some("sticks"), _percent(CAMP.SEARCH_CHANCE * (1 - CAMP.LOG_CHANCE))], ["log", "1 log", _percent(CAMP.SEARCH_CHANCE * CAMP.LOG_CHANCE)],
 				["", "Nothing", _percent(1 - CAMP.SEARCH_CHANCE)]]
@@ -36,12 +39,12 @@ static func rows(page: int) -> Array:
 static func words(page: int) -> String:
 	match page:
 		0:
-			return "%d seconds a search. Each water Pokémon in your party saves a second. Now and then (%s) an egg lies in the reeds." % [CAMP.TIMES.river, _percent(CAMP.EGG_CHANCE)]
+			return "%d seconds a search, one less for each water Pokémon. %s is an egg. A net gathers something every minute, %d times." % [CAMP.TIMES.river, _percent(CAMP.EGG_CHANCE), NETS.LASTS]
 		1:
 			return "A search takes %d seconds and starts again by itself until you walk away." % CAMP.TIMES.tree
 		2:
 			return "%d seconds a search. Each grass Pokémon in your party saves a second. Now and then (%s) there is an egg in the leaves." % [CAMP.TIMES.woods, _percent(CAMP.EGG_CHANCE)]
-	return "A grass Pokémon cuts trees. Aipom and Chimchar mine, a try every %d seconds." % MINE.TIME
+	return "A grass Pokémon cuts trees. Pansage, Pansear and Panpour mine, a try every %d seconds." % MINE.TIME
 
 
 static func _some(what: String) -> String:

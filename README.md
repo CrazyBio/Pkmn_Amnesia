@@ -8,7 +8,7 @@ You wake in a dark forest with no memory and no one beside you. You gather wood,
 
 ![The title screen on both screens, with the logo](screenshots/title.png)
 
-**Status:** an early test version (v0.17). The intro, the campfire, the farm, your own house and the mine are playable. The cave under the mountain leads to the first dungeon, the Mossy Cave.
+**Status:** an early test version (v0.19). The intro, the campfire, the farm, your own house and the mine are playable. The cave under the mountain leads to the first dungeon, the Mossy Cave.
 
 ## Install it on your Thor
 
@@ -28,21 +28,23 @@ The game has only been tested on an AYN Thor with Android 13. It may not work we
 | A | Do what the orange button says: pick, search, feed, plant, build |
 | X | Cut down the tree next to you, or empty the bowl next to you |
 | B | Build menu, or close a menu |
-| Y | Bag |
-| Start | Party |
+| Start | Bag |
+| Select | Your Pokémon, and which attack is on which button |
 | R1 | Skills |
 | L1 | Pokédex, once you have found it |
 | L1 / R1 | Change tab inside a menu |
+| A, B, X, Y in a dungeon | The four attacks of your Pokémon |
+| L1, R1, Select in a dungeon | Eat a berry, open a Trail Bundle, go home |
 
 Everything on the bottom screen also works by touch. In the intro, A goes to the next line and Start skips to the name.
 
 ## How to get going
 
 - **Pick up the book** by the fire. It tells you where to search and what you can find there.
-- **Eevee** shows up a few seconds after you arrive. Pick berries along the road, feed it near the fire, then keep still. After that it goes its own way in the hollow.
+- **Eevee** shows up a few seconds after you arrive. Pick berries from the bushes east of the fire, feed it near the fire, then keep still. After that it goes its own way in the hollow.
 - **Search** beside trees for sticks and logs, and at the river for stones. It repeats until you walk away.
 - **Craft a bowl** at the bag by the fire (1 log, 2 stones), put it where you like and fill it. You can have two. A food disappears from the list once everyone it brings lives with you.
-- **Put sticks round the fire.** Each one makes it more likely that a visitor stays. One breaks every 5 minutes, so keep adding them. You can also give the fire a stone trimming, and then pave the circle around it.
+- **Put sticks round the fire.** Each one makes it more likely that a visitor stays. One breaks every 5 minutes, so keep adding them. You can also give the fire a stone trimming, and then cover the circle around it with wood and later with stone.
 
 | Food in the bowl | Who comes |
 | --- | --- |
@@ -52,7 +54,7 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 | Wheat | Pidgey, Spearow, Hoothoot, Taillow, Starly |
 | Forest Stew (from the cooking pot) | Dratini, Togepi, Larvitar, Ralts, Riolu |
 
-- **Build the town your way.** You choose the place for everything you build, and for many things also one of two or three designs (X shows the next one). "Move things" in the Build menu puts something somewhere else for free, and "Change design" gives it another look for half of what it took to build.
+- **Build the town your way.** You choose the place for everything you build, and for your houses, the flower beds and a few other things also the design (X shows the next one). "Move things" in the Build menu puts something somewhere else for free, and "Change design" gives it another look for half of what it took to build.
 - **Draw your own roads.** Choose "Design roads" in the Build menu and draw on the top screen with your finger, or hold A and steer. Cut the trees in the way, then build the road with a fire Pokémon, or choose "Cancel roadplan". Roads and channels snap to each other, and R1 shows how your plan will look.
 - **Remove things** in the Build menu takes away fields, berry plots, flower beds, channels and roads.
 - **Build a notice board** (6 planks, 4 sticks). Every morning at 07:00 your Pokémon ask for two or three things on it. They pay in seeds or experience, and each one you help gains a heart: with more hearts it works faster.
@@ -65,11 +67,14 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 - **Build your own house:** a tent of 40 sticks first, then wood, then stone. Sleep there to skip to the morning or the evening.
 - **Place torches** where you like: craft one, use it from the bag and point at the spot.
 - **Find the Pokédex** in the cave under the mountain. It shows who lives with you, and gives a hint for everyone else.
-- **Mine the mountain** in the north. Let Aipom or Chimchar mine for stones, which go into the crate beside the rock. After 100 finds something happens to the wall.
+- **Mine the mountain** in the north. Let Pansage, Pansear or Panpour mine for stones, which go into the minecart beside the rock. After 50 finds something happens to the wall.
 - **Watch for wild Pokémon.** Bug types come to berry trees, normal types to crops, Combee to flowers. Walk up to one and feed it.
-- **Enter the Mossy Cave** once the mountain is open. You send in one Pokémon and stay outside. Steer it with the stick, or point where it should go. It attacks whoever is near by itself, with its real stats, types and attacks. A is a burst that hits everything around it, Y eats a berry, and Start opens a Trail Bundle. Grass and bug Pokémon come from all sides. Beat 50 of them and the stairs open, and each floor asks for 10 more. Under it all waits a giant Beedrill with a chest.
+- **Enter the Mossy Cave** once the mountain is open. You send in one Pokémon and stay outside. Steer it with the stick, or point where it should go. It attacks whoever is near by itself, with its real stats, types and attacks. A, B, X and Y each use one of its attacks at full strength, L1 eats a berry, and R1 opens a Trail Bundle. Eevee, Meowth, Spinda and Happiny never go in. Grass and bug Pokémon come from all sides. There are five waves, of 50, 75, 100, 125 and 150, and each one is stronger than the last. Then comes a giant Beedrill with a chest. The attacks of fire Pokémon have their own animations. The first time you win there is always an egg, after that one time in four.
 - **Level up your Pokémon.** They all start at level 1 and get experience for everyone they beat. Hurt Pokémon stay hurt when they come home and get better slowly, or much faster in a nursery bed.
-- **Build Meowth's Market** once Meowth lives with you (12 planks, 10 sticks). Spend the PokéCoins from the dungeon on more health, damage, defense, regeneration, experience, coins and rare items.
+- **Build Meowth's Market** once Meowth lives with you (12 planks, 10 sticks). Spend the PokéCoins from the dungeon on more health, damage, defense, speed, regeneration, experience, coins and rare items. Each upgrade is for one Pokémon.
+- **Open Spinda's Moves** once Spinda lives with you (12 planks, 10 stones). A Pokémon can learn an attack there that it knew before, for 100 PokéCoins, or one it has grown into for free.
+- **Build Bug's Loom** once you have your first bug Pokémon (14 planks, 12 sticks). Up to four bugs live there, and each drops 1 to 5 string every minute.
+- **Make fishing nets** from 5 string and put them in the river. A net gathers stones, sticks, logs and seeds by itself, and breaks after 10 times.
 - **Build a nursery** once Happiny lives with you (20 planks, 6 wheat). Every Pokémon gets a heart. Weak ones go to bed there by themselves, and Happiny hatches the eggs you find at the river, in the woods and in the dungeon. That takes a day, or half a day with a fire Pokémon to help.
 - **Start again:** "Wake up" on the title screen begins a new save. Your old one is replaced once you have entered your name.
 - **Level up** harvesting and mining for faster searches and double finds. What your Pokémon do counts too.
@@ -93,7 +98,7 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 
 | The Mossy Cave | Meowth's Market and the nursery |
 | --- | --- |
-| ![Squirtle fights a giant Beedrill and its horde](screenshots/dungeon.png) | ![Meowth behind its stand, and Pokémon asleep in the nursery](screenshots/nursery.png) |
+| ![Squirtle in the fifth wave of the Mossy Cave](screenshots/dungeon.png) | ![Meowth behind its stand, and Pokémon asleep in the nursery](screenshots/nursery.png) |
 
 ## Found a bug?
 
@@ -111,6 +116,8 @@ The repository is a Godot 4.8 project. Open `project.godot` and press F5: on a P
 ## Credits
 
 - Overworld Pokémon sprites: [PMD SpriteCollab](https://sprites.pmdcollab.org), for non-commercial use with credit. All artists are listed in [`pmd/CREDITS.txt`](pmd/CREDITS.txt).
+- Type icons: from PokeWalkGotchi, by the same maker.
+- Pokédex portraits: also from PMD SpriteCollab. The artists are listed in [`portraits/CREDITS.txt`](portraits/CREDITS.txt).
 - Second screen: the `dual_screen` add-on by P1tayaa, MIT licence.
 - Font: [Grenze](https://github.com/Omnibus-Type/Grenze), SIL Open Font License.
 - Made with [Godot](https://godotengine.org).

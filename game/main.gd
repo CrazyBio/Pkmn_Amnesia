@@ -32,12 +32,15 @@ const GROWTH := preload("res://game/growth.gd")
 const MARKET := preload("res://game/market.gd")
 const NURSERY := preload("res://game/nursery.gd")
 const DEX := preload("res://game/dex.gd")
+const LOOM := preload("res://game/loom.gd")
+const MOVES := preload("res://game/moves.gd")
+const NETS := preload("res://game/nets.gd")
 
 enum Mode { TITLE, PLAY, NAME, NAMED, HOLLOW, CHECK, CAVE, DUNGEON }
 
 const GITHUB := "https://github.com/CrazyBio/Pkmn_Amnesia"
 const FALLING_ASLEEP := 1.2 # seconds; waking up takes as long
-const DIVE := 0.5 # seconds to dark on the stairs of the dungeon, and as long to light
+const DIVE := 0.5 # seconds to dark on the way out of the dungeon
 const SURE := 3.0 # seconds in which a second press takes you out of the dungeon
 const FALLS := 1.6 # seconds from your Pokémon's fall until you are outside
 const AIM_SPEED := 200.0 # units a second that the stick moves what you place or draw
@@ -67,6 +70,7 @@ var board := BOARD.new() # the notes, and who likes you how much
 var growth := GROWTH.new() # levels, and how well everyone feels
 var market := MARKET.new() # your coins, and what you bought for them
 var nursery := NURSERY.new()
+var loom := LOOM.new() # your bugs, and the string they make
 var dungeon: DUNGEON = null # the run you are on
 var _leave_asked := 0.0 # seconds in which B takes you home
 var _fallen := 0.0 # seconds since your Pokémon fell
@@ -323,7 +327,9 @@ func enter_hollow() -> void:
 	market.load_from(save)
 	nursery = NURSERY.new()
 	nursery.load_from(save)
-	for who: RefCounted in [farm, mine, birds]:
+	loom = LOOM.new()
+	loom.load_from(save)
+	for who: RefCounted in [farm, mine, birds, loom]:
 		who.hearts = board.hearts
 		who.hurry = town.hurry()
 	wilds = []
@@ -370,6 +376,7 @@ func keep() -> void:
 	growth.store_in(save)
 	market.store_in(save)
 	nursery.store_in(save)
+	loom.store_in(save)
 	save.hours = sky.hours
 	# Writing a file can take longer than a frame, so that happens next to the game.
 	_save_again = _saving >= 0
@@ -397,6 +404,8 @@ func _exit_tree() -> void:
 
 
 func _joins(dex: int) -> void:
+	if LOOM.is_bug(dex) and "loom" not in town.built and not everyone().any(LOOM.is_bug):
+		_then = "Your first bug! You can build Bug's Loom now, where bugs spin string."
 	save.friends.append(dex)
 	if "nursery" in town.built: # whoever comes to a place with a nursery likes it there
 		board.hearts[dex] = maxi(board.hearts.get(dex, 0), 1)
@@ -474,8 +483,11 @@ func _work_goes_on(delta: float) -> void:
 		say(mined, 6 if mine.strikes == MINE.CRACKS_AT else 3)
 	if town.step(delta):
 		_then = "The bread is finished. Everyone works at their own pace again."
-	for who: RefCounted in [farm, mine, birds]:
+	for who: RefCounted in [farm, mine, birds, loom]:
 		who.hurry = town.hurry()
+	var spun := loom.step(delta)
+	if farm.nets.step(delta, eggs_to_find("river_egg") > 0):
+		farm.version += 1
 	var to_cook := town.left
 	say(town.cook_on(delta, board.hearts), 5)
 	if town.left != to_cook:
@@ -489,7 +501,7 @@ func _work_goes_on(delta: float) -> void:
 	if "board" in town.built and board.due(sky.hours) and menu_box.open != "board" and board.write(sky.hours, everyone(), _what_there_is()):
 		_then = "There are new notes on the board."
 		_unsaved += 0.01
-	if farm.version != looked or brought != "" or mined != "":
+	if farm.version != looked or brought != "" or mined != "" or spun > 0:
 		_unsaved += 0.01 # soon enough
 	_learn()
 
@@ -510,7 +522,7 @@ func _hatch(dex: int) -> void:
 
 ## How many more eggs of a kind there can be: one for everyone who can still come out of it.
 func eggs_to_find(kind: String) -> int:
-	var has := camp.count(kind) + int(home.chest.get(kind, 0)) + nursery.eggs.filter(func(egg: Dictionary) -> bool: return egg.kind == kind).size()
+	var has := camp.count(kind) + int(home.chest.get(kind, 0)) + farm.nets.all.filter(func(net: Dictionary) -> bool: return net.holds.has(kind)).size() + nursery.eggs.filter(func(egg: Dictionary) -> bool: return egg.kind == kind).size()
 	return maxi(NURSERY.still_to_come(kind, everyone()).size() - has, 0)
 
 
@@ -528,7 +540,7 @@ func _what_there_is() -> Dictionary:
 
 ## Turns what everyone found and harvested into experience.
 func _learn() -> void:
-	for who: RefCounted in [camp, farm, birds, mine]:
+	for who: RefCounted in [camp, farm, birds, mine, farm.nets]:
 		for what: String in who.earned:
 			for skill in skills:
 				if skill.earn(what):
@@ -576,7 +588,7 @@ func _sleep(delta: float) -> void:
 
 
 func everyone() -> Array:
-	return farm.everyone(party()) + mine.numbers() + town.cooks() + nursery.helpers()
+	return farm.everyone(party()) + mine.numbers() + town.cooks() + nursery.helpers() + loom.numbers()
 
 
 func say(text: String, seconds := 3.5) -> void:
@@ -615,7 +627,7 @@ func doings() -> Array:
 			out.append(first)
 		else:
 			out.push_front(first)
-	return wants + town.actions(hollow.at) + out + farm.torch_action(hollow.at) + not_yet
+	return wants + loom.actions(hollow.at, "loom" in town.built) + farm.nets.actions(hollow.at) + town.actions(hollow.at) + out + farm.torch_action(hollow.at) + not_yet
 
 
 func _can(what: Dictionary) -> bool:
@@ -663,7 +675,8 @@ func cut() -> void:
 		say("You need a grass Pokémon in your party to cut a tree.")
 
 
-## One button for each thing: A acts, X cuts, Y is the bag, B builds, Start is the party, L1 the Pokédex.
+## One button for each thing: A acts, X cuts, B builds, Select is your Pokémon, Start the bag, L1 the Pokédex, R1 the
+## skills.
 func _hollow_input() -> void:
 	if Input.is_action_just_pressed("act"):
 		act()
@@ -706,20 +719,25 @@ func act() -> void:
 		"cave":
 			hollow.goal = null
 			menu_box.show("team")
-			menu_box.cursor = maxi(party().find(town.went), 0) # who went last time
-			menu_box.keep_in(party().size())
+			menu_box.cursor = maxi(menu_entries().find(town.went), 0) # who went last time
+			menu_box.keep_in(menu_entries().size())
 			return
 		"stones":
 			say(mine.take(camp))
 		"take":
 			say(farm.take_torch(what.torch, camp))
+		"string":
+			say(loom.take(camp))
+		"net":
+			say(farm.nets.empty(what.net, camp), 5)
+			farm.version += 1
 		"burn":
 			if FARM.one_of(party(), LURE.FIRE):
 				_work("burn", farm.plans.road.duplicate())
 			else:
 				say("You need a fire Pokémon in your party to burn a path.")
 			return
-		"house", "crate", "mine", "chest", "board", "pot", "market", "nursery":
+		"house", "crate", "mine", "chest", "board", "pot", "market", "nursery", "loom", "spinda":
 			hollow.goal = null
 			menu_box.show("station" if what.id == "pot" and town.has_station() else what.id)
 			return
@@ -727,7 +745,7 @@ func act() -> void:
 			if not _has_seeds(what.plot):
 				say("A berry tree grows from berry seeds. You sometimes find one when you pick berries." if farm.is_tree(what.plot) else "You need wheat seeds. Search for them in the deep woods.", 5)
 			else:
-				open_bag(false)
+				open_bag()
 				menu_box.plot = what.plot
 				menu_box.note = "Choose which seeds to plant."
 			return
@@ -754,9 +772,9 @@ func act() -> void:
 		"more":
 			say(camp.fill(camp.bowls[what.bowl].food, what.bowl))
 		"bag":
-			open_bag(true)
+			open_bench()
 		"fill":
-			open_bag(false)
+			open_bag()
 			menu_box.bowl = what.bowl
 			menu_box.note = "Choose something for the bowl."
 		"feed":
@@ -854,6 +872,10 @@ func _grab(key: String) -> void:
 func model_of(key: String) -> String:
 	if key == "pot" and town.has_station():
 		return "station"
+	if key == "ring":
+		return KINDLE.ring
+	if key.begins_with("road:"):
+		return KINDLE.surface.get(key.get_slice(":", 1), "dirt")
 	if key != "home":
 		return LAYOUT.kind(key)
 	return ["tent", "cottage", "stonehouse"][clampi(home.stage + int(tool == "design" and ghost.next), 1, 3) - 1]
@@ -869,9 +891,10 @@ func look_of(key: String) -> int:
 ## `next` is for a better house in the place of the old one.
 func start_design(key: String, next := false) -> void:
 	var has := look_of(key)
+	var pointed := aim
 	start_tool("design")
-	aim = LAYOUT.everything(farm)[key]
-	look = aim + Vector2(0, -30)
+	aim = LAYOUT.everything(farm).get(key, pointed) # a road or the mountain is where you point
+	look = top.within(aim + Vector2(0, -30))
 	ghost = {"key": key, "moving": false, "why": "", "look": 0 if next else has, "next": next}
 	farm.version += 1
 
@@ -894,6 +917,14 @@ func design_cost() -> Dictionary:
 			return FARM.half(FARM.HOUSE_COST)
 		"birdhouse":
 			return FARM.half(BIRDS.COST)
+		"pot":
+			return FARM.half(TOWN.WORKS.station.cost)
+		"ring":
+			return FARM.half(TOWN.WORKS[{"wood": "deck", "stone": "ring"}[KINDLE.ring]].cost) if KINDLE.ring != "dirt" else {}
+	if TOWN.BUILDINGS.has(ghost.key):
+		return FARM.half(TOWN.BUILDINGS[ghost.key].cost)
+	if ghost.key.begins_with("road:") and model_of(ghost.key) != "dirt":
+		return FARM.half(farm.cost_of(ghost.key.get_slice(":", 1), model_of(ghost.key)))
 	return {}
 
 
@@ -927,7 +958,7 @@ func take_design() -> void:
 ## Points at something to give it another design.
 func _pick_style(key: String) -> void:
 	if key == "":
-		say("Point at something that you built.", 2.5)
+		say("Point at a building or a flower bed.", 2.5)
 	elif LAYOUT.looks(model_of(key)) < 2:
 		say("There is only one design for %s." % LAYOUT.NAMES[LAYOUT.kind(key)], 2.5)
 	else:
@@ -935,7 +966,7 @@ func _pick_style(key: String) -> void:
 
 
 func pick_style() -> void:
-	_pick_style(LAYOUT.under(aim, farm))
+	_pick_style(LAYOUT.styled(aim, farm))
 
 
 func _judge() -> void:
@@ -994,7 +1025,7 @@ func _tool_input(delta: float) -> void:
 				_stop_drawing()
 			if Input.is_action_just_pressed("cut"):
 				farm.undo_plan(tool)
-			elif Input.is_action_just_pressed("bag"):
+			elif Input.is_action_just_pressed("y_button"):
 				drop_plan()
 			elif Input.is_action_just_pressed("next_tab"):
 				next_preview()
@@ -1095,7 +1126,7 @@ func put_down() -> void:
 		say(ghost.why, 2.5)
 		return
 	var key: String = ghost.key
-	var at := aim.round()
+	var at := LAYOUT.settle(key, aim).round()
 	if ghost.moving:
 		LAYOUT.move(key, at, farm)
 		tool = "move"
@@ -1113,11 +1144,12 @@ func put_down() -> void:
 					LAYOUT.put(key, at, farm)
 					sound.bell()
 					say("The birdhouse stands. Birds in your party fly out from it now.", 6)
-			"board", "pot", "market", "nursery":
+			"board", "pot", "market", "nursery", "loom", "spinda":
 				if town.needs(key, camp) == "":
 					town.build(key, camp)
 					if key == "nursery":
 						board.like_all(everyone())
+					farm.set_look(key, ghost.look)
 					LAYOUT.put(key, at, farm)
 					sound.bell()
 					say(TOWN.BUILDINGS[key].stands, 6)
@@ -1132,11 +1164,17 @@ func put_down() -> void:
 				say(farm.put_flower(at, camp, ghost.look), 4.5)
 				goes_on = camp.count("flower") > 0
 			"torch":
-				var put := farm.put_torch(at, camp)
+				var put := farm.put_torch(at, camp, ghost.look)
 				say(put[1])
 				if not put[0]:
 					return
 				goes_on = camp.count("torch") > 0
+			"net":
+				camp.add("net", -1)
+				farm.nets.put(at, ghost.look)
+				farm.tell_land()
+				say("The net stands. It gathers something every minute, %d times." % NETS.LASTS, 4.5)
+				goes_on = camp.count("net") > 0 and farm.nets.all.size() < NETS.MOST
 		if not goes_on:
 			tool = ""
 	sound.snap()
@@ -1177,7 +1215,7 @@ func tool_words() -> Array:
 			var same: bool = not ghost.next and ghost.look == farm.look_of(ghost.key, model_of(ghost.key))
 			return ["%s: design %d of %d" % [LAYOUT._big(LAYOUT.NAMES[LAYOUT.kind(ghost.key)]), ghost.look + 1, LAYOUT.looks(model_of(ghost.key))], "This is how it looks now." if same else _price()]
 		"restyle":
-			return ["Change a design", "Tap what you built on the top screen, or point at it and press A."]
+			return ["Change a design", "Tap a building or a flower bed, or point at it and press A."]
 		"move":
 			return ["Move what you built", "Tap it on the top screen, or point at it and press A."]
 		"remove":
@@ -1233,7 +1271,7 @@ func _touch_land(at: Vector2) -> void:
 		var key := LAYOUT.under(aim, farm)
 		if key != "":
 			_grab(key)
-	elif tool == "restyle" and LAYOUT.under(aim, farm) != "":
+	elif tool == "restyle" and LAYOUT.styled(aim, farm) != "":
 		pick_style()
 		finger = false
 
@@ -1245,9 +1283,15 @@ func open_build() -> void:
 	menu_box.show("build")
 
 
-func open_bag(by_fire := hollow.at.distance_to(KINDLE.bench()) < CAMP.BAG_REACH) -> void:
+func open_bag() -> void:
 	hollow.goal = null
-	menu_box.show_bag(by_fire)
+	menu_box.show("bag")
+
+
+## At the bag by the fire, and later at the crafting table: only what you can make (owner, 0.19.0).
+func open_bench() -> void:
+	hollow.goal = null
+	menu_box.show("craft")
 
 
 func open_skills() -> void:
@@ -1276,8 +1320,8 @@ func enter_dungeon(dex: int) -> void:
 	dungeon.dice.randomize()
 	var plus := {}
 	for id: String in MARKET.UPGRADES:
-		plus[id] = market.adds(id)
-	dungeon.begin(dex, LURE.NAMES[dex], growth, plus, eggs_to_find(DUNGEON.KEY + "_egg"))
+		plus[id] = market.adds(dex, id)
+	dungeon.begin(dex, LURE.NAMES[dex], growth, plus, eggs_to_find(DUNGEON.KEY + "_egg"), town.wins == 0)
 	for other: int in DUNGEON.NAMES:
 		WALKER.prepare(other)
 	_dive = -1.0
@@ -1300,8 +1344,7 @@ func _delve_on(delta: float) -> void:
 	if _dive >= 0:
 		_dive += delta
 		if _dive >= DIVE and dungeon.on_stairs():
-			dungeon.go_down()
-			mode_time = 0.0 # the name of the floor
+			dungeon.go_home()
 		elif _dive >= DIVE * 2:
 			_dive = -1.0
 		return
@@ -1311,13 +1354,25 @@ func _delve_on(delta: float) -> void:
 		if dungeon.on_stairs():
 			delve_down()
 		else:
-			delve("burst")
+			strike(0)
 	elif Input.is_action_just_pressed("back"):
-		delve_home()
-	elif Input.is_action_just_pressed("bag"):
+		strike(1)
+	elif Input.is_action_just_pressed("cut"):
+		strike(2)
+	elif Input.is_action_just_pressed("y_button"):
+		strike(3)
+	elif Input.is_action_just_pressed("prev_tab"):
 		delve("eat")
-	elif Input.is_action_just_pressed("party"):
+	elif Input.is_action_just_pressed("next_tab"):
 		delve("feast")
+	elif Input.is_action_just_pressed("party"):
+		delve_home()
+
+
+## The attack on one of the four face buttons.
+func strike(which: int) -> void:
+	if state == Mode.DUNGEON and _dive < 0:
+		dungeon.strike(which)
 
 
 ## Something else than walking.
@@ -1325,8 +1380,6 @@ func delve(what: String) -> void:
 	if state != Mode.DUNGEON or _dive >= 0 or dungeon.over != "":
 		return
 	match what:
-		"burst":
-			dungeon.burst()
 		"eat":
 			if not dungeon.eat(camp):
 				say("You have no berries." if dungeon.berry(camp) == "" else "%s feels well." % dungeon.you.name, 2)
@@ -1353,7 +1406,7 @@ func delve_home() -> void:
 		dungeon.go_home()
 	else:
 		_leave_asked = SURE
-		say("Press B again to go home. You keep what you found.", SURE)
+		say("Press Select again to go home. You keep what you found.", SURE)
 
 
 ## Back in front of the cave. What you found and learned stays yours, also when you fell.
@@ -1385,15 +1438,55 @@ func open_party() -> void:
 	menu_box.show("party")
 
 
+## What the open menu shows. Who is at work comes first and always shows; the others go through the filters.
 func menu_entries() -> Array:
+	var all := _all_entries()
+	if not menu_box.picks():
+		return all
+	var levels := {}
+	for dex: int in all:
+		levels[dex] = growth.of(dex).level
+	return all.slice(0, at_work()) + menu_box.arrange(all.slice(at_work()), levels, board.hearts)
+
+
+## How many at the front of the open menu work there already.
+func at_work() -> int:
+	match menu_box.open:
+		"house":
+			return farm.hands.size()
+		"mine":
+			return mine.hands.size()
+		"loom":
+			return loom.hands.size()
+		"station":
+			return town.cooks().size()
+		"nursery":
+			return nursery.helpers().size() if menu_box.tab == 2 else 0
+	return 0
+
+
+func turn_chip(which: int) -> void:
+	menu_box.turn_chip(which, _all_entries())
+
+
+func _all_entries() -> Array:
 	if menu_box.open == "board":
 		return board.notes.map(func(n: Dictionary) -> int: return n.dex)
 	if menu_box.open == "build":
 		return _to_build() if menu_box.tab == 0 else _road_work()
 	if menu_box.open == "house" and menu_box.tab == 1:
 		return _farm_work() + ["make_plank"]
-	if menu_box.open == "market":
-		return MARKET.UPGRADES.keys()
+	if menu_box.open == "market": # first who it is for, and then the upgrades
+		return party() if menu_box.who == 0 else ["keys"] + MARKET.UPGRADES.keys()
+	if menu_box.open == "team": # some never go in
+		return party().filter(func(dex: int) -> bool: return dex not in DUNGEON.BANNED)
+	if menu_box.open == "spinda": # who, what it learns, and what it forgets
+		if menu_box.who == 0:
+			return party()
+		var g := growth.of(menu_box.who)
+		return (MOVES.could(menu_box.who, g) if menu_box.learns == "" else MOVES.known(menu_box.who, g)).map(func(move: String) -> String: return "move:" + move)
+	if menu_box.open == "loom":
+		return loom.numbers() + LOOM.eligible(party())
 	if menu_box.open == "nursery":
 		match menu_box.tab:
 			0: # the eggs on the desk, and then the kinds in your bag
@@ -1449,7 +1542,12 @@ func _overlay_input() -> void:
 		if Input.is_action_just_pressed(action):
 			menu_box.move(DIRECTIONS[action], menu_entries().size())
 	if Input.is_action_just_pressed("back"):
-		menu_box.close()
+		var who := menu_box.who
+		if not menu_box.back():
+			menu_box.close()
+		elif menu_box.who == 0: # back on the one it was about
+			menu_box.cursor = maxi(menu_entries().find(who), 0)
+			menu_box.keep_in(menu_entries().size())
 	elif Input.is_action_just_pressed("bag"): # the button that opened it also closes it
 		if menu_box.open == "bag":
 			menu_box.close()
@@ -1468,7 +1566,9 @@ func _overlay_input() -> void:
 	elif Input.is_action_just_pressed("next_tab"):
 		menu_box.turn(1)
 	elif Input.is_action_just_pressed("act"):
-		if menu_box.on_tabs:
+		if menu_box.chip >= 0:
+			turn_chip(menu_box.chip)
+		elif menu_box.on_tabs:
 			menu_box.on_tabs = false
 		else:
 			use_chosen()
@@ -1483,17 +1583,22 @@ func tap_menu(at: Vector2) -> void:
 			var plot := menu_box.plot
 			menu_box.turn(hit[1] - menu_box.tab)
 			menu_box.plot = plot
+		"chip":
+			turn_chip(hit[1])
+		"page":
+			menu_box.move(Vector2(0, hit[1]), menu_entries().size())
 		"use":
 			use_chosen()
 		"cell":
 			menu_box.on_tabs = false
+			menu_box.chip = -1
 			menu_box.note = ""
 			menu_box.cursor = hit[1]
 
 
 func use_chosen() -> void:
 	var entries := menu_entries()
-	if menu_box.open in ["party", "dex"] or entries.is_empty():
+	if menu_box.open == "dex" or entries.is_empty():
 		return
 	var result: Array = _choose(entries[menu_box.cursor])
 	menu_box.note = result[1]
@@ -1504,6 +1609,12 @@ func use_chosen() -> void:
 
 ## Does what the button in the overlay says. Returns [did it work, what to say].
 func _choose(entry: Variant) -> Array:
+	var place := _all_entries().find(entry) # filters and sorting don't change who is where
+	if menu_box.open == "party":
+		menu_box.show_keys(entry)
+		return [false, ""]
+	if menu_box.open == "keys":
+		return _at_keys(menu_box.cursor)
 	if menu_box.open == "board":
 		var note := board.notes[menu_box.cursor]
 		var given := board.hand_in(menu_box.cursor, camp, farm.lit())
@@ -1514,23 +1625,33 @@ func _choose(entry: Variant) -> Array:
 					_level_up(skill)
 		return given
 	if entry is int and menu_box.open == "mine":
-		return mine.assign(menu_box.cursor, party())
+		return mine.assign(place, party())
 	if entry is int and menu_box.open == "station":
-		return town.assign(menu_box.cursor, party())
+		return town.assign(place, party())
 	if menu_box.open == "team":
 		if not growth.can_go(entry):
 			return [false, "%s is too tired. It needs more rest first." % LURE.NAMES[entry]]
 		enter_dungeon(entry)
 		return [false, ""]
+	if menu_box.open == "spinda":
+		return _at_spinda(entry)
+	if menu_box.open == "loom":
+		return loom.assign(place, party())
 	if menu_box.open == "market":
-		var sold := market.buy(entry)
+		if entry is int:
+			menu_box.go_on(entry)
+			return [false, ""]
+		if entry == "keys":
+			menu_box.show_keys(menu_box.who)
+			return [false, ""]
+		var sold := market.buy(menu_box.who, entry)
 		if sold[0]:
 			sound.bell()
 		return sold
 	if menu_box.open == "nursery":
 		return _at_nursery(entry)
 	if entry is int:
-		return farm.assign(menu_box.cursor, party())
+		return farm.assign(place, party())
 	var id: String = entry
 	if menu_box.open == "station":
 		return _at_station(id)
@@ -1576,10 +1697,52 @@ func _choose(entry: Variant) -> Array:
 	if id == "bowl":
 		start_placing("bowl%d" % camp.bowls.size())
 		return [false, ""]
-	if id in ["flower", "torch"]:
+	if id == "net" and farm.nets.all.size() >= NETS.MOST:
+		return [false, "There are %d nets in the river. That is all it has room for." % NETS.MOST]
+	if id in ["flower", "torch", "net"]:
 		start_placing(id)
 		return [false, ""]
 	return camp.use(id, hollow.at)
+
+
+## The attacks on the face buttons: first one button, then the one it changes places with.
+func _at_keys(which: int) -> Array:
+	if menu_box.learns == "":
+		menu_box.learns = str(which)
+		return [false, "Now choose the button it changes places with."]
+	var other := int(menu_box.learns)
+	menu_box.learns = ""
+	if other == which:
+		return [false, ""]
+	MOVES.swap(menu_box.who, growth.of(menu_box.who), other, which)
+	return [true, "%s and %s changed places." % [MOVES.BUTTONS[other], MOVES.BUTTONS[which]]]
+
+
+## Spinda's shop: who, then the attack it learns, and then the one that has to make room.
+func _at_spinda(entry: Variant) -> Array:
+	if entry is int:
+		if MOVES.could(entry, growth.of(entry)).is_empty():
+			return [false, "%s knows everything it has learned so far." % LURE.NAMES[entry]]
+		menu_box.go_on(entry)
+		return [false, ""]
+	var who := menu_box.who
+	var g := growth.of(who)
+	var move: String = entry.trim_prefix("move:")
+	var forgets := ""
+	if menu_box.learns != "":
+		forgets = move
+		move = menu_box.learns
+	var price := MOVES.price(who, g, move)
+	if market.coins < price:
+		return [false, "It costs %d PokéCoins. You have %d." % [price, market.coins]]
+	if forgets == "" and MOVES.known(who, g).size() >= MOVES.SLOTS:
+		menu_box.go_on(who, move)
+		return [false, "Which attack does it forget for %s?" % MOVES.name_of(move)]
+	market.coins -= price
+	MOVES.teach(who, g, move, forgets)
+	menu_box.go_on(0)
+	sound.bell()
+	return [true, "%s knows %s now%s." % [LURE.NAMES[who], MOVES.name_of(move), "" if forgets == "" else " and forgot " + MOVES.name_of(forgets)]]
 
 
 func _at_nursery(entry: Variant) -> Array:
@@ -1587,7 +1750,7 @@ func _at_nursery(entry: Variant) -> Array:
 		1:
 			return nursery.to_bed(entry, growth)
 		2:
-			return nursery.assign(menu_box.cursor, party())
+			return nursery.assign(_all_entries().find(entry), party())
 	if menu_box.cursor < nursery.eggs.size():
 		return [false, "It lies on the desk already."]
 	var put := nursery.put_down(entry)
@@ -1623,7 +1786,7 @@ func _at_station(id: String) -> Array:
 ## Everything in the Build menu and behind the farmhouse. First whether you have what it takes, then where it goes.
 func _choose_work(id: String) -> Array:
 	match id:
-		"home", "house", "birdhouse", "board", "pot", "market", "nursery":
+		"home", "house", "birdhouse", "board", "pot", "market", "nursery", "loom", "spinda":
 			var short: String = home.needs(camp, hollow.at) if id == "home" else farm.house_needs(camp, party()) if id == "house" else birds.needs(camp, everyone()) if id == "birdhouse" else town.needs(id, camp)
 			if short != "":
 				return [false, short]
@@ -1633,7 +1796,7 @@ func _choose_work(id: String) -> Array:
 				start_placing(id)
 		"bed", "hole":
 			start_placing(id)
-		"trim", "ring", "station":
+		"trim", "deck", "ring", "station":
 			var lacks := town.needs(id, camp)
 			if lacks != "":
 				return [false, lacks]
@@ -1748,7 +1911,7 @@ func blackout() -> float:
 		Mode.DUNGEON:
 			if _fallen > 0:
 				return smoothstep(0.7, FALLS, _fallen)
-			return clampf(minf(_dive, DIVE * 2 - _dive) / DIVE * 1.15, 0, 1) if _dive >= 0 else 1.0 - smoothstep(0.0, 0.8, mode_time) if dungeon != null and dungeon.floor_no == 1 else 0.0
+			return clampf(minf(_dive, DIVE * 2 - _dive) / DIVE * 1.15, 0, 1) if _dive >= 0 else 1.0 - smoothstep(0.0, 0.8, mode_time)
 	return 0.0
 
 

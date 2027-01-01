@@ -98,7 +98,7 @@ func step(delta: float, player: Vector2, walking: bool) -> bool:
 				if time > 1:
 					_go(Phase.CREEPING)
 			elif _lines.is_empty() and fmod(time, HINT_EVERY) > 3 and fmod(time, HINT_EVERY) < 3.2:
-				_say("It looks hungry. Berries grow along the road. Put some down near the fire.", 6)
+				_say("It looks hungry. Berries grow on the bushes to the east. Put some down near the fire.", 6)
 		Phase.CREEPING:
 			if fright < 0.3 and fmod(time, 1.9) < 0.8:
 				if _move(berries, 54, delta):

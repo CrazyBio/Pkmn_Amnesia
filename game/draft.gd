@@ -24,7 +24,7 @@ func begin(p: Vector2, farm: RefCounted) -> void:
 
 
 func _start(p: Vector2, farm: RefCounted) -> void:
-	why = LAYOUT.no_line(p, farm, WIDE[kind])
+	why = LAYOUT.no_line(p, farm, WIDE[kind], kind == "road")
 	var joins := _joint(p, farm)
 	if joins != Vector2.INF and joins.distance_to(p) > 4:
 		stroke.append(joins)
@@ -43,7 +43,7 @@ func draw_to(p: Vector2, farm: RefCounted) -> void:
 		return
 	while drawing and stroke[-1].distance_to(p) >= STEP:
 		var next := stroke[-1].move_toward(p, STEP)
-		var stops := LAYOUT.no_line(next, farm, WIDE[kind])
+		var stops := LAYOUT.no_line(next, farm, WIDE[kind], kind == "road")
 		if stops != "":
 			_finish(farm)
 			why = stops
@@ -72,7 +72,7 @@ func _finish(farm: RefCounted) -> void:
 		var calm := points.duplicate()
 		for i in range(1, points.size() - 1):
 			var at: Vector2 = (points[i - 1] + points[i] * 2 + points[i + 1]) / 4
-			if LAYOUT.no_line(at, farm, WIDE[kind]) == "":
+			if LAYOUT.no_line(at, farm, WIDE[kind], kind == "road") == "":
 				calm[i] = at
 		points = calm
 	farm.add_plan(kind, KINDLE.bend(points, 2))
@@ -89,7 +89,7 @@ func snap_at(p: Vector2, farm: RefCounted) -> Vector2:
 func _joint(p: Vector2, farm: RefCounted) -> Vector2:
 	var lines: Array = farm.plans[kind].duplicate()
 	if kind == "road":
-		for id: String in ["main"] + KINDLE.made_roads:
+		for id: String in KINDLE.made_roads:
 			lines.append(KINDLE.road_line(id))
 		if KINDLE.in_ring(p): # the circle round the fire joins them all
 			return Vector2.INF

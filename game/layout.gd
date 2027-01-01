@@ -3,17 +3,20 @@ extends RefCounted
 ## A key is a name in KINDLE.spots, or "bed:3", "hole:0", "flower:2" and "torch:5" for what farm.gd counts. No drawing.
 
 const KINDLE := preload("res://game/kindle.gd")
+const NETS := preload("res://game/nets.gd")
 
 ## The ground it takes: half its width and depth, and how far the middle of that is above its foot.
 const ROOM := {
 	"home": [56, 26, 12], "house": [54, 26, 12], "table": [25, 11, 2], "chest": [18, 9, 2], "crate": [17, 9, 2], "stones": [30, 10, 2],
 	"bag": [20, 10, 2], "birdhouse": [18, 8, 1], "board": [31, 9, 1], "pot": [30, 10, 0], "bowl": [17, 8, 0], "bed": [21, 16, 0],
 	"hole": [19, 12, 0], "flower": [17, 10, 0], "torch": [6, 5, 0], "market": [36, 12, 2], "nursery": [56, 20, 10],
+	"loom": [50, 20, 8], "spinda": [36, 12, 2], "net": [16, 9, 0],
 }
 const NAMES := {
-	"home": "your house", "house": "the farmhouse", "table": "the crafting table", "chest": "the chest", "crate": "the farm crate", "stones": "the stone crate",
+	"home": "your house", "house": "the farmhouse", "table": "the crafting table", "chest": "the chest", "crate": "the farm crate", "stones": "the minecart",
 	"bag": "the bag", "birdhouse": "the birdhouse", "board": "the notice board", "pot": "the cooking pot", "bowl": "a bowl", "bed": "a crop field",
 	"hole": "a berry plot", "flower": "a flower bed", "torch": "a torch", "market": "Meowth's Market", "nursery": "the nursery",
+	"loom": "Bug's Loom", "spinda": "Spinda's Moves", "net": "a fishing net", "road": "this road", "ring": "the circle round the fire", "mountain": "the mountain",
 }
 ## What comes with a house the first time, and where it stands then. You can move it afterwards.
 const WITH := {
@@ -21,7 +24,7 @@ const WITH := {
 	"house": {"crate": Vector2(60, 38)},
 }
 ## How many designs the player can choose from, for what has more than one. See designs.gd.
-const LOOKS := {"cottage": 3, "stonehouse": 3, "house": 3, "bag": 2, "table": 3, "crate": 2, "birdhouse": 2, "bed": 3, "flower": 3}
+const LOOKS := {"cottage": 5, "stonehouse": 5, "house": 5, "bag": 2, "table": 3, "crate": 2, "birdhouse": 2, "flower": 2}
 const TREE_ROOM := 14.0 # between a trunk and the ground that something takes
 const TORCH_ROOM := 24.0 # between two torches
 
@@ -53,11 +56,20 @@ static func everything(farm: RefCounted) -> Dictionary:
 		out["flower:%d" % i] = farm.flowers[i]
 	for i in farm.torches.size():
 		out["torch:%d" % i] = farm.torches[i]
+	for i in farm.nets.all.size():
+		out["net:%d" % i] = farm.nets.all[i].at
 	return out
+
+
+## Where something ends up when you point here: a net jumps to the bank of the river.
+static func settle(key: String, at: Vector2) -> Vector2:
+	return NETS.bank(at.y) if kind(key) == "net" and NETS.by_water(at) else at
 
 
 ## Why this can't stand there, or "". `moving` is set for something that stands already: it is not in its own way.
 static func why_not(key: String, at: Vector2, farm: RefCounted, moving := false) -> String:
+	if kind(key) == "net":
+		return _no_net(key, at, farm, moving)
 	var boxes: Array[Rect2] = [box(key, at)]
 	if not moving:
 		for other: String in WITH.get(key, {}):
@@ -65,11 +77,10 @@ static func why_not(key: String, at: Vector2, farm: RefCounted, moving := false)
 	var others := everything(farm)
 	if moving:
 		others.erase(key)
-	var torch := kind(key) == "torch" # may stand on a road, but not beside another one
-	if torch and others.keys().any(func(other: String) -> bool: return kind(other) == "torch" and others[other].distance_to(at) < TORCH_ROOM):
+	if kind(key) == "torch" and others.keys().any(func(other: String) -> bool: return kind(other) == "torch" and others[other].distance_to(at) < TORCH_ROOM):
 		return "There is a torch here already."
 	for one in boxes:
-		var why := _in_way(one, farm, torch)
+		var why := _in_way(one, farm)
 		if why != "":
 			return why
 		for other: String in others:
@@ -78,7 +89,22 @@ static func why_not(key: String, at: Vector2, farm: RefCounted, moving := false)
 	return ""
 
 
-static func _in_way(one: Rect2, farm: RefCounted, on_roads := false) -> String:
+## Nets stand in the river, at the near bank.
+static func _no_net(key: String, at: Vector2, farm: RefCounted, moving: bool) -> String:
+	if not NETS.by_water(at):
+		return "A net stands in the river. Point at the water's edge."
+	at = NETS.bank(at.y)
+	for i: int in farm.nets.all.size():
+		if (not moving or i != number(key)) and absf(farm.nets.all[i].at.y - at.y) < NETS.ROOM:
+			return "There is a net here already."
+	for line: PackedVector2Array in farm.ditches + farm.plans.ditch:
+		if KINDLE.gap_to_line(line, at - Vector2(NETS.IN_WATER, 0)) < 20:
+			return "The channel is in the way."
+	return ""
+
+
+## Roads are never in the way: they lie under everything (owner, 0.18.0).
+static func _in_way(one: Rect2, farm: RefCounted) -> String:
 	for corner: Vector2 in [one.position, Vector2(one.end.x, one.position.y), one.end, Vector2(one.position.x, one.end.y)]:
 		if not in_land(corner):
 			return _edge(corner)
@@ -87,12 +113,6 @@ static func _in_way(one: Rect2, farm: RefCounted, on_roads := false) -> String:
 	for b: Dictionary in KINDLE.bushes:
 		if one.intersects(Rect2(b.at - Vector2(25, 13), Vector2(50, 24))):
 			return "A berry bush is in the way."
-	for id: String in [] if on_roads else ["main"] + KINDLE.made_roads:
-		if _touches(one, KINDLE.road_line(id), KINDLE.ROAD_HALF - 3):
-			return "The road is in the way."
-	for line: PackedVector2Array in [] if on_roads else farm.plans.road:
-		if _touches(one, line, KINDLE.ROAD_HALF - 3):
-			return "Your road plan runs here."
 	for line: PackedVector2Array in farm.ditches + farm.plans.ditch:
 		if _touches(one, line, 4):
 			return "The channel is in the way."
@@ -124,10 +144,12 @@ static func _big(words: String) -> String:
 	return words[0].to_upper() + words.substr(1)
 
 
-## Why a road or a channel can't be drawn through here, or "". Trees can be cut and torches may stand on a road.
-static func no_line(p: Vector2, farm: RefCounted, wide: float) -> String:
+## Why a road or a channel can't be drawn through here, or "". Trees can be cut, and a road runs under everything else.
+static func no_line(p: Vector2, farm: RefCounted, wide: float, road := false) -> String:
 	if not in_land(p):
 		return _edge(p)
+	if road:
+		return ""
 	if Rect2(KINDLE.CENTRE - Vector2(36, 18), Vector2(72, 46)).has_point(p):
 		return "The campfire is in the way."
 	for b: Dictionary in KINDLE.bushes:
@@ -150,6 +172,21 @@ static func under(p: Vector2, farm: RefCounted) -> String:
 		if room.has_point(p) and (best == "" or p.distance_to(all[key]) < p.distance_to(all[best])):
 			best = key
 	return best
+
+
+## The same for choosing another design: also a road, the circle round the fire and the mountain.
+static func styled(p: Vector2, farm: RefCounted) -> String:
+	var key := under(p, farm)
+	if key != "":
+		return key
+	if p.y < KINDLE.cliff(p.x):
+		return "mountain"
+	if KINDLE.in_ring(p):
+		return "ring"
+	for id: String in KINDLE.made_roads:
+		if KINDLE.on_road(id, p):
+			return "road:" + id
+	return ""
 
 
 ## What the remove tool would take away here: a field, a berry plot, a flower bed, "ditch:2" or "road:" and its name.
@@ -180,6 +217,8 @@ static func move(key: String, to: Vector2, farm: RefCounted) -> void:
 			farm.flowers[number(key)] = to
 		"torch":
 			farm.torches[number(key)] = to
+		"net":
+			farm.nets.all[number(key)].at = NETS.bank(to.y)
 		_:
 			KINDLE.spots[key] = to
 	farm.tell_land()

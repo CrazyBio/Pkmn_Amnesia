@@ -15,6 +15,9 @@ const FARM := preload("res://game/farm.gd")
 const FARM_VIEW := preload("res://game/farm_view.gd")
 const ART := preload("res://game/item_art.gd")
 const DESIGNS := preload("res://game/designs.gd")
+const GREENS := preload("res://game/greens.gd")
+const PATHS := preload("res://game/paths.gd")
+const FALLS := preload("res://game/falls.gd")
 const LAYOUT := preload("res://game/layout.gd")
 const LAND := preload("res://game/land_art.gd")
 const SKY := preload("res://game/sky.gd")
@@ -42,10 +45,11 @@ const YOU := 0.95 # your size
 const PIXEL := 5 / 3.0 # base pixels per sprite pixel: five of the Thor's, so they stay square
 const TUFT := Vector2(9, 8) # room per tuft of grass
 const PATCH := 6.0 # grass is cleared in squares of this size
-const TALL := {"home": [72.0, 125.0], "house": [72.0, 131.0], "board": [36.0, 79.0], "pot": [38.0, 66.0], "market": [44.0, 84.0], "nursery": [72.0, 108.0]} # see-through while you are behind it: [half the width, height]
+const TALL := {"home": [72.0, 125.0], "house": [72.0, 131.0], "board": [36.0, 79.0], "pot": [38.0, 66.0], "market": [44.0, 84.0], "nursery": [72.0, 108.0], "loom": [66.0, 104.0], "spinda": [46.0, 92.0]} # see-through while you are behind it: [half the width, height]
 const BAND := 12.0 # grass is sorted with the rest in strips this high
 const CHUNK := 360.0 # and this wide, so that what is off screen is skipped
 const TREE_KINDS := 6
+const WEAVING := [Vector2(-30, 2), Vector2(30, 2), Vector2(-14, 3), Vector2(14, 3)] # where the bugs sit at the loom
 const SWAYS := 4
 const FOLLOW := 12.0 # how tightly the camera follows; it lags 2 / FOLLOW seconds behind
 const JUMP := 160.0 # further than this it doesn't travel, it is just there
@@ -97,7 +101,11 @@ var _view := TRAINER.View.SIDE
 var _berries: Node2D
 var _bushes := {}
 var _hearth: Node2D
-var _paving: Node2D # the circle round the fire in stone
+var _circle: Node2D # the circle round the fire, over every road
+var _circle_was := ""
+var _falls := FALLS.new()
+var _teacher: Dictionary # Spinda behind its counter
+var _weavers: Array[Dictionary] = [] # the bugs at the loom
 var _cook: Dictionary # the fire Pokémon at the cooking station
 var _seller: Dictionary # Meowth behind its counter
 var _nest: Array[Dictionary] = [] # who is in the nursery: Happiny, the fire Pokémon and two that rest
@@ -131,14 +139,14 @@ var _lit: Array[Vector2] = [] # what is in the picture of the light: torches, an
 var _light_size := Vector2i(ceili(KINDLE.SIZE.x / LIGHT_CELL), ceili(KINDLE.SIZE.y / LIGHT_CELL))
 var _light := PackedByteArray()
 var _light_picture: ImageTexture
-var _post: ArrayMesh
+var _posts := {} # design -> the torch without its flame
 var _flame: ArrayMesh
 var _torch_version := -1
 
 
 func _ready() -> void:
 	add_child(_world)
-	# A speck of river under the ground at the fire. A phone needs 70 ms to get a shader ready the first time it is
+	# A speck of river and one of waterfall under the ground at the fire. A phone needs 70 ms to get a shader ready the first time it is
 	# drawn: this way that happens behind the fade, and not when the river comes into view.
 	_water.shader = WATER
 	var speck := Polygon2D.new()
@@ -146,16 +154,24 @@ func _ready() -> void:
 	speck.position = KINDLE.CENTRE + Vector2(60, 30)
 	speck.material = _water
 	_world.add_child(speck)
+	var drop := MeshInstance2D.new()
+	drop.mesh = FALLS.spray()
+	drop.scale = Vector2(0.02, 0.02)
+	drop.position = KINDLE.CENTRE + Vector2(50, 30)
+	drop.material = _falls.material_of
+	_world.add_child(drop)
 	_kindle()
 	_world.add_child(SHEET.make(_ground))
-	_paving = SHEET.make(DESIGNS.paving)
-	_paving.position = KINDLE.CENTRE
-	_paving.visible = false
-	_world.add_child(_paving)
 	_world.add_child(_farm)
+	_circle = SHEET.make(func(c: PEN) -> void:
+		if _circle_was != "":
+			PATHS.circle(c, _circle_was))
+	_circle.position = KINDLE.CENTRE
+	_world.add_child(_circle)
 	_flow()
 	_world.add_child(SHEET.make(_banks))
-	_world.add_child(SHEET.make(LAND.mountain))
+	_world.add_child(SHEET.make(PATHS.mountain))
+	_world.add_child(_falls)
 	_rock = SHEET.make(func(c: PEN) -> void: LAND.face(c, maxi(_rock_was, 0)))
 	_rock.position = Vector2(KINDLE.MINE_X, KINDLE.cliff(KINDLE.MINE_X))
 	_world.add_child(_rock)
@@ -189,6 +205,9 @@ func _ready() -> void:
 	_friend = _animal(FRIEND.EEVEE)
 	_cook = _animal(LURE.COMERS.cheri[0])
 	_seller = _animal(TOWN.MEOWTH)
+	_teacher = _animal(TOWN.SPINDA)
+	for i in WEAVING.size():
+		_weavers.append(_animal(10))
 	for i in 4:
 		_nest.append(_animal(TOWN.HAPPINY))
 	for i in CAMP.MOST_BOWLS:
@@ -395,6 +414,7 @@ func step(delta: float, clock: float) -> void:
 	_grass.set_shader_parameter("clock", now)
 	_grass.set_shader_parameter("player", hollow.at)
 	_water.set_shader_parameter("clock", fmod(now, WATER_ROUND))
+	_falls.material_of.set_shader_parameter("clock", fmod(now, WATER_ROUND))
 	for sway in _sways:
 		sway.set_shader_parameter("clock", now)
 	_look(delta)
@@ -417,6 +437,13 @@ func _at_market_and_nursery(delta: float) -> void:
 	_seller.node.visible = sells
 	if sells: # behind the counter, under the awning
 		_inside(_seller, TOWN.MEOWTH, KINDLE.spots.market - Vector2(0, 1), 22.0 + absf(sin(now * 2.2)) * 1.5, Vector2.DOWN, delta)
+	var teaches: bool = KINDLE.spots.has("spinda") and TOWN.SPINDA in game.everyone()
+	_teacher.node.visible = teaches
+	if teaches: # it never stands still
+		_inside(_teacher, TOWN.SPINDA, KINDLE.spots.spinda - Vector2(sin(now * 1.7) * 4, 1), 22.0, Vector2(sin(now * 0.9), 1), delta)
+	for i in _weavers.size():
+		var spins: bool = KINDLE.spots.has("loom") and i < game.loom.hands.size()
+		_inside(_weavers[i], game.loom.hands[i].dex if spins else 0, KINDLE.spots.get("loom", Vector2.ZERO) + WEAVING[i], [20.0, 20.0, 4.0, 4.0][i], Vector2(1 if i % 2 == 0 else -1, 0.5), delta)
 	var open := KINDLE.spots.has("nursery")
 	var who: Array = [game.nursery.carer, game.nursery.warmer, 0, 0]
 	for i in game.nursery.resting.size():
@@ -437,7 +464,9 @@ func _show_things(delta: float) -> void:
 				_things[id].position = KINDLE.spots[id]
 				_casts[id].position = KINDLE.spots[id]
 		_steam.position = KINDLE.spot("pot") + Vector2(-17 if town.has_station() else 0, 1)
-		_paving.visible = KINDLE.ring_stone
+		if KINDLE.ring != _circle_was:
+			_circle_was = KINDLE.ring
+			_circle.queue_redraw()
 		var trimmed := "trim" in town.works
 		if trimmed != _trimmed:
 			_trimmed = trimmed
@@ -458,7 +487,7 @@ func _show_things(delta: float) -> void:
 			_things[id].modulate.a = move_toward(_things[id].modulate.a, 0.4 if game.tool != "design" and is_behind(KINDLE.spots[id], TALL[id][0], TALL[id][1]) else 1.0, delta * 4)
 	_ghost.visible = held != ""
 	if held != "":
-		_ghost.position = game.aim
+		_ghost.position = LAYOUT.settle(held, game.aim)
 		if held != _ghost_was or game.ghost.look != _ghost_look:
 			_ghost_was = held
 			_ghost_look = game.ghost.look
@@ -476,6 +505,8 @@ func _state(id: String) -> Variant:
 			return ["oran", "cheri", "lum"].filter(func(berry: String) -> bool: return farm.crate.get(berry, 0) > 0)
 		"pot":
 			return town.cooking()
+		"loom":
+			return game.loom.heap()
 		"nursery":
 			return game.nursery.eggs.map(func(egg: Dictionary) -> String: return egg.kind)
 		"bowl0", "bowl1":
@@ -488,11 +519,13 @@ func _picture(c: PEN, key: String) -> void:
 	var kind := LAYOUT.kind(key)
 	match kind:
 		"flower":
-			DESIGNS.thing(c, kind, LAYOUT.number(key) if ":" in key else farm.flowers.size(), game.look_of(key))
+			DESIGNS.stamp(c, kind, LAYOUT.number(key) if ":" in key else farm.flowers.size(), game.look_of(key))
 		"bed":
-			DESIGNS.thing(c, kind, false, game.look_of(key))
+			DESIGNS.stamp(c, kind, false, game.look_of(key))
+		"net":
+			DESIGNS.stamp(c, kind, [0, false], game.look_of(key))
 		_:
-			DESIGNS.thing(c, game.model_of(key), _state(key), game.look_of(key))
+			DESIGNS.stamp(c, game.model_of(key), _state(key), game.look_of(key))
 
 
 func _look(delta: float) -> void:
@@ -519,7 +552,7 @@ func _look(delta: float) -> void:
 	if scene != null:
 		_world.position += Vector2(sin(now * 61), sin(now * 47 + 1)) * scene.shaking() * 5
 	_switch_grass(Rect2(camera - half, half * 2))
-	var shaded := _shadows.step(sky.hour(), here_for, hollow.at, [_friend, _cook] + _visitors + _flock + _wild + _miners, _world.transform)
+	var shaded := _shadows.step(sky.hour(), here_for, hollow.at, [_friend, _cook] + _visitors + _flock + _wild + _miners + _weavers, _world.transform)
 	_grass.set_shader_parameter("shaded", shaded)
 	var flick := 1 + sin(now * 9) * 0.012 + sin(now * 15) * 0.01
 	var fire := to_screen(KINDLE.CENTRE)
@@ -584,8 +617,10 @@ func _kindle() -> void:
 		flame.set_shader_parameter("phase", i * 2.1)
 		_flames.append(flame)
 	var pen := PEN.new()
-	DESIGNS.thing(pen, "torch")
-	_post = pen.mesh()
+	for look in LAYOUT.looks("torch"):
+		pen = PEN.new()
+		DESIGNS.thing(pen, "torch", null, look)
+		_posts[look] = pen.mesh()
 	pen = PEN.new()
 	for f: Array in [[5.4, 19.0, Color("d9482a")], [4.0, 14.5, Color("ff8f45")], [2.3, 8.6, Color("ffdf8f")]]:
 		pen.move(-f[0] * 0.7, 0)
@@ -608,6 +643,9 @@ func _kindle() -> void:
 ## again, so either is quick. `windows` give light too, but have no torch.
 func _show_torches(places: Array[Vector2], windows: Array[Vector2]) -> void:
 	var wanted := places + windows
+	for i in places.size():
+		if _torches.has(places[i]):
+			_torches[places[i]].mesh = _posts[game.look_of("torch:%d" % i)]
 	if wanted == _lit:
 		return
 	for at in _lit:
@@ -631,7 +669,7 @@ func _show_torches(places: Array[Vector2], windows: Array[Vector2]) -> void:
 		if at in windows:
 			continue
 		var post := MeshInstance2D.new()
-		post.mesh = _post
+		post.mesh = _posts[game.look_of("torch:%d" % places.find(at))]
 		post.position = at
 		var flame := MeshInstance2D.new()
 		flame.mesh = _flame
@@ -834,7 +872,7 @@ func _pointing(c: PEN) -> void:
 		var fits: bool = game.ghost.why == ""
 		var color := Color("7fdc6a") if fits else Color("ff5a48")
 		var key: String = game.ghost.key
-		var boxes := [LAYOUT.box(key, game.aim)]
+		var boxes := [LAYOUT.box(key, LAYOUT.settle(key, game.aim))]
 		if not game.ghost.moving:
 			for other: String in LAYOUT.WITH.get(key, {}):
 				boxes.append(LAYOUT.box(other, game.aim + LAYOUT.WITH[key][other]))
@@ -846,6 +884,13 @@ func _pointing(c: PEN) -> void:
 		return
 	if game.tool in ["move", "restyle"]:
 		var key := LAYOUT.under(game.aim, farm)
+		if key == "" and game.tool == "restyle":
+			var way := LAYOUT.styled(game.aim, farm)
+			if way.begins_with("road:"):
+				c.line(Array(farm.lines[way.get_slice(":", 1)]).map(to_screen), 5, Color("ffdf8f", 0.8))
+			elif way == "ring":
+				var edge := range(49).map(func(i: int) -> Vector2: return to_screen(KINDLE.CENTRE + Vector2.from_angle(i / 48.0 * TAU) * KINDLE.SOIL))
+				c.line(edge, 2.4, Color("ffdf8f"))
 		if key != "":
 			var box := LAYOUT.box(key, LAYOUT.everything(farm)[key])
 			var from := to_screen(box.position)
@@ -941,7 +986,7 @@ func _plant() -> void:
 	var meshes: Array[ArrayMesh] = []
 	for kind in TREE_KINDS:
 		var pen := PEN.new()
-		_tree(pen, kind)
+		GREENS.tree(pen, kind)
 		meshes.append(pen.mesh())
 	for tree in KINDLE.all_trees():
 		var node := MeshInstance2D.new()
@@ -952,89 +997,6 @@ func _plant() -> void:
 		_sorted.add_child(node)
 		_trees[KINDLE.key(tree)] = {"tree": tree, "node": node}
 	_shadows.plant(KINDLE.all_trees())
-
-
-func _tree(c: PEN, kind: int) -> void:
-	var r := RAND.new(kind * 31 + 5)
-	c.ellipse(9, 2, 34, 11, _shade(0.42))
-	var pale := kind in [2, 5]
-	var bark := Color("8f9489") if pale else Color("4a382a")
-	var bark_dark := Color("5c625a") if pale else Color("30241c")
-	var pine := kind in [1, 4]
-	# Trunk with roots
-	c.move(-13, 4)
-	c.quad(-6, 0, -5.5, -14)
-	c.to(-4, -58)
-	c.to(4, -58)
-	c.to(5.5, -14)
-	c.quad(6, 0, 14, 4)
-	c.quad(4, 1, 1, 5)
-	c.quad(-4, 1, -13, 4)
-	c.fill(bark)
-	c.move(1, 3)
-	c.quad(3, -8, 1.6, -58)
-	c.to(4, -58)
-	c.to(5.5, -14)
-	c.quad(6, 0, 14, 4)
-	c.fill(bark_dark)
-	for i in 7:
-		var y := -4 - i * 6.0
-		if pale:
-			c.line([[-4 + i % 3 * 2, y], [0.5 + i % 3 * 1.6, y - 0.6]], 1.4, Color("30332f"))
-		else:
-			c.line([[-3 + i % 2 * 3, y], [-2.4 + i % 2 * 3, y - 5]], 0.9, bark_dark if i % 2 else Color("6a523d"))
-	if pine:
-		_needles(c, r, kind)
-		return
-	for b: Array in [[-20, -58], [18, -62]]:
-		c.line([[0, -34], [b[0] * 0.5, -46], [b[0], b[1]]], 3.4, bark_dark)
-	var greens: Array = [Color("143528"), Color("1f4c36"), Color("2f6844"), Color("478254")]
-	if pale:
-		greens = [Color("1c3d33"), Color("2b5a48"), Color("437a5c"), Color("6a9c70")]
-	elif kind == 3:
-		greens = [Color("17333a"), Color("204d4c"), Color("2f6a60"), Color("46877a")]
-	var clumps := [[-21, -52, 19, 15], [21, -54, 19, 15], [0, -50, 22, 15], [-14, -72, 20, 16], [15, -74, 19, 16], [0, -88, 18, 14]]
-	for l: Array in clumps:
-		c.ellipse(l[0], l[1], l[2] + 1.2, l[3] + 1.2, Color("0a1c17"))
-	for l: Array in clumps:
-		c.ellipse(l[0], l[1], l[2], l[3], greens[0])
-	# Each clump is a pile of leaves, lighter towards the top left.
-	for l: Array in clumps:
-		for i in 26:
-			var a := r.next() * TAU
-			var d := sqrt(r.next())
-			var p := Vector2(cos(a), sin(a)) * d
-			var lit := clampf(0.55 - p.y * 0.6 - p.x * 0.25 + (-l[1] - 70) * 0.012 + (r.next() - 0.5) * 0.5, 0, 0.99)
-			var way := Vector2.from_angle(r.next() * TAU) * (5 + r.next() * 3)
-			ART.leaf(c, l[0] + p.x * l[2], l[1] + p.y * l[3], way.x, way.y * 0.7, greens[1 + int(lit * 3)])
-
-
-func _needles(c: PEN, r: RAND, kind: int) -> void:
-	var greens := [Color("0e2a26"), Color("17423a"), Color("23594b"), Color("377561")]
-	for tier in 6:
-		var y := -26 - tier * 14.0
-		var w := 35 - tier * 5.0
-		var top := y - 27
-		var outline := [[0, top]]
-		var shade := [[2, top + 4]]
-		for i in 9: # a ragged lower edge
-			var k := i / 8.0
-			var x := lerpf(w, -w, k)
-			var dip := (4.5 if i % 2 else 0.0) + (1 - pow(k * 2 - 1, 2)) * 5 + r.next() * 1.5
-			outline.append([x, y + dip])
-			if x >= -1:
-				shade.append([x, y + dip])
-		var ink := []
-		for p: Array in outline:
-			ink.append([p[0] * 1.045, p[1] + (1.2 if p[1] > top else -1.4)])
-		c.poly(ink, Color("071714"))
-		c.poly(outline, greens[1])
-		c.poly(shade + [[1, y - 6]], greens[0])
-		for i in 13:
-			var k := r.next()
-			var x := lerpf(-w * 0.85, w * 0.6, r.next()) * (0.25 + k * 0.7)
-			var from := Vector2(x, top + 7 + k * 20)
-			c.line([from, from + Vector2(x * 0.12 - 0.6, 4.5)], 1.2, greens[2 if i % 3 or x > 4 else 3] if kind == 1 else greens[2 if i % 2 else 1])
 
 
 # --- Grass: thousands of tufts, a few draw calls ---
@@ -1062,11 +1024,11 @@ func _sow() -> void:
 				var tone := r.randi_range(0, 4)
 				var tall := r.randf()
 				var kind := 1 if r.randf() < 0.16 else 0
-				if p.y < KINDLE.cliff(p.x) + (26 if absf(p.x - KINDLE.MINE_X) < 128 else 3) or KINDLE.on_first_soil(p, 1 + r.randf() * 5) or absf(p.x - KINDLE.river_x(p.y)) < KINDLE.RIVER_HALF + 5:
+				if p.y < KINDLE.cliff(p.x) + (26 if absf(p.x - KINDLE.MINE_X) < 128 else 3) or KINDLE.in_ring(p, 1 + r.randf() * 5) or absf(p.x - KINDLE.river_x(p.y)) < KINDLE.RIVER_HALF + 5:
 					continue
 				var deep := KINDLE.depth(p)
 				var size := lerpf(0.72, 1.05, deep) + tall * tall * 0.5
-				if KINDLE.on_first_soil(p, 14): # trodden short along the edge
+				if KINDLE.in_ring(p, 14): # trodden short along the edge
 					size *= 0.7
 				var color: Color = tones[tone].darkened(deep * 0.18)
 				var flip := -1.0 if r.randf() < 0.5 else 1.0
@@ -1124,47 +1086,17 @@ func _ground(c: PEN) -> void:
 		var rx := 20 + r.next() * 50
 		var ry := 9 + r.next() * 22
 		c.ellipse(p.x, p.y, rx, ry, [Color(Color("2c5a3f"), 0.35), Color(Color("143026"), 0.4), Color(Color("3c6242"), 0.25)][i % 3])
-	# Soil: the ring round the fire and the road to the river, each from its dark edge to its trodden middle.
-	for layer: Array in [[7, Color("2f3a29")], [0, Color("5b4933")], [-7, Color("6d5840")]]:
-		_soil(c, layer[0], layer[1])
-	c.ellipse(KINDLE.CENTRE.x, KINDLE.CENTRE.y + 4, 78, 50, Color("7a6347"))
-	for i in 1100:
-		var p := Vector2(KINDLE.CENTRE.x - 150 + r.next() * 800, 455 + r.next() * 215)
-		var a := r.next()
-		if not KINDLE.on_soil(p, -3):
-			continue
-		if i % 5 == 0:
-			c.ellipse(p.x, p.y + 0.7, 1.6 + a * 2, 1.2 + a, Color("3a2f24"))
-			c.ellipse(p.x, p.y, 1.5 + a * 1.8, 1 + a * 0.9, Color("8d8878") if i % 2 else Color("766f60"))
-		else:
-			c.ellipse(p.x, p.y, 1 + a * 5, 0.6 + a * 1.4, Color(Color("4c3c2a"), 0.55) if i % 2 else Color(Color("8a7253"), 0.45))
 	# Fallen leaves and twigs, more of them deeper in.
 	for i in 2600:
 		var p := Vector2(r.next() * KINDLE.SIZE.x, r.next() * KINDLE.SIZE.y)
 		var a := r.next()
-		if a > 0.25 + KINDLE.depth(p) or KINDLE.on_soil(p, 4):
+		if a > 0.25 + KINDLE.depth(p) or KINDLE.in_ring(p, 4):
 			continue
 		if i % 6 == 0:
 			c.line([[p.x, p.y], [p.x + 5 + a * 6, p.y - 3 + a * 6]], 1.3, Color("5b4630"))
 		else:
 			ART.leaf(c, p.x, p.y, 3 + a * 3, a * 4 - 2, [Color("6b5a36"), Color("7c5b34"), Color("4d5f38")][i % 3])
 
-
-func _soil(c: PEN, wider: float, color: Color) -> void:
-	var r := RAND.new(4)
-	var ring := []
-	for i in 40:
-		var wobble := 1 + (r.next() - 0.5) * 0.07
-		ring.append(KINDLE.CENTRE + Vector2.from_angle(i / 40.0 * TAU) * (KINDLE.SOIL + Vector2(wider, wider)) * wobble)
-	c.poly(ring, color)
-	var above := []
-	var below := []
-	for i in 63:
-		var x := KINDLE.CENTRE.x + 60 + i * 9.2
-		var half := KINDLE.ROAD_HALF + wider + (r.next() - 0.5) * 5
-		above.append(Vector2(x, KINDLE.road_y(x) - half))
-		below.push_front(Vector2(x, KINDLE.road_y(x) + KINDLE.ROAD_HALF + wider + (r.next() - 0.5) * 5))
-	c.poly(above + below, color)
 
 
 func _flow() -> void:
@@ -1201,8 +1133,7 @@ func _banks(c: PEN) -> void:
 		c.ellipse(x - s * 0.3, y - s * 0.32, s * 0.35, s * 0.18, Color("aeb8ac"))
 	for i in 70:
 		var y := 170 + r.next() * (KINDLE.SIZE.y - 170)
-		if absf(y - KINDLE.road_y(KINDLE.ROAD_END)) < 60:
-			continue
+
 		var x: float = KINDLE.river_x(y) + (-1.0 if i % 2 else 1.0) * (KINDLE.RIVER_HALF + 1 + r.next() * 7)
 		for k in 3:
 			var h := 13 + r.next() * 12

@@ -107,6 +107,14 @@ func poly(points: Array, color: Color) -> void:
 	_fill(pts, color)
 
 
+## The same for a shape without dents. Much quicker to work out.
+func convex(points: Array, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for p: Variant in points:
+		pts.append(xf * (p if p is Vector2 else Vector2(p[0], p[1])))
+	_convex(pts, color)
+
+
 func rect(x: float, y: float, w: float, h: float, color: Color) -> void:
 	_convex(PackedVector2Array([xf * Vector2(x, y), xf * Vector2(x + w, y), xf * Vector2(x + w, y + h), xf * Vector2(x, y + h)]), color)
 
@@ -177,6 +185,32 @@ func bands(x: float, w: float, stops: Array) -> void:
 		_push(xf * Vector2(x, stops[i + 1][0]), stops[i + 1][1])
 		_tri(first, first + 1, first + 2)
 		_tri(first, first + 2, first + 3)
+
+
+# --- Light over what was drawn ---
+
+## Remember this, draw, and then paint() or light() everything drawn since.
+func mark() -> int:
+	return _verts.size()
+
+
+## Gives what was drawn since `since` colours that run from `a` at `from` to `b` at `to`.
+func paint(since: int, from: Vector2, to: Vector2, a: Color, b: Color) -> void:
+	_run(since, from, to, a, b, false)
+
+
+## The same, but on top of the colours it has: white changes nothing, grey makes it darker.
+func light(since: int, from: Vector2, to: Vector2, a: Color, b: Color) -> void:
+	_run(since, from, to, a, b, true)
+
+
+func _run(since: int, from: Vector2, to: Vector2, a: Color, b: Color, times: bool) -> void:
+	var start := xf * from
+	var way := xf * to - start
+	var long := way.length_squared()
+	for i in range(since, _verts.size()):
+		var tone := a.lerp(b, clampf((_verts[i] - start).dot(way) / long, 0, 1))
+		_cols[i] = Color(_cols[i].r * tone.r, _cols[i].g * tone.g, _cols[i].b * tone.b, _cols[i].a) if times else Color(tone, _cols[i].a * tone.a)
 
 
 # --- Filled paths with curves ---

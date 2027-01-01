@@ -57,46 +57,6 @@ static func birdhouse(c: PEN) -> void:
 	c.line([[20.4, -68.4], [0, -88.8]], 3.4, Color("8e4a35"))
 
 
-static func farmhouse(c: PEN) -> void:
-	c.ellipse(4, -4, 60, 14, SHADE)
-	# Chimney
-	c.rect(21, -98, 15, 34, ART.INK)
-	c.rect(22.2, -96.8, 12.6, 32, Color("6f756e"))
-	for k in 5:
-		c.line([[23, -92 + k * 6], [34, -92 + k * 6]], 0.8, Color("4a504b"))
-	# Walls of planks
-	c.rect(-45, -46, 90, 47, ART.INK)
-	for k in 7:
-		c.rect(-43.8, -45 + k * 6.45, 87.6, 5.8, [Color("8f6b47"), Color("84613f"), Color("98744e")][k % 3])
-		c.line([[-20 + k * 17 % 50, -44 + k * 6.45], [-20 + k * 17 % 50, -40 + k * 6.45]], 0.9, Color("553d28"))
-	c.rect(-45, -46, 5, 47, Color("5f452d"))
-	c.rect(40, -46, 5, 47, Color("5f452d"))
-	# Door and two lit windows
-	c.rect(-11, -33, 22, 34, ART.INK)
-	c.rect(-9.6, -31.6, 19.2, 32, Color("5a3a26"))
-	c.line([[-3, -31], [-3, 0]], 0.9, Color("3b261a"))
-	c.line([[3.4, -31], [3.4, 0]], 0.9, Color("3b261a"))
-	c.ellipse(6.4, -15, 1.4, 1.4, Color("e0b455"))
-	for x: float in [-28.0, 28.0]:
-		c.rect(x - 9, -34, 18, 17, ART.INK)
-		c.rect(x - 7.6, -32.6, 15.2, 14.2, Color("ffcf7a"))
-		c.rect(x - 7.6, -26, 15.2, 7.6, Color("ffb95c"))
-		c.line([[x, -33], [x, -18]], 1.4, Color("4a3524"))
-		c.line([[x - 8, -25.6], [x + 8, -25.6]], 1.4, Color("4a3524"))
-	# Roof, shingle by shingle
-	c.poly([[-55, -41], [-37, -84], [37, -84], [55, -41]], ART.INK)
-	for row in 5:
-		var y := -82 + row * 8.0
-		var half := 36.5 + row * 3.45
-		c.poly([[-half, y], [half, y], [half + 3.4, y + 8.2], [-half - 3.4, y + 8.2]], Color("8e4a35") if row % 2 else Color("9c553c"))
-		var x := -half + (4 if row % 2 else 0)
-		while x < half:
-			c.line([[x, y + 1], [x - 0.8, y + 7.4]], 0.9, Color("67322a"))
-			x += 9
-		c.line([[-half - 3, y + 8], [half + 3, y + 8]], 1.1, Color("6d352b"))
-	c.line([[-36, -83], [36, -83]], 3, Color("b56a4c"))
-
-
 ## The crate at the farm, with a few of each kind of berry that is in it.
 static func crate(c: PEN, berries: Array) -> void:
 	c.ellipse(2, 1, 17, 5, SHADE)

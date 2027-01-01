@@ -2,10 +2,11 @@ extends RefCounted
 ## The save lives in user://, apart from game content, so updates never touch it.
 ## It has its own file name: the old dungeon prototype wrote save.json, and that one is left alone.
 
-const VERSION := 5
+const VERSION := 6
 const SKY := preload("res://game/sky.gd")
 const KINDLE := preload("res://game/kindle.gd")
 const FARM := preload("res://game/farm.gd")
+const MARKET := preload("res://game/market.gd")
 const FILE := "user://amnesia.json"
 
 
@@ -35,7 +36,7 @@ const SCARECROW_BACK := {"stick": 5, "plank": 2} # what it was made of
 static func fresh() -> Dictionary:
 	return {"version": VERSION, "name": "", "friends": [], "bag": {}, "sticks": 0, "stick_time": 0.0, "bowls": [], "farm": {}, "birdhouse": false, "book": false,
 		"spots": {"bag": _flat(KINDLE.SPOTS.bag), "stones": _flat(KINDLE.SPOTS.stones)},
-		"skills": {}, "home": {}, "mine": {}, "town": {}, "board": {}, "growth": {}, "market": {}, "nursery": {}, "hours": SKY.START}
+		"skills": {}, "home": {}, "mine": {}, "town": {}, "board": {}, "growth": {}, "market": {}, "nursery": {}, "loom": {}, "hours": SKY.START}
 
 
 static func read(path := FILE) -> Dictionary:
@@ -75,10 +76,33 @@ static func migrate(data: Dictionary) -> Dictionary:
 			data.bag.torch = data.bag.get("torch", 0) + lit
 	if data.get("version", 1) < 5:
 		_set_free(data)
+	if data.get("version", 1) < 6:
+		_give_back(data)
 	data.merge(fresh())
 	data.version = VERSION
 	data.friends = data.friends.map(func(dex: float) -> int: return int(dex)) # JSON only knows floats
 	return data
+
+
+## Version 6 took the first road away, and made Meowth's upgrades for one Pokémon each. What they cost comes back.
+static func _give_back(data: Dictionary) -> void:
+	var farm: Dictionary = data.get("farm", {})
+	var first: Array = farm.get("roads", []).filter(func(road: Variant) -> bool: return road is Dictionary and road.id == "main")
+	if not first.is_empty():
+		farm.roads = farm.roads.filter(func(road: Dictionary) -> bool: return road.id != "main")
+		var far := 0.0
+		for x in range(838, int(KINDLE.ROAD_END) - 11, 12):
+			far += Vector2(x, KINDLE.road_y(x)).distance_to(Vector2(x + 12, KINDLE.road_y(x + 12)))
+		var bag: Dictionary = data.get("bag", {})
+		for kind: String in FARM.KINDS.slice(1, FARM.KINDS.find(first[0].kind) + 1):
+			var goes: Array = FARM.ROAD_COST[kind]
+			bag[goes[0]] = bag.get(goes[0], 0) + roundi(far / goes[1])
+		data.bag = bag
+	var market: Dictionary = data.get("market", {})
+	for id: String in MARKET.UPGRADES:
+		if market.has(id):
+			market.coins = market.get("coins", 0) + MARKET.worth(int(market[id]))
+			market.erase(id)
 
 
 static func _flat(p: Vector2) -> Array:
@@ -117,7 +141,7 @@ static func _set_free(data: Dictionary) -> void:
 	if "farm" in had and "door" not in had:
 		had.append("door")
 	var stone: Array = f.get("paved", [])
-	f.roads = [{"id": "main", "kind": "stone" if "main" in stone else "dirt", "line": []}]
+	f.roads = [{"id": "main", "kind": "stone" if "main" in stone else "dirt", "line": []}] # _give_back takes it away
 	for id: String in had:
 		if OLD_ROADS.has(id):
 			f.roads.append({"id": id, "kind": "stone" if id in stone else "dirt", "line": Array(KINDLE.bend(OLD_ROADS[id])).map(_flat)})

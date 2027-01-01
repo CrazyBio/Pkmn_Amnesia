@@ -240,9 +240,35 @@ func intro() -> void:
 
 
 ## Everything there is to do, one after the other, in a hollow where all is built.
+## The last wave of the Mossy Cave, and every attack that has its own animation, one after another.
+func _horde() -> void:
+	game.menu_box.close()
+	game.enter_dungeon(4)
+	await _watch("wave 1   ", 3.0)
+	game.dungeon.wave = 5
+	_strikes()
+	await _watch("wave 5   ", 8.0)
+	await _watch("attacks  ", 8.0)
+	game.dungeon.over = "home"
+	await _watch("home     ", 1.5)
+
+
+func _strikes() -> void:
+	var art: GDScript = load("res://game/move_art.gd")
+	for move: String in art.FLYING.keys() + art.BODY.keys():
+		var d: RefCounted = game.dungeon
+		if d == null or d.over != "":
+			return
+		d.you.hp = d.you.most
+		d.keys[0] = move
+		d.rests[0] = 0.0
+		d.strike(0)
+		await get_tree().create_timer(0.45).timeout
+
+
 func play() -> void:
 	game.save = game.SAVE.migrate({"version": 4, "name": "Bench", "birdhouse": true, "town": {"built": ["board", "pot"]}, "bowls": [{}, {}],
-		"farm": {"roads": ["farm", "door", "lane", "mine"], "made": true, "house": true, "metres": 5, "paved": ["main", "farm"], "flowers": range(10)}})
+		"farm": {"roads": ["farm", "door", "lane", "mine"], "made": true, "house": true, "metres": 5, "paved": ["farm"], "flowers": range(10)}})
 	KINDLE.load_spots(game.save)
 	KINDLE.spots.home = KINDLE.SPOTS.home + Vector2(0, -18)
 	KINDLE.store_spots(game.save)
@@ -279,7 +305,7 @@ func play() -> void:
 					left -= 1
 	for one: Array in [
 		["berries  ", Vector2(900, 562), func() -> void: game.act(), 0.8],
-		["bag      ", null, func() -> void: game.open_bag(true), 0.6],
+		["bag      ", null, func() -> void: game.open_bag(), 0.6],
 		["next tab ", null, func() -> void: game.menu_box.turn(1), 0.6],
 		["party    ", null, func() -> void: game.open_party(), 1.2],
 		["build    ", null, func() -> void: game.open_build(), 0.6],
@@ -326,5 +352,6 @@ func play() -> void:
 			await get_tree().create_timer(0.7).timeout
 		one[2].call()
 		await _watch(one[0], one[3])
+	await _horde()
 	print("BENCH done")
 	get_tree().quit()

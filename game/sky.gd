@@ -41,6 +41,12 @@ func is_dark() -> bool:
 	return hour() < 6 or hour() >= 20
 
 
+## Which part of the day it is, for the little picture beside the time.
+func period() -> String:
+	var at := hour()
+	return "night" if at < 6 or at >= 21 else "morning" if at < 11 else "day" if at < 18 else "evening"
+
+
 ## Where the sun puts a shadow: how far to the right and how far down the end of it is for something one high, and how
 ## strong it is. It rises on the right: long shadows to the left, short ones at noon, long ones to the right.
 static func sun(at: float) -> Vector3:

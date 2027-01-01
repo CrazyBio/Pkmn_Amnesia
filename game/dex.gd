@@ -1,5 +1,5 @@
 extends RefCounted
-## The Pokédex you find in the mountain: every Pokémon of generation 1 to 4 that can live with you, and for the ones you
+## The Pokédex you find in the mountain: every Pokémon of generation 1 to 5 that can live with you, and for the ones you
 ## don't have yet a hint how to get them. The hints come from the same lists as the rules, so they are never wrong. No
 ## drawing.
 

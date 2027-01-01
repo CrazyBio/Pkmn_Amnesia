@@ -23,6 +23,8 @@ const ITEMS := {
 	"flower": {"name": "Flower Seeds", "tab": "Seeds", "text": "A flower bed, where you like. The first ten help the farm and attract a bee."},
 	"bowl": {"name": "Bowl", "tab": "Crafting", "text": "Put it where you like and fill it with berries or wheat."},
 	"book": {"name": "Old book", "tab": "Crafting", "text": "Where to search, and what you can find there."},
+	"string": {"name": "String", "tab": "Crafting", "text": "Your bugs spin it at Bug's Loom. 5 of it make a fishing net."},
+	"net": {"name": "Fishing Nets", "tab": "Crafting", "text": "Stand it in the river by the bank. It gathers things by itself, 10 times."},
 	"mossy_egg": {"name": "Mossy Egg", "tab": "Crafting", "text": "From the Mossy Cave. Happiny can hatch it in a nursery."},
 	"forest_egg": {"name": "Forest Egg", "tab": "Crafting", "text": "From deep in the woods. Happiny can hatch it in a nursery."},
 	"river_egg": {"name": "River Egg", "tab": "Crafting", "text": "From the reeds by the river. Happiny can hatch it in a nursery."},
@@ -40,6 +42,7 @@ const RECIPES := {
 	"torch": {"cost": {"stick": 5, "log": 1}, "makes": 1, "text": "5 sticks and 1 log. Put it wherever you like."},
 	"plank": {"cost": {"log": 1, "stone": 4}, "makes": 4, "text": "1 log and 4 stones make 4 planks."},
 	"stick": {"cost": {"log": 1}, "makes": 20, "text": "Break 1 log into 20 sticks."},
+	"net": {"cost": {"string": 5}, "makes": 1, "text": "5 string. It gathers things from the river, 10 times."},
 }
 ## Cooked in the pot by the fire.
 const MEALS := {

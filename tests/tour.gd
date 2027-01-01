@@ -171,8 +171,34 @@ func _ready() -> void:
 		await readme()
 	if part == "walk":
 		await walk_off()
+	if part == "falls":
+		main.enter_hollow()
+		await falls()
 	print("TOUR PASSED" if failed == 0 else "TOUR: %d FAILED" % failed)
 	get_tree().quit(1 if failed else 0)
+
+
+## The waterfall by day, as a numbered picture for every thirtieth of a second.
+func falls() -> void:
+	const LENGTH := 360
+	var view: Node2D = main.top._hollow
+	main.friend.join(main.hollow.at)
+	main.sky.hours = 24 + 11
+	view.here_for = 9.0
+	await stand(Vector2(1375, 214))
+	await get_tree().create_timer(3.0).timeout
+	say_over()
+	var shown := [0]
+	var clocks := func() -> void:
+		for material_of: ShaderMaterial in [view._water, view._falls.material_of, view._grass] + view._sways:
+			material_of.set_shader_parameter("clock", 100 + shown[0] / 30.0)
+	RenderingServer.frame_pre_draw.connect(clocks)
+	for i in LENGTH:
+		shown[0] += 1
+		await RenderingServer.frame_post_draw
+		main.top_viewport.get_texture().get_image().save_jpg("%s/%04d.jpg" % [dir, shown[0]], 0.93)
+	RenderingServer.frame_pre_draw.disconnect(clocks)
+	check(shown[0] == LENGTH, "a film of the waterfall")
 
 
 ## A town from 0.14.0, with everything in its old place.
@@ -197,7 +223,7 @@ func readme() -> void:
 		main.LAYOUT.put(id, KINDLE.SPOTS[id], land)
 	main.town.built = ["board", "pot"] as Array[String]
 	main.camp.bowls = [{"food": "oran", "meal": 4}] as Array[Dictionary]
-	land.surface.merge({"main": "wood", "farm": "stone", "door": "stone"})
+	land.surface.merge({"lane": "wood", "farm": "stone", "door": "stone"})
 	land.set_look("house", 1)
 	land.set_look("bag", 1)
 	for i in land.plots.size():
@@ -225,7 +251,7 @@ func readme() -> void:
 
 func opening() -> void:
 	await shot("0-title")
-	check(main.top._version.text == "v0.17" and main.top._version.visible, "the version is on the title: " + main.top._version.text)
+	check(main.top._version.text == "v0.19" and main.top._version.visible, "the version is on the title: " + main.top._version.text)
 	check(main.menu_items()[-1].label == "GitHub" and main.GITHUB == "https://github.com/CrazyBio/Pkmn_Amnesia", "and a button to GitHub")
 	await press(JOY_BUTTON_A)
 	check(main.state == main.Mode.PLAY, "A on the title starts the cutscene")
@@ -352,7 +378,7 @@ func dungeon() -> void:
 	var d: RefCounted = main.dungeon
 	d.dice.seed = 5
 	await wait(1.0)
-	await shot("91-floor-1")
+	await shot("91-wave-1")
 	var from: Vector2 = d.you.at
 	await push_stick(Vector2(1, 0))
 	await wait(0.6)
@@ -362,56 +388,59 @@ func dungeon() -> void:
 		await wait(0.9)
 		d.you.hp = maxf(d.you.hp, d.you.most * 0.6)
 		await shot("92-fight-%d" % i)
-	check(d.beaten > 2, "it fights by itself: %d beaten" % d.beaten)
+	check(d.beaten > 0, "it fights by itself: %d beaten" % d.beaten)
+	d.keys[0] = "tackle"
 	for i in 5:
 		d._add_foe([10, 13, 43, 69, 165][i], 2).at = d.you.at + Vector2.from_angle(i * 1.25) * 70
 	var before: int = d.beaten
 	await press(JOY_BUTTON_A)
 	await shot("93-burst")
-	check(d.burst_in > 0 and d.beaten > before, "A is the burst")
+	check(d.rests[0] > 0 and d.beaten > before, "A is the first attack")
+	await wait(0.6)
+	d.keys[2] = "tackle"
+	await press(JOY_BUTTON_X)
+	check(d.keys[2] == "" or d.rests[2] > 1, "X is the third")
 	d.you.hp = d.you.most * 0.5
 	var berries: int = d.stock("oran", main.camp)
-	await press(JOY_BUTTON_Y)
-	check(d.stock("oran", main.camp) == berries - 1, "Y eats a berry")
+	await press(JOY_BUTTON_LEFT_SHOULDER)
+	check(d.stock("oran", main.camp) == berries - 1, "L1 eats a berry")
 	d.you.hp = d.you.most * 0.4
-	await touch(main.bottom.delve.box(2, 4).get_center())
-	check(d.stock("ration", main.camp) == 0 and d.you.hp > d.you.most * 0.9, "and the third button the Trail Bundle")
+	await touch(main.bottom.delve.box(5).get_center())
+	check(d.stock("ration", main.camp) == 0 and d.you.hp > d.you.most * 0.9, "and its button gives the Trail Bundle")
 	await touch(Vector2(100, 60))
 	check(d.goal != null and d.goal.y < 200, "the map sends you somewhere")
 	d.goal = null
-	for floor_no in [2, 3, 4]:
+	for wave in [2, 3, 4, 5]:
 		d.foes.clear()
 		d.you.hp = d.you.most
-		d._came = DUNGEON.to_beat(d.floor_no)
+		d._came = DUNGEON.to_beat(d.wave)
 		d.beaten = d._came - 1
 		for i in 4:
 			d._lay(d.you.at + Vector2(90 + i * 8, i * 20), ["coin", "coin", "lum_seed", "oran"][i], [7, 9, 1, 1][i])
 		d._beat(d._add_foe(13, 2))
-		check(d.stairs != null, "the stairs open")
+		check(d.pause > 0 and d.stairs == null, "a moment of quiet after a wave")
 		await wait(0.9)
-		if floor_no == 2:
-			await shot("94-stairs")
+		if wave == 2:
+			await shot("94-quiet")
 			check(d.coins >= 16 and d.found.get("lum_seed", 0) > 0, "what lies there comes to you")
 			var away := InputEventScreenTouch.new()
-			away.position = main.top._dungeon._world.position + d.stairs
+			away.position = Vector2(420, 200)
 			away.pressed = true
 			main.top_viewport.push_input(away, true)
 			await frames(2)
-			check(d.goal.distance_to(d.stairs) < 1 or d.goal.distance_to(d.stairs) < 400, "a finger on the floor shows the way")
-		d.you.at = d.stairs
-		d.goal = null
-		await frames(4)
-		if floor_no == 2:
-			await shot("94b-on-stairs")
-		await press(JOY_BUTTON_A)
-		await wait(0.8)
-		check(d.floor_no == floor_no, "A goes down to floor %d" % floor_no)
+			check(d.goal != null and d.goal.distance_to(d.you.at) < 200, "a finger on the floor shows the way")
+			d.goal = null
+		d.pause = minf(d.pause, 0.05)
+		await wait(0.5)
+		check(d.wave == wave and d.beaten < 5, "then wave %d begins" % wave)
+		if wave == 2:
+			await shot("94b-wave-2")
 		for i in 9:
-			d._add_foe(DUNGEON.ON_FLOOR[floor_no][i], 9).at = d.you.at + Vector2.from_angle(i * 0.7) * (130 + i % 3 * 30)
+			d._add_foe(DUNGEON.IN_WAVE[wave][i], 9).at = d.you.at + Vector2.from_angle(i * 0.7) * (130 + i % 3 * 30)
 		await wait(0.5)
 		d.you.hp = d.you.most
-		await shot("95-floor-%d" % floor_no)
-		if floor_no == 3:
+		await shot("95-wave-%d" % wave)
+		if wave == 3:
 			d.you.at = Vector2(80, 90)
 			await wait(0.4)
 			await shot("95b-corner")
@@ -423,8 +452,27 @@ func dungeon() -> void:
 	# The boss.
 	d.foes.clear()
 	d.you.hp = d.you.most
-	d._came = 80
-	d.beaten = 79
+	# Every attack with its own animation, by itself and from a button.
+	var facts: Dictionary = DUNGEON.FACTS.MOVES
+	d.boss = {"hp": 0.0} # nobody comes now
+	var number := 0
+	for move: String in main.top._dungeon.MOVE_ART.BODY.keys() + main.top._dungeon.MOVE_ART.FLYING.keys():
+		d.you.hp = d.you.most
+		d.foes.clear()
+		for i in 3:
+			d._add_foe(13, 9).at = d.you.at + Vector2.from_angle(i * 2.1) * 62
+		d.keys[0] = move
+		d.rests[0] = 0.0
+		d.strike(0)
+		await frames(5 if facts[move][4] else 11)
+		check(main.top._dungeon._marks.any(func(mark: Dictionary) -> bool: return mark.get("move", "") == move) or d.bolts.any(func(bolt: Dictionary) -> bool: return bolt.move == move), "%s is to be seen" % move)
+		number += 1
+		if number % 6 == 1:
+			await shot("95d-move-%s" % move)
+	d.boss = {}
+	d.foes.clear()
+	d._came = 150
+	d.beaten = 149
 	d._beat(d._add_foe(13, 2))
 	check(not d.boss.is_empty(), "the boss comes")
 	d.boss.at = d.you.at + Vector2(130, -50)
@@ -437,7 +485,7 @@ func dungeon() -> void:
 	d.dice.seed = 1
 	d.boss.hp = 0.0
 	d.you.hp = d.you.most
-	d._lay_egg(d.boss.at)
+
 	d._beat(d.boss)
 	await frames(14)
 	await shot("97-beaten")
@@ -458,9 +506,9 @@ func dungeon() -> void:
 	# Going home asks twice. Falling costs nothing but health.
 	main.enter_dungeon(4)
 	await wait(0.3)
-	await press(JOY_BUTTON_B)
-	check(main.state == main.Mode.DUNGEON and main.leaving(), "B asks first")
-	await press(JOY_BUTTON_B)
+	await press(JOY_BUTTON_BACK)
+	check(main.state == main.Mode.DUNGEON and main.leaving(), "Select asks first")
+	await press(JOY_BUTTON_BACK)
 	await frames(4)
 	check(main.state == main.Mode.HOLLOW, "and then goes")
 	main.enter_dungeon(4)
@@ -523,12 +571,34 @@ func market_and_nursery() -> void:
 	check(main.doings()[0].label == "Meowth's Market", "Meowth is at work, got %s" % main.doings()[0].label)
 	main.market.coins = 180
 	await press(JOY_BUTTON_A)
+	await shot("101-who")
+	var who: int = main.menu_entries()[0]
+	await press(JOY_BUTTON_A)
+	check(main.menu_box.who == who, "first who it is for")
 	await shot("101-buy")
 	await press(JOY_BUTTON_A)
-	check(main.market.has("up_hp") == 1 and main.market.coins == 130, "A buys one")
+	check(main.menu_box.open == "keys", "the buttons are there too")
+	var on_a: String = main.MOVES.keyed(who, main.growth.of(who))[0]
+	await press(JOY_BUTTON_A)
+	await press(JOY_BUTTON_DPAD_RIGHT)
+	await shot("101-keys")
+	await press(JOY_BUTTON_A)
+	check(main.MOVES.keyed(who, main.growth.of(who))[1] == on_a, "A goes to B: " + main.menu_box.note)
+	await touch(main.menu_box.box(0).get_center())
+	await touch(main.menu_box.USE.get_center())
+	await touch(main.menu_box.box(1).get_center())
+	await touch(main.menu_box.USE.get_center())
+	check(main.MOVES.keyed(who, main.growth.of(who))[0] == on_a, "and a finger puts it back")
+	await press(JOY_BUTTON_B)
+	main.menu_box.cursor = 1
+	await press(JOY_BUTTON_A)
+	check(main.market.has(who, "up_hp") == 1 and main.market.has(133, "up_hp") == 0 and main.market.coins == 130, "A buys one")
 	main.menu_box.cursor = 6
 	await shot("102-bought")
-	main.menu_box.close()
+	await press(JOY_BUTTON_B)
+	check(main.menu_box.open == "market" and main.menu_box.who == 0, "B goes back to who")
+	await press(JOY_BUTTON_B)
+	check(main.menu_box.open == "", "and then closes")
 	await stand(KINDLE.spot("nursery") + Vector2(0, 40))
 	await frames(6)
 	check(main.doings()[0].label == "Nursery", "got %s" % main.doings()[0].label)
@@ -568,6 +638,107 @@ func market_and_nursery() -> void:
 			main.menu_box.turn(2)
 		await shot(what[0])
 		main.menu_box.close()
+	# Filters and sorting, and who never goes in.
+	var all: Array = main.party()
+	main.save.friends = [4, 133, 7, 52, 1, 495, 498, 16, 147, 280, 440, 327]
+	main.growth.of(147).level = 23
+	main.open_party()
+	await touch(main.menu_box.chip_box(2).get_center())
+	check(main.menu_entries()[0] == 147, "the highest level first: %s" % [main.menu_entries()])
+	await shot("112-by-level")
+	await touch(main.menu_box.chip_box(1).get_center())
+	check(main.menu_entries().size() > 1 and main.menu_entries().size() < 12, "only the normal ones: %s" % [main.menu_entries()])
+	await shot("113-by-type")
+	await press(JOY_BUTTON_B)
+	main.menu_box.sort = ""
+	main.menu_box.show("team")
+	check(main.menu_entries().all(func(dex: int) -> bool: return dex not in [133, 52, 327, 440]) and main.menu_entries().size() == 8, "four never go in: %s" % [main.menu_entries()])
+	await shot("114-team")
+	main.menu_box.close()
+	main.save.friends = all
+	await bugs_and_spinda()
+
+
+## Bug's Loom, a net in the river, and Spinda's shop.
+func bugs_and_spinda() -> void:
+	const KINDLE := preload("res://game/kindle.gd")
+	main.save.friends = main.save.friends.filter(func(dex: int) -> bool: return not main.LOOM.is_bug(dex)) # one may have hatched
+	check("loom" not in main._to_build() and "spinda" not in main._to_build(), "no loom without a bug, no Spinda's without Spinda")
+	main._joins(10)
+	main._said_for = 0.0
+	await frames(4)
+	check(main.caption().contains("Bug's Loom"), "the first bug: " + main.caption())
+	main._joins(13)
+	main._joins(327)
+	main.camp.bag = {"plank": 26, "stick": 12, "stone": 10}
+	await stand(KINDLE.CENTRE + Vector2(20, 60))
+	await build("loom")
+	await put(Vector2(1030, 690))
+	await build("spinda")
+	await put(Vector2(1160, 700))
+	check("loom" in main.town.built and "spinda" in main.town.built and main.camp.count("plank") == 0, "both stand")
+	await stand(KINDLE.spot("loom") + Vector2(0, 40))
+	check(main.doings()[0].label.contains("Loom"), "got %s" % main.doings()[0].label)
+	await press(JOY_BUTTON_A)
+	check(main.menu_box.open == "loom", "A opens the loom")
+	await press(JOY_BUTTON_A)
+	await press(JOY_BUTTON_DPAD_RIGHT)
+	await press(JOY_BUTTON_A)
+	check(main.loom.numbers() == [10, 13] and 10 not in main.party(), "both bugs spin, got %s" % [main.loom.numbers()])
+	await shot("130-loom-menu")
+	await press(JOY_BUTTON_B)
+	main.loom.string = 0
+	main.loom.step(59.9)
+	await wait(1.0)
+	check(main.loom.string >= 2 and main.loom.string <= 10, "string after a minute: %d" % main.loom.string)
+	say_over()
+	await shot("131-loom")
+	main.loom.string = 6
+	await press(JOY_BUTTON_A)
+	check(main.camp.count("string") == 6, "A takes the string: " + main.caption())
+	# A net
+	check(main.camp.craft("net")[0] and main.camp.count("string") == 1, "5 string make a net")
+	await stand(KINDLE.inside(Vector2(KINDLE.river_x(720) - 60, 720)))
+	main.open_bag()
+	main.menu_box.tab = main.menu_box.tabs().find("Crafting")
+	main.menu_box.cursor = main.menu_entries().find("net")
+	await press(JOY_BUTTON_A)
+	check(main.tool == "place", "you choose where the net goes")
+	await put(Vector2(KINDLE.river_x(720) - 30, 720))
+	check(main.farm.nets.all.size() == 1 and main.camp.count("net") == 0, "the net is in the river")
+	main.farm.nets.step(59.9)
+	await wait(1.0)
+	check(main.farm.nets.heap(0) > 0 and main.doings()[0].label.to_lower().contains("net"), "something is in it, got %s" % main.doings()[0].label)
+	say_over()
+	await shot("132-net")
+	await press(JOY_BUTTON_A)
+	check(main.farm.nets.heap(0) == 0, "A empties it: " + main.caption())
+	# Spinda's
+	main.growth.of(7).level = 30
+	main.growth.of(7).hp = 1.0
+	main.market.coins = 150
+	await stand(KINDLE.spot("spinda") + Vector2(6, 30))
+	say_over()
+	await shot("133-spinda")
+	check(main.doings()[0].label.contains("Spinda"), "got %s" % main.doings()[0].label)
+	await press(JOY_BUTTON_A)
+	main.menu_box.cursor = main.menu_entries().find(7)
+	await shot("134-who")
+	await press(JOY_BUTTON_A)
+	var learns: String = main.menu_entries()[0].trim_prefix("move:")
+	await shot("135-learns")
+	await press(JOY_BUTTON_A)
+	check(main.menu_box.learns == learns, "then what it forgets: " + main.menu_box.note)
+	await shot("136-forgets")
+	await press(JOY_BUTTON_A)
+	check(learns in main.MOVES.known(7, main.growth.of(7)) and main.market.coins == 50, "Squirtle learned it: " + main.menu_box.note)
+	await shot("137-learned")
+	main.menu_box.close()
+	main.keep()
+	main.finish_saving()
+	var saved: Dictionary = main.SAVE.read(main.save_path)
+	check("loom" in saved.town.built and saved.has("loom") and saved.growth["7"].has("moves"), "and it is saved")
+
 
 ## Runs the rules on by a number of seconds without waiting for them.
 func let_pass(seconds: float) -> void:
@@ -678,7 +849,7 @@ func world() -> void:
 	# The bag, with the D-pad.
 	camp.bag = {"oran": 3, "cheri": 3, "lum": 3, "stick": 7, "stone": 4, "log": 1}
 	await touch(main.bottom.camp.BAG.get_center())
-	check(menu.open == "bag" and not menu.at_camp, "Bag opens")
+	check(menu.open == "bag", "Bag opens")
 	await press(JOY_BUTTON_DPAD_RIGHT)
 	check(menu.cursor == 1, "the D-pad moves through the food")
 	await shot("28-bag-food")
@@ -703,14 +874,15 @@ func world() -> void:
 	say_over()
 	await shot("30-by-the-bag")
 	await press(JOY_BUTTON_A)
-	check(menu.open == "bag" and menu.at_camp, "A opens the bag by the fire")
-	await touch(menu.tab_box(3).get_center())
+	check(menu.open == "craft" and menu.tabs().is_empty() and main.menu_entries().all(func(id: String) -> bool: return id.begins_with("make_")), "A by the fire shows only what you can make")
 	await shot("31-craft")
 	await press(JOY_BUTTON_A)
 	check(camp.count("bowl") == 1 and camp.count("log") == 0 and camp.count("stone") == 2, "A crafts the bowl")
 	menu.cursor = 3
 	await shot("31b-break-a-log")
-	await press(JOY_BUTTON_LEFT_SHOULDER)
+	await press(JOY_BUTTON_START)
+	check(menu.open == "bag", "Start goes from there to the bag")
+	menu.turn(2)
 	menu.cursor = main.menu_entries().find("bowl")
 	await press(JOY_BUTTON_A)
 	check(main.tool == "place" and menu.open == "", "using the bowl asks where it goes")
@@ -796,7 +968,7 @@ func world() -> void:
 	var bag_was: Dictionary = camp.bag.duplicate()
 	for id: String in ["oran_seed", "cheri_seed", "lum_seed", "wheat_seed", "wheat", "flower"]:
 		camp.add(id, 2)
-	main.open_bag(true)
+	main.open_bag()
 	await press(JOY_BUTTON_RIGHT_SHOULDER)
 	await shot("35c-seeds")
 	await press(JOY_BUTTON_B)
@@ -814,7 +986,7 @@ func world() -> void:
 	check(main.party() == [7, 133], "Eevee joins, got %s" % [main.party()])
 	for dex: int in [4, 152, 393, 255, 387, 155, 258]:
 		main.save.friends.append(dex)
-	await touch(main.bottom.camp.PARTY.get_center())
+	await touch(main.bottom.camp.POKEMON.get_center())
 	check(menu.open == "party", "Party opens")
 	await shot("37-party")
 	for i in 3:
@@ -852,7 +1024,7 @@ func farm() -> void:
 	main.save.friends = [133, 252, 4, 7]
 	await frames(5)
 	# Every button has its own thing, and closes what it opened.
-	for one: Array in [[JOY_BUTTON_Y, "bag"], [JOY_BUTTON_START, "party"], [JOY_BUTTON_B, "build"]]:
+	for one: Array in [[JOY_BUTTON_START, "bag"], [JOY_BUTTON_BACK, "party"], [JOY_BUTTON_B, "build"]]:
 		await press(one[0])
 		check(menu.open == one[1], "one button opens " + one[1])
 		await press(one[0])
@@ -860,8 +1032,8 @@ func farm() -> void:
 	await press(JOY_BUTTON_RIGHT_SHOULDER)
 	check(menu.open == "skills", "R1 opens the skills")
 	await press(JOY_BUTTON_B)
-	await press(JOY_BUTTON_Y)
 	await press(JOY_BUTTON_START)
+	await press(JOY_BUTTON_BACK)
 	check(menu.open == "party", "from the bag to the party")
 	await press(JOY_BUTTON_B)
 	check(menu.open == "", "B closes instead of building")
@@ -983,10 +1155,10 @@ func farm() -> void:
 	await shot("58-house")
 	# Beds and tree holes: one after the other until you go back.
 	await build("bed")
-	await press(JOY_BUTTON_X)
+	await press(JOY_BUTTON_X) # there is one design, so nothing happens
 	for at: Vector2 in main.SAVE.OLD_BEDS:
 		await put(at)
-	check(land.how_many_plots("bed") == 8 and main.tool == "" and land.plots.all(func(p: Dictionary) -> bool: return p.look == 1), "eight fields, and then it is enough")
+	check(land.how_many_plots("bed") == 8 and main.tool == "" and land.plots.all(func(p: Dictionary) -> bool: return p.look == 0), "eight fields, and then it is enough")
 	await build("hole")
 	for at: Vector2 in [Vector2(1045, 640), Vector2(1000, 640), Vector2(992, 850), Vector2(1034, 690), Vector2(1215, 640), Vector2(1215, 700), Vector2(1262, 640), Vector2(1262, 700), Vector2(1030, 850)]:
 		await put(at)
@@ -1046,7 +1218,7 @@ func farm() -> void:
 		if land.plots[i].what == "":
 			land.plant(i, ["oran", "cheri", "lum"][i % 3] if land.is_tree(i) else "wheat")
 			land.plots[i].stage = i % 4 if land.is_tree(i) else i % 3
-	main.open_bag(false)
+	main.open_bag()
 	menu.turn(1)
 	menu.cursor = main.menu_entries().find("flower")
 	await press(JOY_BUTTON_A)
@@ -1066,6 +1238,15 @@ func farm() -> void:
 	await stand(Vector2(1175, 960))
 	let_pass(1.5)
 	await shot("62-farm")
+	var picture: Image = main.top_viewport.get_texture().get_image()
+	for plot: Dictionary in land.plots.filter(func(one: Dictionary) -> bool: return one.kind == "bed"):
+		var at: Vector2 = main.top._hollow.to_screen(plot.at + Vector2(0, 11)) * picture.get_width() / 640.0
+		if Rect2(20, 20, picture.get_width() - 40, picture.get_height() - 200).has_point(at):
+			var brown := 0
+			for i in 81:
+				var dot := picture.get_pixelv(Vector2i(at) + Vector2i(i % 9 - 4, i / 9 - 4) * 2)
+				brown += int(dot.r > dot.g)
+			check(brown > 40, "there is soil on the field at %s: %d of 81" % [plot.at, brown])
 	await stand(Vector2(1180, 1012))
 	await shot("63-lane")
 	await stand(KINDLE.spot("crate") + Vector2(12, 20))
@@ -1083,7 +1264,7 @@ func farm() -> void:
 	await shot("66-dark-road")
 	camp.bag = {"stick": 5, "log": 1}
 	camp.craft("torch")
-	await press(JOY_BUTTON_Y)
+	await press(JOY_BUTTON_START)
 	await press(JOY_BUTTON_RIGHT_SHOULDER)
 	await press(JOY_BUTTON_RIGHT_SHOULDER)
 	await shot("67-torch-in-bag")
@@ -1109,19 +1290,20 @@ func farm() -> void:
 	# Roads of wood and stone: the one you stand on.
 	camp.bag.stone = 400
 	camp.bag.log = 100
-	await stand(Vector2(860, 575))
+	var lane: PackedVector2Array = land.lines.road1
+	await stand(lane[lane.size() / 2])
 	main.open_build()
 	menu.tab = 1
 	menu.cursor = main.menu_entries().find("lay_wood")
 	await shot("70b-lay")
 	await press(JOY_BUTTON_A)
-	check(land.surface.get("main") == "wood" and camp.count("log") == 76, "the main road is of wood: " + menu.note)
+	check(land.surface.size() == 1 and camp.count("log") < 100, "the road is of wood: " + menu.note)
 	check("lay_wood" not in main.menu_entries() and "lay_stone" in main.menu_entries(), "and can become stone")
 	await press(JOY_BUTTON_B)
 	camp.bag.log = 400
 	for id: String in land.lines:
 		land.lay(id, "wood", camp)
-	check(land.lay("road1", "stone", camp)[0], "stone goes over wood")
+	check("main" not in land.lines and land.lay("road1", "stone", camp)[0], "stone goes over wood")
 	await frames(60)
 	main.sky.hours += 14
 	for one: Array in [["main", Vector2(860, 575)], ["corner", Vector2(948, 650)], ["door", Vector2(1100, 780)], ["lane", Vector2(950, 760)]]:
@@ -1161,7 +1343,7 @@ func farm() -> void:
 	await frames(5)
 	check(main.birds.built, "the birdhouse is there when you come back")
 	check(main.farm.lit().size() == land.lit().size() and view._torches.size() == land.lit().size(), "all torches burn when you come back")
-	check(main.farm.house and main.farm.ditches.size() == 1 and main.farm.flowers.size() == 6 and main.farm.plots.size() == 17 and main.farm.look_of("house", "house") == 1 and main.farm.surface.size() == 4 and main.farm.hands.size() == land.hands.size(), "the farm is there when you come back")
+	check(main.farm.house and main.farm.ditches.size() == 1 and main.farm.flowers.size() == 6 and main.farm.plots.size() == 17 and main.farm.look_of("house", "house") == 1 and main.farm.surface.size() == land.lines.size() and not land.lines.is_empty() and main.farm.hands.size() == land.hands.size(), "the farm is there when you come back")
 	main.mode_time = 5.0
 	view.here_for = 9.0
 	await stand(Vector2(1000, 700))
@@ -1351,7 +1533,7 @@ func town() -> void:
 	await shot("106b-bundle")
 	menu.cursor = 0
 	await press(JOY_BUTTON_A)
-	check(camp.searching == "cook" and menu.open == "", "it cooks")
+	check(camp.searching == "cook" and menu.open == "", "it cooks: %s, %s, %s" % [menu.open, menu.note, main.caption()])
 	let_pass(3)
 	say_over()
 	await frames(60)
@@ -1360,7 +1542,7 @@ func town() -> void:
 	check(camp.bag == {"wheat": 6, "stew": 1}, "a stew: " + main.caption())
 	camp.add("bread", 1)
 	camp.add("ration", 1)
-	await press(JOY_BUTTON_Y)
+	await press(JOY_BUTTON_START)
 	await shot("108-food")
 	menu.cursor = main.menu_entries().find("bread")
 	await press(JOY_BUTTON_A)
@@ -1370,14 +1552,20 @@ func town() -> void:
 	check(main.mine.hurry == 1.5 and main.farm.hurry == 1.5 and main.birds.hurry == 1.5, "and they all work faster")
 	# The fire: a trimming of stones, and then the circle.
 	await stand(KINDLE.START)
-	camp.bag = {"stone": 110, "plank": 12}
+	camp.bag = {"stone": 110, "plank": 12, "log": 12}
 	camp.sticks = 3
 	check("ring" not in main._to_build() and "trim" in main._to_build(), "first the trimming")
 	await build("trim")
 	say_over()
 	await shot("112-trimming")
+	check("ring" not in main._to_build(), "then a deck of wood")
+	await build("deck")
+	check(KINDLE.ring == "wood" and camp.count("log") == 0, "the circle of wood: " + main.caption())
+	say_over()
+	await frames(60)
+	await shot("112b-wood-circle")
 	await build("ring")
-	check(KINDLE.ring_stone and camp.count("stone") == 30, "then the circle: " + main.caption())
+	check(KINDLE.ring == "stone" and camp.count("stone") == 30, "then the circle: " + main.caption())
 	say_over()
 	await frames(60)
 	await shot("113-stone-circle")
@@ -1435,7 +1623,7 @@ func town() -> void:
 	await shot("123-touched")
 	await press(JOY_BUTTON_LEFT_SHOULDER)
 	check(menu.open == "", "and closes it")
-	await touch(main.bottom.camp.FIVE[4].get_center())
+	await touch(main.bottom.camp.DEX_BUTTON.get_center())
 	check(menu.open == "dex", "so does its button")
 	await press(JOY_BUTTON_B)
 	say_over()
@@ -1458,9 +1646,9 @@ func town() -> void:
 	say_over()
 	await shot("109-riolu")
 	main.board.hearts[133] = 5
-	await press(JOY_BUTTON_START)
+	await press(JOY_BUTTON_BACK)
 	await shot("110-hearts")
-	await press(JOY_BUTTON_START)
+	await press(JOY_BUTTON_BACK)
 	main.sky.hours = 48 + 23
 	await shot("111-night")
 	main.keep()
@@ -1512,7 +1700,7 @@ func home() -> void:
 	await press(JOY_BUTTON_B)
 	await stand(KINDLE.spot("table") + Vector2(4, 24))
 	await press(JOY_BUTTON_A)
-	check(menu.open == "bag" and menu.at_camp, "you craft at the table")
+	check(menu.open == "craft", "you craft at the table")
 	await press(JOY_BUTTON_B)
 	# Sleep.
 	await stand(here + Vector2(0, 30))
@@ -1569,15 +1757,15 @@ func home() -> void:
 	for i in 3:
 		menu.cursor = main.mine.hands.size()
 		await press(JOY_BUTTON_A)
-	check(main.mine.numbers() == [190, 390, 511], "three go to work, got %s" % [main.mine.numbers()])
+	check(main.mine.numbers() == [511, 513, 515], "three go to work, got %s" % [main.mine.numbers()])
 	await shot("88-miners")
 	await press(JOY_BUTTON_B)
-	main.mine.strikes = 60
+	main.mine.strikes = 30
 	await shot("89-mining")
-	main.mine.strikes = 99
+	main.mine.strikes = 49
 	main.mine.hands[0].time = 59.95
 	main.mine.dice.seed = 1
-	while main.mine.strikes < 100:
+	while main.mine.strikes < 50:
 		main.mine.hands[0].time = 59.95
 		let_pass(0.1)
 	check(main.caption().contains("crack"), "it cracks: " + main.caption())

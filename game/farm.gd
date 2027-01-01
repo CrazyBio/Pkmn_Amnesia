@@ -6,6 +6,7 @@ const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
 const BOARD := preload("res://game/board.gd")
 const LAYOUT := preload("res://game/layout.gd")
+const NETS := preload("res://game/nets.gd")
 
 const BUILDERS := [252, 390] # Treecko and Chimchar
 const HOUSE_COST := {"plank": 24}
@@ -50,16 +51,18 @@ var felled: Array = [] # KINDLE.key of each tree that was cut down
 var stumps := {} # KINDLE.key -> how long ago that tree was cut
 var woods := 0 # goes up when a tree goes or comes back
 var lines := {} # the roads you made: name -> line
-var surface := {} # road -> "wood" or "stone", "main" included; the others are dirt
+var surface := {} # road -> "wood" or "stone"; the others are dirt
 var ditches: Array = [] # channels, as lines
 var house := false
 var plots: Array[Dictionary] = [] # {kind: "bed" or "hole", at, look, what, stage, wet, time, picked: how often a tree was harvested}
-var looks := {} # key of a building -> which design you chose, see LAYOUT.LOOKS
+var looks := {} # key of a building, "road:road1", "ring" or "mountain" -> which design you chose, see LAYOUT.LOOKS
 var flowers: Array[Vector2] = []
 var flower_looks: Array[int] = [] # the design of each
 var crate := {}
 var hands: Array[Dictionary] = [] # Pokémon that work here
 var torches: Array[Vector2] = [] # where you put them
+var torch_looks: Array[int] = []
+var nets := NETS.new() # the fishing nets in the river
 var double_chance := 0.0 # of a double harvest, from skills.gd
 var hearts := {} # from board.gd: these work faster
 var hurry := 1.0 # from town.gd: so does everyone after a meal
@@ -83,8 +86,7 @@ func load_from(save: Dictionary) -> void:
 	lines = {}
 	surface = {}
 	for r: Dictionary in f.get("roads", []):
-		if r.id != "main":
-			lines[r.id] = _line(r.line)
+		lines[r.id] = _line(r.line)
 		if r.kind in ROAD_COST:
 			surface[r.id] = r.kind
 	ditches = f.get("ditches", []).map(_line)
@@ -94,8 +96,11 @@ func load_from(save: Dictionary) -> void:
 	_in_way = {}
 	house = f.get("house", false)
 	torches = []
+	torch_looks = []
 	for at: Array in f.get("torches", []):
 		torches.append(Vector2(at[0], at[1]))
+		torch_looks.append(int(at[2]) if at.size() > 2 else 0)
+	nets.load_from(f.get("nets", []))
 	flowers = []
 	flower_looks = []
 	for at: Array in f.get("flowers", []):
@@ -137,13 +142,13 @@ func store_in(save: Dictionary) -> void:
 	var ages := {}
 	for k: int in stumps:
 		ages[str(k)] = snappedf(stumps[k], 0.1)
-	var roads := [{"id": "main", "kind": surface.get("main", "dirt"), "line": []}]
+	var roads := []
 	for id: String in lines:
 		roads.append({"id": id, "kind": surface.get(id, "dirt"), "line": _flat(lines[id])})
-	var spot := func(at: Vector2) -> Array: return [at.x, at.y]
+
 	save.farm = {"felled": felled.duplicate(), "stumps": ages, "roads": roads, "ditches": ditches.map(_flat),
 		"plans": {"road": plans.road.map(_flat), "ditch": plans.ditch.map(_flat)}, "house": house,
-		"torches": Array(torches).map(spot), "flowers": range(flowers.size()).map(func(i: int) -> Array: return [flowers[i].x, flowers[i].y, flower_look(i)]), "crate": crate.duplicate(),
+		"torches": range(torches.size()).map(func(i: int) -> Array: return [torches[i].x, torches[i].y, torch_look(i)]), "nets": nets.to_save(), "flowers": range(flowers.size()).map(func(i: int) -> Array: return [flowers[i].x, flowers[i].y, flower_look(i)]), "crate": crate.duplicate(),
 		"looks": looks.duplicate(),
 		"plots": plots.map(func(p: Dictionary) -> Dictionary: return {"kind": p.kind, "at": [p.at.x, p.at.y], "look": p.look, "picked": p.picked, "what": p.what, "stage": p.stage, "wet": p.wet, "time": p.time}),
 		"hands": hands.map(func(h: Dictionary) -> int: return h.dex)}
@@ -246,8 +251,6 @@ func road_at(p: Vector2) -> String:
 		if far < gap:
 			gap = far
 			best = id
-	if best == "" and p.x > KINDLE.CENTRE.x + KINDLE.SOIL.x - 12 and KINDLE.road_gap(p) < KINDLE.ROAD_HALF + 8:
-		return "main"
 	return best
 
 
@@ -277,10 +280,10 @@ func lay(id: String, kind: String, camp: CAMP) -> Array:
 	return [true, "A wooden road. You walk faster on it." if kind == "wood" else "A road of stone. Nothing is faster to walk on."]
 
 
-## Only roads you drew. What lies on it goes back into your bag, and the grass grows again.
+## What lies on it goes back into your bag, and the grass grows again.
 func remove_road(id: String, camp: CAMP) -> Array:
 	if not lines.has(id):
-		return [false, "This road was here before you. It stays."]
+		return [false, "There is no road here."]
 	if surface.has(id):
 		for kind: String in KINDS.slice(1, KINDS.find(surface[id]) + 1): # the wood lies under the stone
 			var back := cost_of(id, kind)
@@ -288,6 +291,7 @@ func remove_road(id: String, camp: CAMP) -> Array:
 				camp.add(what, back[what])
 	lines.erase(id)
 	surface.erase(id)
+	looks.erase("road:" + id)
 	tell_land()
 	return [true, "The road is gone. Grass grows here again."]
 
@@ -450,12 +454,14 @@ func no_torch(at: Vector2) -> String:
 	return ""
 
 
-func put_torch(at: Vector2, camp: CAMP) -> Array:
+func put_torch(at: Vector2, camp: CAMP, look := 0) -> Array:
 	var why := no_torch(at)
 	if why != "":
 		return [false, why]
 	camp.add("torch", -1)
 	torches.append(at.round())
+	torch_looks.resize(torches.size())
+	torch_looks[-1] = look
 	tell_land()
 	return [true, "It burns. You have %d more." % camp.count("torch")]
 
@@ -469,8 +475,14 @@ func torch_at(player: Vector2) -> int:
 	return best
 
 
+func torch_look(i: int) -> int:
+	return torch_looks[i] if i < torch_looks.size() else 0
+
+
 func take_torch(i: int, camp: CAMP) -> String:
 	torches.remove_at(i)
+	if i < torch_looks.size():
+		torch_looks.remove_at(i)
 	camp.add("torch", 1)
 	tell_land()
 	return "The torch is back in your bag."
@@ -509,16 +521,25 @@ func remove_flower(i: int, camp: CAMP) -> String:
 ## Which design something has. `model` is what it is now: your house is a cottage first and then a stone house.
 func look_of(key: String, model: String) -> int:
 	var chosen: int = looks.get(key, 0)
-	if key.begins_with("bed:"):
+	if key.begins_with("bed:") or key.begins_with("hole:"):
 		chosen = plots[LAYOUT.number(key)].look
 	elif key.begins_with("flower:"):
 		chosen = flower_look(LAYOUT.number(key))
+	elif key.begins_with("torch:"):
+		chosen = torch_look(LAYOUT.number(key))
+	elif key.begins_with("net:"):
+		chosen = nets.all[LAYOUT.number(key)].look
 	return clampi(chosen, 0, LAYOUT.looks(model) - 1)
 
 
 func set_look(key: String, look: int) -> void:
-	if key.begins_with("bed:"):
+	if key.begins_with("bed:") or key.begins_with("hole:"):
 		plots[LAYOUT.number(key)].look = look
+	elif key.begins_with("torch:"):
+		torch_looks.resize(torches.size())
+		torch_looks[LAYOUT.number(key)] = look
+	elif key.begins_with("net:"):
+		nets.all[LAYOUT.number(key)].look = look
 	elif key.begins_with("flower:"):
 		flower_looks.resize(flowers.size())
 		flower_looks[LAYOUT.number(key)] = look

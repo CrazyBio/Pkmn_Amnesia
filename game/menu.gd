@@ -1,5 +1,6 @@
 extends RefCounted
-## The Bag and Party overlays on the bottom screen: what is in them, where it is and how the D-pad moves. No drawing.
+## The overlays on the bottom screen: what is in them, where it is and how the D-pad moves. Wherever you choose a Pokémon
+## you can filter and sort (owner, 0.19.0). No drawing.
 
 const BOOK := preload("res://game/book.gd")
 const CAMP := preload("res://game/camp.gd")
@@ -8,6 +9,14 @@ const FARM := preload("res://game/farm.gd")
 const MINE := preload("res://game/mine.gd")
 const DEX := preload("res://game/dex.gd")
 const TOWN := preload("res://game/town.gd")
+const LOOM := preload("res://game/loom.gd")
+const FACTS := preload("res://game/facts.gd")
+const MOVES := preload("res://game/moves.gd")
+
+const GENERATIONS := [151, 251, 386, 493, 649] # the last number of each
+const TYPES := ["normal", "fire", "water", "grass", "electric", "ice", "fighting", "poison", "ground", "flying", "psychic", "bug", "rock", "ghost", "dragon", "dark", "steel", "fairy"]
+const SORTS := ["", "level", "dex", "hearts"] # "" is the order in which they came to you
+const CHIPS := ["gen", "type", "sort"]
 
 const PANEL := Rect2(22, 22, 368, 278)
 const CROSS := Rect2(354, 28, 30, 30)
@@ -17,30 +26,109 @@ const ROWS := 2
 const DEX_COLUMNS := 7 # the Pokédex has smaller pictures
 const DEX_ROWS := 3
 
-var open := "" # "", "bag", "party", "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "market", "nursery", "team" (who goes into the dungeon), "dex" or "book"
+var open := "" # "", "bag", "craft", "party" (your Pokémon), "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "market", "nursery", "loom", "spinda", "team" (who goes into the dungeon), "keys" (attacks on buttons), "dex" or "book"
 var plot := -1 # the bed or tree hole you are choosing a seed for
 var bowl := -1 # the bowl you are choosing food for
-var at_camp := false # opened at the bag by the fire, where you can craft
 var tab := 0
 var cursor := 0
 var on_tabs := false
 var first_row := 0
 var note := ""
-
-
-func show_bag(by_fire: bool, first_tab := 0) -> void:
-	plot = -1
-	bowl = -1
-	open = "bag"
-	at_camp = by_fire
-	_turn_to(first_tab)
+var who := 0 # the Pokémon you chose at Meowth's or Spinda's
+var learns := "" # the attack you chose at Spinda's, or the button that changes places
+var came_from := "" # where the attacks on buttons were opened: "party" or "market"
+var chip := -1 # which filter the D-pad is on, or -1
+var gen := 0 # 0 for all
+var type := "" # "" for all
+var sort := "" # one of SORTS; this one stays as long as you play
 
 
 func show(what: String) -> void:
 	open = what
+	gen = 0
+	type = ""
 	plot = -1
 	bowl = -1
+	who = 0
+	learns = ""
 	_turn_to(0)
+
+
+## On to the next choice in the same shop.
+func go_on(dex: int, move := "") -> void:
+	who = dex
+	learns = move
+	_turn_to(0)
+
+
+## The attacks of one Pokémon and their buttons.
+func show_keys(dex: int) -> void:
+	came_from = open
+	open = "keys"
+	go_on(dex)
+
+
+## B goes back one choice. Returns false when there is nothing to go back to.
+func back() -> bool:
+	if open == "keys":
+		if learns != "":
+			learns = ""
+			note = ""
+			return true
+		open = came_from
+		go_on(who if came_from == "market" else 0)
+		return true
+	if open not in ["market", "spinda"] or who == 0:
+		return false
+	go_on(who if learns != "" else 0)
+	return true
+
+
+## Whether you choose one of your Pokémon here.
+func picks() -> bool:
+	return open in ["party", "mine", "team", "loom"] or choosing_who() or (open == "house" and tab == 0) or (open == "station" and tab == 3) or (open == "nursery" and tab > 0)
+
+
+## At Meowth's and Spinda's you say first which Pokémon it is for.
+func choosing_who() -> bool:
+	return open in ["market", "spinda"] and who == 0
+
+
+static func generation(dex: int) -> int:
+	for i in GENERATIONS.size():
+		if dex <= GENERATIONS[i]:
+			return i + 1
+	return GENERATIONS.size() + 1
+
+
+## The ones that pass the filters, in the order you chose. `levels` and `hearts` go by number.
+func arrange(all: Array, levels: Dictionary, hearts: Dictionary) -> Array:
+	var out := all.filter(func(dex: int) -> bool: return (gen == 0 or generation(dex) == gen) and (type == "" or type in FACTS.POKEMON[dex].types))
+	var worth := func(dex: int) -> int: return levels.get(dex, 1) if sort == "level" else hearts.get(dex, 0) if sort == "hearts" else 0
+	if sort != "":
+		out.sort_custom(func(a: int, b: int) -> bool: return worth.call(a) > worth.call(b) if worth.call(a) != worth.call(b) else a < b)
+	return out
+
+
+## The next choice of one filter. Only what you have someone of comes up.
+func turn_chip(which: int, owned: Array) -> void:
+	match CHIPS[which]:
+		"gen":
+			var has := [0] + range(1, 6).filter(func(n: int) -> bool: return owned.any(func(dex: int) -> bool: return generation(dex) == n))
+			gen = has[(has.find(gen) + 1) % has.size()]
+		"type":
+			var has := [""] + TYPES.filter(func(one: String) -> bool: return owned.any(func(dex: int) -> bool: return one in FACTS.POKEMON[dex].types))
+			type = has[(has.find(type) + 1) % has.size()]
+		"sort":
+			sort = SORTS[(SORTS.find(sort) + 1) % SORTS.size()]
+	cursor = 0
+	first_row = 0
+	note = ""
+
+
+## Under the title, or beside it where there are tabs.
+func chip_box(i: int) -> Rect2:
+	return Rect2(32 + i * 117, 64, 114, 26) if tabs().is_empty() else Rect2(208 + i * 47, 31, 44, 26)
 
 
 func close() -> void:
@@ -51,13 +139,12 @@ func tabs() -> Array:
 	if plot >= 0 or bowl >= 0:
 		return [] # only what can go in there
 	match open:
-		"party", "mine", "board", "pot", "dex", "market", "team":
+		"party", "mine", "board", "pot", "dex", "market", "team", "loom", "spinda", "craft", "keys":
 			return []
 		"nursery":
 			return ["Eggs", "Beds", "Helpers"]
 		"station":
 			return ["Cook", "Chest", "Bag", "Helper"]
-
 		"build":
 			return ["Build", "Roads"]
 		"book":
@@ -70,7 +157,7 @@ func tabs() -> Array:
 			return ["Crate", "Bag"]
 		"chest":
 			return ["Chest", "Bag"]
-	return ["Food", "Seeds", "Crafting", "Craft"] if at_camp else ["Food", "Seeds", "Crafting"]
+	return ["Food", "Seeds", "Crafting"]
 
 
 ## What the open tab holds: item ids, "make_" and an item id, projects, or Pokémon numbers.
@@ -90,6 +177,10 @@ func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = nul
 			return party
 		"pot":
 			return CAMP.MEALS.keys().map(func(id: String) -> String: return "make_" + id)
+		"craft":
+			return CAMP.RECIPES.keys().map(func(id: String) -> String: return "make_" + id)
+		"keys":
+			return range(MOVES.SLOTS).map(func(i: int) -> String: return "key:%d" % i)
 		"skills", "book":
 			return []
 		"mine":
@@ -107,8 +198,6 @@ func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = nul
 	if plot >= 0:
 		var things: Array = CAMP.SEEDS if farm.is_tree(plot) else ["wheat_seed"]
 		return things.filter(func(id: String) -> bool: return camp.count(id) > 0)
-	if tab == 3:
-		return CAMP.RECIPES.keys().map(func(id: String) -> String: return "make_" + id)
 	return CAMP.ITEMS.keys().filter(func(id: String) -> bool: return CAMP.ITEMS[id].tab == tabs()[tab] and camp.count(id) > 0)
 
 
@@ -122,12 +211,24 @@ func _turn_to(which: int) -> void:
 	cursor = 0
 	first_row = 0
 	on_tabs = false
+	chip = -1
 	note = ""
 
 
 func move(way: Vector2, total: int) -> void:
 	note = ""
+	if chip >= 0:
+		if way.x != 0:
+			chip = posmod(chip + int(way.x), CHIPS.size())
+		elif way.y > 0:
+			chip = -1
+			on_tabs = not tabs().is_empty()
+		return
 	if on_tabs:
+		if way.y < 0 and picks():
+			on_tabs = false
+			chip = 0
+			return
 		if way.x != 0:
 			turn(int(way.x))
 			on_tabs = true
@@ -136,6 +237,7 @@ func move(way: Vector2, total: int) -> void:
 		return
 	if way.y < 0 and cursor < columns():
 		on_tabs = not tabs().is_empty()
+		chip = 0 if picks() and not on_tabs else -1
 		return
 	if way.x != 0:
 		cursor += int(way.x)
@@ -147,7 +249,7 @@ func move(way: Vector2, total: int) -> void:
 
 
 func columns() -> int:
-	return DEX_COLUMNS if open == "dex" else COLUMNS
+	return DEX_COLUMNS if open == "dex" else 2 if open == "keys" else COLUMNS
 
 
 func rows() -> int:
@@ -174,18 +276,26 @@ static func cell_box(slot: int) -> Rect2:
 func box(slot: int) -> Rect2:
 	if open == "dex":
 		return Rect2(32 + slot % DEX_COLUMNS * 50, 66 + slot / DEX_COLUMNS * 62, 47, 59)
+	if open == "keys":
+		return Rect2(32 + slot % 2 * 176, 96 + slot / 2 * 76, 172, 72)
 	return Rect2(36 + slot * 116, 70, 108, 174) if open == "board" else cell_box(slot)
 
 
-## What is under a finger: "close", "use", "tab" or "cell" with its number, or "".
+## What is under a finger: "close", "use", "tab", "chip" or "cell" with its number, "page" on the bar at the side, or "".
 func hit(at: Vector2, total: int) -> Array:
 	if CROSS.grow(6).has_point(at) or not PANEL.has_point(at):
 		return ["close", 0]
 	if USE.has_point(at) and open != "dex":
 		return ["use", 0]
+	if picks():
+		for i in CHIPS.size():
+			if chip_box(i).grow(2).has_point(at):
+				return ["chip", i]
 	for i in tabs().size():
 		if tab_box(i).has_point(at):
 			return ["tab", i]
+	if at.x > 380 and at.y > 96 and at.y < 244 and total > columns() * rows():
+		return ["page", -1 if at.y < 170 else 1]
 	for slot in columns() * rows():
 		var i := slot + first_row * columns()
 		if i < total and box(slot).has_point(at):

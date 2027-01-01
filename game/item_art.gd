@@ -2,6 +2,10 @@ extends RefCounted
 ## Pictures of the things you can own, about 32 units across, and the berries that also hang on bushes.
 
 const PEN := preload("res://game/pen.gd")
+const FACTS := preload("res://game/facts.gd")
+const TYPES := {"": Color("efe3cc"), "grass": Color("7fdc6a"), "fire": Color("ff8f45"), "water": Color("6fc4ee"), "normal": Color("d8cdb6"), "flying": Color("b5d3e4"),
+	"electric": Color("f7d451"), "ice": Color("a5e6ea"), "fighting": Color("d0603f"), "poison": Color("b778d4"), "ground": Color("d3ab62"), "psychic": Color("f27fa6"),
+	"bug": Color("b4cc46"), "rock": Color("b8a46c"), "ghost": Color("8a78c4"), "dragon": Color("7d83ee"), "dark": Color("7b6a62"), "steel": Color("a9b8c0"), "fairy": Color("f2a9d2")}
 const INK := Color("17110f")
 const BERRY := {
 	"oran": [Color("5aa9e6"), Color("a9dcff"), Color("2f6fae")],
@@ -180,10 +184,90 @@ static func _cross(c: PEN) -> void:
 		c.line([[3, 8 - way * 5], [13, 8 + way * 5]], 3.4, Color("d63a35"))
 
 
+## An attack: a disc in the colour of its type.
+static func disc(c: PEN, color: Color) -> void:
+	c.ellipse(0, 0, 14.4, 14.4, INK)
+	c.ellipse(0, 0, 13, 13, color.darkened(0.28))
+	c.ellipse(-0.8, -0.8, 11.6, 11.6, color)
+	c.poly([[0, 0], [-11, -5], [-7, -10]], color.lightened(0.45))
+	c.poly([[0, 0], [11, 5], [7, 10]], color.lightened(0.3))
+	c.ellipse(0, 0, 5.4, 5.4, color.darkened(0.45))
+	c.ellipse(0, 0, 4.2, 4.2, Color("efe3cc"))
+	c.ellipse(0, 0, 1.8, 1.8, INK)
+
+
+## Net of string, as far as an outline goes: crossing lines between two heights.
+static func mesh_of(c: PEN, left: float, top: float, w: float, h: float, step: float, wide: float, color: Color) -> void:
+	var from := -h
+	while from < w:
+		var a := maxf(from, 0)
+		var b := minf(from + h, w)
+		c.line([[left + a, top + a - from], [left + b, top + b - from]], wide, color)
+		c.line([[left + a, top + h - a + from], [left + b, top + h - b + from]], wide, color)
+		from += step
+
+
 static func draw(c: PEN, id: String, x: float, y: float) -> void:
 	c.save()
 	c.translate(x, y)
+	if id.begins_with("move:"):
+		disc(c, TYPES[FACTS.MOVES[id.trim_prefix("move:")][1]])
 	match id:
+		"string":
+			c.ellipse(0, 1, 13, 12, INK)
+			c.ellipse(0, 1, 11.8, 10.8, Color("d8d3c4"))
+			for k in 5:
+				c.move(-10 + k * 2.2, -3 + k * 3)
+				c.quad(0, -12 + k * 5.4, 10.6 - k * 1.4, -3 + k * 2.8)
+				c.stroke(1.1, Color("a59f8e") if k % 2 else Color("f6f2e6"))
+			c.move(6, 10)
+			c.quad(14, 15, 15, 8)
+			c.stroke(2.6, INK)
+			c.stroke(1.4, Color("f6f2e6"))
+		"net", "make_net":
+			for side: float in [-12.0, 12.0]:
+				c.line([[side, 14], [side * 1.05, -14]], 4.4, INK)
+				c.line([[side, 14], [side * 1.05, -14]], 2.8, Color("a5805a"))
+			mesh_of(c, -11, -9, 22, 17, 5.5, 1.3, Color("e4dec9"))
+			c.line([[-12, -9], [0, -7.4], [12, -9]], 1.8, Color("c8b88e"))
+			for k in 3:
+				c.ellipse(-7 + k * 7, -8, 2.6, 2.4, INK)
+				c.ellipse(-7 + k * 7, -8, 1.8, 1.6, Color("d9482a"))
+		"loom":
+			for side: float in [-12.0, 12.0]:
+				c.line([[side, 14], [side, -15]], 4.6, INK)
+				c.line([[side, 14], [side, -15]], 3, Color("98744e"))
+			c.line([[-15, -12], [15, -12]], 5, INK)
+			c.line([[-15, -12], [15, -12]], 3.4, Color("b98a55"))
+			for k in 7:
+				c.line([[-8.4 + k * 2.8, -10], [-8.4 + k * 2.8, 9]], 0.9, Color("efe9d8"))
+			c.rect(-10, 1, 20, 8, INK)
+			c.rect(-9, 1.8, 18, 6.2, Color("7fb0a0"))
+			for k in 4:
+				c.line([[-9 + k * 4.6, 8], [-6 + k * 4.6, 2]], 1, Color("efe9d8"))
+			c.line([[-15, 11], [15, 11]], 5, INK)
+			c.line([[-15, 11], [15, 11]], 3.4, Color("b98a55"))
+		"spinda":
+			c.round_rect(Rect2(-13, -2, 26, 16), 3, INK)
+			c.round_rect(Rect2(-11.8, -0.8, 23.6, 13.6), 2, Color("a5805a"))
+			c.poly([[-17, -1], [-12, -15], [12, -15], [17, -1]], INK)
+			c.poly([[-15, -2], [-11, -13.8], [11, -13.8], [15, -2]], Color("f1e2c6"))
+			for s: Array in [[-8, -6, 2.8], [6, -10, 2.4], [1, -4.6, 2], [10, -4.4, 1.8]]:
+				c.ellipse(s[0], s[1], s[2], s[2] * 0.9, Color("d9583f"))
+			c.move(-4, 7)
+			for i in 15: # a spiral
+				var a := i * 0.75
+				c.to(cos(a) * i * 0.36, 6 + sin(a) * i * 0.33)
+			c.stroke(1.5, INK)
+		"deck":
+			c.ellipse(0, 1, 17, 12.4, INK)
+			c.ellipse(0, 1, 15.6, 11, Color("8a6a48"))
+			for k in 7:
+				var at := -9.0 + k * 3
+				var half := 15.0 * sqrt(1 - pow(at / 11.4, 2))
+				c.line([[-half, 1 + at], [half, 1 + at]], 2.4, Color("b98a55") if k % 2 else Color("c69c6b"))
+			c.ellipse(0, 1, 5, 3.8, INK)
+			c.ellipse(0, 1, 4, 2.9, Color("ff8f45"))
 		"oran":
 			leaf(c, 0, -9, 9, -6, Color("4f8f4a"))
 			berry(c, id, 0, 2, 11)
@@ -461,6 +545,20 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 				c.quad(14 * k, 6 * k, 0, 16 * k)
 				c.quad(-14 * k, 6 * k, -13 * k, -12 * k)
 				c.fill(s[1])
+		"up_speed": # a winged boot
+			for s: Array in [[1.0, INK], [0.84, Color("e8a13c")]]:
+				var k: float = s[0]
+				c.poly([[-6 * k, -13 * k], [4 * k, -13 * k], [5 * k, 0], [14 * k, 5 * k], [15 * k, 12 * k], [-8 * k, 12 * k], [-8 * k, 0]], s[1])
+			c.rect(-7, 8.4, 20.4, 2.8, Color("7a4a2a"))
+			c.rect(-5, -11, 8.4, 3, Color("ffd88a"))
+			for i in 3:
+				c.poly([[-3, -4 + i * 4], [-16 + i * 2.4, -10 + i * 5], [-14 + i * 2.4, -4 + i * 5], [-4, 1 + i * 3]], INK)
+				c.poly([[-4, -3.4 + i * 4], [-14.4 + i * 2.4, -8 + i * 5], [-13 + i * 2.4, -4.8 + i * 5], [-5, 0 + i * 3]], Color("eef4f4"))
+		"keys": # the four face buttons
+			for at: Array in [[0, -9, Color("6fc4ee")], [-9, 0, Color("7fdc6a")], [9, 0, Color("e0524a")], [0, 9, Color("ffdf8f")]]:
+				c.ellipse(at[0], at[1], 6.4, 6.4, INK)
+				c.ellipse(at[0], at[1], 5, 5, at[2])
+				c.ellipse(at[0] - 1.4, at[1] - 1.6, 1.9, 1.5, at[2].lightened(0.5))
 		"up_regen":
 			heart(c, -3, 2, 12, INK)
 			heart(c, -3, 2, 10, Color("7fdc6a"))

@@ -1,5 +1,5 @@
 extends RefCounted
-## Kindle Hollow without any drawing: the campfire, the road, the river, the trees and how you walk.
+## Kindle Hollow without any drawing: the campfire, your roads, the river, the trees and how you walk.
 
 const RAND := preload("res://game/rand.gd")
 const SIZE := Vector2(1800, 1100)
@@ -24,14 +24,16 @@ const SPOTS := {
 	"crate": Vector2(1176, 686),
 	"market": Vector2(560, 700), # never stood there by itself: you place these two
 	"nursery": Vector2(500, 480),
+	"loom": Vector2(480, 620),
+	"spinda": Vector2(620, 740),
 }
 ## What you can't walk through: [how far its middle is above its foot, radius].
 const SOLID := {
 	"bag": [0, 19], "birdhouse": [0, 9], "board": [0, 25], "pot": [0, 22], "home": [14, 52], "table": [0, 21], "chest": [0, 15],
-	"stones": [0, 15], "house": [12, 52], "crate": [0, 15], "market": [4, 30], "nursery": [14, 44],
+	"stones": [0, 15], "house": [12, 52], "crate": [0, 15], "market": [4, 30], "nursery": [14, 44], "loom": [14, 40], "spinda": [4, 30],
 }
 ## How much bigger than first drawn these are. designs.gd, the room they take and what you bump into all use it.
-const BIG := {"home": 1.25, "house": 1.25, "table": 1.2, "chest": 1.2, "crate": 1.2, "stones": 1.2, "pot": 1.2, "board": 1.2, "birdhouse": 1.2, "bowl": 1.2, "market": 1.2, "nursery": 1.2}
+const BIG := {"home": 1.25, "house": 1.25, "table": 1.2, "chest": 1.2, "crate": 1.2, "stones": 1.2, "pot": 1.2, "board": 1.2, "birdhouse": 1.2, "bowl": 1.2, "market": 1.2, "nursery": 1.2, "loom": 1.2, "spinda": 1.2}
 const YARD := Rect2(1164, 356, 210, 176) # nothing grows there
 const MINE_X := 700.0 # the rock face
 const QUARRY := Rect2(MINE_X - 140, 100, 280, 130) # nor there
@@ -42,8 +44,10 @@ const WADE := 0.3 # seconds to lose that speed when you step onto the grass
 const GET_GOING := 0.16 # seconds to full speed
 const STOPPING := 0.1 # and back. A stick that passes through the middle lets go for less than that
 const TURN := 30.0 # radians a second. Turning costs no speed
+## Until 0.18 a road ran from the fire to the river. It is gone (owner), but no trees grow where it was: the bushes stand
+## along that open strip, and it keeps every tree in the place it has in older saves.
 const ROAD_END := 1322.0
-const ROAD_HALF := 26.25 # every road is as wide as the first one
+const ROAD_HALF := 26.25
 const RIVER_HALF := 52.0
 const BUSHES := [
 	{"id": "oran", "at": Vector2(900, 532)},
@@ -60,8 +64,8 @@ const SNAP_CHANCE := 0.08
 static var spots := {"bag": SPOTS.bag, "stones": SPOTS.stones} # what stands in the hollow, and where
 static var bushes: Array = BUSHES # the ones that are still there
 static var made_roads: Array = [] # the names of the roads you drew; these two are set by farm.gd
-static var surface := {} # road -> "wood" or "stone"; the others are dirt. "main" is the one that was there already
-static var ring_stone := false # the circle round the fire is paved, set by town.gd
+static var surface := {} # road -> "wood" or "stone"; the others are dirt
+static var ring := "dirt" # the circle round the fire: "dirt", "wood" or "stone", set by town.gd
 static var _bounds := {}
 static var blocks: Array = [] # [place, radius] of berry trees and torches
 static var _felled := {}
@@ -141,6 +145,7 @@ static func _past(from: Vector2, move: Vector2, to: Vector2) -> Vector2:
 
 # --- The lie of the land ---
 
+## The middle of the open strip from the fire to the river.
 static func road_y(x: float) -> float:
 	return CENTRE.y + 24 * sin((x - CENTRE.x) / 610 * TAU)
 
@@ -210,13 +215,8 @@ static func set_roads(lines: Dictionary, kinds: Dictionary) -> void:
 	_bounds.clear()
 
 
-## The middle of a road, "main" included.
+## The middle of a road.
 static func road_line(id: String) -> PackedVector2Array:
-	if id == "main" and not _lines.has(id):
-		var line := PackedVector2Array()
-		for x in range(int(CENTRE.x + SOIL.x) - 10, int(ROAD_END) + 1, 12):
-			line.append(Vector2(x, road_y(x)))
-		_lines[id] = line
 	return _lines[id]
 
 
@@ -246,15 +246,15 @@ static func gap_to_road(id: String, p: Vector2) -> float:
 	return gap_to_line(line, p)
 
 
-## Soil underfoot, with the roads you made.
+## Soil underfoot: the circle round the fire and the roads you made.
 static func on_soil(p: Vector2, margin := 0.0) -> bool:
-	return on_first_soil(p, margin) or made_roads.any(func(id: String) -> bool: return gap_to_road(id, p) < ROAD_HALF + margin)
+	return in_ring(p, margin) or made_roads.any(func(id: String) -> bool: return gap_to_road(id, p) < ROAD_HALF + margin)
 
 
 ## How far it is to the edge of the nearest road or the circle round the fire; 0 when you are on it.
 static func off_road(p: Vector2) -> float:
 	var from_ring := (p - CENTRE).length() * (1 - 1 / maxf(((p - CENTRE) / SOIL).length(), 1))
-	var best := minf(from_ring, road_gap(p) - ROAD_HALF)
+	var best := from_ring
 	for id: String in made_roads:
 		best = minf(best, gap_to_line(road_line(id), p) - ROAD_HALF)
 	return maxf(best, 0)
@@ -262,33 +262,25 @@ static func off_road(p: Vector2) -> float:
 
 ## How fast you walk here, as a part of SPEED.
 static func ground(p: Vector2) -> float:
-	if ring_stone and in_ring(p):
-		return PACE.stone
-	var best := 1.0 if on_first_soil(p) else ON_GRASS
-	for id: String in ["main"] + made_roads:
+	if in_ring(p):
+		return PACE[ring]
+	var best := ON_GRASS
+	for id: String in made_roads:
 		if best < PACE[surface.get(id, "dirt")] and on_road(id, p):
 			best = PACE[surface.get(id, "dirt")]
 	return best
 
 
-## On one road, "main" included. The ring round the fire is no part of any road.
+## On one road. The circle round the fire lies over every road.
 static func on_road(id: String, p: Vector2) -> bool:
-	if in_ring(p, -4):
-		return false
-	return p.x > CENTRE.x and road_gap(p) < ROAD_HALF if id == "main" else gap_to_road(id, p) < ROAD_HALF
+	return not in_ring(p, -4) and gap_to_road(id, p) < ROAD_HALF
 
 
 static func in_ring(p: Vector2, margin := 0.0) -> bool:
 	return ((p - CENTRE) / (SOIL + Vector2(margin, margin))).length() < 1
 
 
-
-## The soil that was there from the start.
-static func on_first_soil(p: Vector2, margin := 0.0) -> bool:
-	return road_gap(p) < ROAD_HALF + margin or in_ring(p, margin)
-
-
-## 0 by the fire, on the road and at the river, 1 deep in the forest.
+## 0 by the fire, on the open strip and at the river, 1 deep in the forest.
 static func depth(p: Vector2) -> float:
 	var from_fire := clampf((((p - CENTRE) / CLEARING).length() - 1.05) / 1.5, 0, 1)
 	return minf(from_fire, minf(clampf((road_gap(p) - 50) / 190, 0, 1), clampf((river_gap(p) - 10) / 160, 0, 1)))

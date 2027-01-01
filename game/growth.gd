@@ -3,12 +3,13 @@ extends RefCounted
 ## experience. What it loses there it gets back slowly at home, and quickly in the nursery. No drawing.
 
 const SKY := preload("res://game/sky.gd")
+const MOVES := preload("res://game/moves.gd")
 
 const MOST := 100
 const SLOW := 24 * SKY.HOUR # seconds from nothing to completely well, at home
 const LEAST := 0.2 # it has to feel at least this well to go into a dungeon
 
-var all := {} # Pokémon -> {level, points (since the last level), hp (0 to 1)}
+var all := {} # Pokémon -> {level, points (since the last level), hp (0 to 1)}, and {moves, moves_at} after Spinda's shop
 
 
 func load_from(save: Dictionary) -> void:
@@ -16,12 +17,21 @@ func load_from(save: Dictionary) -> void:
 	for dex: String in save.growth:
 		var g: Dictionary = save.growth[dex]
 		all[int(dex)] = {"level": clampi(int(g.get("level", 1)), 1, MOST), "points": maxi(int(g.get("points", 0)), 0), "hp": clampf(float(g.get("hp", 1)), 0, 1)}
+		var chosen := MOVES.sound(int(dex), all[int(dex)].level, g.get("moves"))
+		if not chosen.is_empty():
+			all[int(dex)].merge({"moves": chosen, "moves_at": int(g.get("moves_at", 1))})
+		if g.get("keys") is Array: # which button has which attack
+			all[int(dex)].keys = g.keys.map(func(move: Variant) -> String: return str(move)).slice(0, MOVES.SLOTS)
 
 
 func store_in(save: Dictionary) -> void:
 	save.growth = {}
 	for dex: int in all:
 		save.growth[str(dex)] = {"level": all[dex].level, "points": all[dex].points, "hp": snappedf(all[dex].hp, 0.001)}
+		if all[dex].has("moves"):
+			save.growth[str(dex)].merge({"moves": all[dex].moves.duplicate(), "moves_at": all[dex].moves_at})
+		if all[dex].has("keys"):
+			save.growth[str(dex)].keys = all[dex].keys.duplicate()
 
 
 func of(dex: int) -> Dictionary:
@@ -30,9 +40,9 @@ func of(dex: int) -> Dictionary:
 	return all[dex]
 
 
-## What it takes to get to a level from the one before.
+## What it takes to get to a level from the one before: n x n x n (owner, 0.18.0).
 static func needed(target: int) -> int:
-	return target * target
+	return target * target * target
 
 
 ## Adds experience. Returns how many levels it went up.

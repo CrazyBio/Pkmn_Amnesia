@@ -154,8 +154,10 @@ func step(delta: float) -> void:
 	_caption.modulate.a = move_toward(_caption.modulate.a, 1.0 if line != "" else 0.0, delta * 2)
 	var named: bool = in_hollow and _hollow.here_for > 2.4 and _hollow.here_for < 7
 	if delving_now:
-		_place.text = "%s, floor %d" % [game.DUNGEON.NAME, game.dungeon.floor_no]
-		named = game.mode_time > 0.2 and game.mode_time < 1.4
+		var dungeon: RefCounted = game.dungeon
+		if dungeon.pause <= 0 and dungeon.time < 1.6: # each wave is announced
+			_place.text = "%s, wave %d" % [game.DUNGEON.NAME, dungeon.wave]
+		named = dungeon.time < 1.4 and dungeon.boss.is_empty()
 	elif named:
 		_place.text = "Kindle Hollow"
 	_place.modulate.a = move_toward(_place.modulate.a, 1.0 if named else 0.0, delta / 1.2)

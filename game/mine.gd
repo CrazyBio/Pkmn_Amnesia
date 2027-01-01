@@ -7,9 +7,9 @@ const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
 const BOARD := preload("res://game/board.gd")
 
-const MINERS := [190, 390, 511, 513, 515] # Aipom and Chimchar, and the apes of generation 5 in older saves
+const MINERS := [511, 513, 515] # Pansage, Pansear and Panpour (owner, 0.19.0)
 const TIME := 60.0
-const CRACKS_AT := 100 # successful tries, of all of them together
+const CRACKS_AT := 50 # successful tries, of all of them together (owner, 0.19.0)
 const WIDE := 135.0 # how far from the middle you can still use the rock face
 const CRATE_REACH := 36.0
 const MIDDLE := 27.0 # the crack, and later the cave
@@ -17,7 +17,7 @@ const PLACES := [-46.0, 46.0, -78.0, 78.0, -110.0]
 
 var hands: Array[Dictionary] = [] # {dex, time}
 var strikes := 0 # goes on after the cave is open
-var stones := 0 # in the crate at the mountain
+var stones := 0 # in the minecart at the mountain
 var open := false
 var faster := 0.0 # both from skills.gd
 var hearts := {} # from board.gd: these work faster
@@ -27,10 +27,14 @@ var earned := [] # what there is experience for, see skills.gd
 var dice := RandomNumberGenerator.new()
 
 
+## Who may no longer mine comes back to your party.
 func load_from(save: Dictionary) -> void:
 	hands = []
 	for dex: float in save.mine.get("hands", []):
-		hands.append({"dex": int(dex), "time": 0.0})
+		if int(dex) in MINERS:
+			hands.append({"dex": int(dex), "time": 0.0})
+		elif int(dex) not in save.friends:
+			save.friends.append(int(dex))
 	strikes = int(save.mine.get("strikes", 0))
 	stones = int(save.mine.get("stones", 0))
 	open = save.mine.get("open", false)
@@ -79,7 +83,7 @@ func time() -> float:
 	return TIME * (1 - faster)
 
 
-## One moment of mining. The stones go into the crate. Returns what to tell the player, if anything.
+## One moment of mining. The stones go into the minecart. Returns what to tell the player, if anything.
 func step(delta: float) -> String:
 	var words := ""
 	for h in hands:
@@ -101,12 +105,12 @@ func step(delta: float) -> String:
 	return words
 
 
-## Empties the crate into your bag.
+## Empties the minecart into your bag.
 func take(camp: CAMP) -> String:
 	var amount := stones
 	camp.add("stone", amount)
 	stones = 0
-	return "%d stone%s from the crate." % [amount, "" if amount == 1 else "s"]
+	return "%d stone%s from the minecart." % [amount, "" if amount == 1 else "s"]
 
 
 ## How full the crate looks, 0 to 3.

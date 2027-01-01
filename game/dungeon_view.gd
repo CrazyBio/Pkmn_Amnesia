@@ -9,6 +9,7 @@ const WALKER := preload("res://game/walker.gd")
 const ART := preload("res://game/item_art.gd")
 const FIG := preload("res://game/figures.gd")
 const DUNGEON := preload("res://game/dungeon.gd")
+const MOVE_ART := preload("res://game/move_art.gd")
 const BOLD := preload("res://fonts/grenze-latin-700-normal.woff2")
 
 const PIXEL := 5 / 3.0 # five of the Thor's for each pixel of a sprite
@@ -21,7 +22,9 @@ const SNAP_EVERY := 0.11 # seconds between two sounds of a hit
 const COLORS := {"": Color("efe3cc"), "grass": Color("7fdc6a"), "fire": Color("ff8f45"), "water": Color("6fc4ee"), "normal": Color("efe3cc"), "flying": Color("cfe6ee"),
 	"bug": Color("b9d24a"), "rock": Color("c9b48a"), "ground": Color("d2a05a"), "dragon": Color("8f86f0"), "fairy": Color("f6a8cf"), "psychic": Color("f08ac0"),
 	"fighting": Color("e0694a"), "dark": Color("8a7a96"), "poison": Color("b67ad6"), "electric": Color("ffe066"), "ice": Color("a6ecf2"), "ghost": Color("9a86d0"), "steel": Color("b4c2cc")}
-const LASTS := {"spark": 0.28, "swing": 0.2, "blast": 0.3, "burst": 0.45, "puff": 0.4, "number": 0.6, "level": 1.1}
+const LASTS := {"spark": 0.28, "swing": 0.2, "blast": 0.3, "big": 0.4, "burst": 0.45, "puff": 0.4, "number": 0.6, "level": 1.1,
+	"close": 0.5, "around": 0.7, "land": 0.5, "big_land": 0.75} # the last four are from move_art.gd
+const MOST_MOVES := 5 # of those at once
 
 var game: Node
 var dungeon: DUNGEON
@@ -38,7 +41,7 @@ var _hud := Hud.new()
 var _shadow: ArrayMesh
 var _figures := {} # id of someone -> {node, sprite, one, lunge, way, flash, fade, foe, was}
 var _marks: Array[Dictionary] = [] # {kind, at, time, ...}
-var _floor_was := [null, 0]
+var _was_in: DUNGEON
 var _camera := Vector2.ZERO
 var _shake := 0.0
 var _opened := 0.0 # how far the stairs are open
@@ -98,9 +101,9 @@ func _ready() -> void:
 	add_child(_hud)
 
 
-## A new run or a new floor: everyone from the last one is gone.
-func _enter_floor() -> void:
-	_floor_was = [dungeon, dungeon.floor_no]
+## A new run: everyone from the last one is gone.
+func _enter() -> void:
+	_was_in = dungeon
 	for id: int in _figures:
 		_figures[id].node.queue_free()
 	_figures = {}
@@ -144,8 +147,8 @@ func _figure(one: Dictionary) -> Dictionary:
 func step(delta: float, now: float) -> void:
 	_now = now
 	dungeon = game.dungeon
-	if _floor_was != [dungeon, dungeon.floor_no]:
-		_enter_floor()
+	if _was_in != dungeon:
+		_enter()
 	_quiet = maxf(_quiet - delta, 0)
 	for event in dungeon.events:
 		_show(event)
@@ -203,6 +206,17 @@ func _mark(mark: Dictionary) -> void:
 		_marks.append(mark)
 
 
+## The attack's own animation. Returns false if it has none.
+func _move(event: Dictionary, kind: String) -> bool:
+	if not MOVE_ART.has(event.move):
+		return false
+	var others := _marks.filter(func(mark: Dictionary) -> bool: return mark.has("move"))
+	if others.size() >= MOST_MOVES:
+		_marks.erase(others[0])
+	_marks.append({"kind": kind, "at": event.get("at", dungeon.you.at), "way": event.way, "move": event.move, "look": MOVE_ART.look_of(event.move, event.turn), "time": 0.0})
+	return true
+
+
 func _show(event: Dictionary) -> void:
 	if event.get("words", "") != "":
 		game.say(event.words, 3)
@@ -213,16 +227,21 @@ func _show(event: Dictionary) -> void:
 			var figure := _figure(dungeon.you)
 			figure.lunge = 1.0
 			figure.way = event.way
-			_mark({"kind": "swing", "at": dungeon.you.at, "way": event.way.angle(), "color": COLORS[event.type]})
+			if not _move(event, "close"):
+				_mark({"kind": "swing", "at": dungeon.you.at, "way": event.way.angle(), "color": COLORS[event.type]})
 		"shoot":
 			var figure := _figure(dungeon.you)
 			figure.lunge = 0.6
 			figure.way = event.way
 		"blast":
-			_mark({"kind": "blast", "at": event.at, "color": COLORS[event.type]})
+			if event.big:
+				_shake = 0.6
+			if not _move(event, "big_land" if event.big else "land"):
+				_mark({"kind": "big" if event.big else "blast", "at": event.at, "color": COLORS[event.type]})
 		"burst":
 			_shake = 0.8
-			_mark({"kind": "burst", "at": dungeon.you.at, "color": COLORS[event.type]})
+			if not _move(event, "around"):
+				_mark({"kind": "burst", "at": dungeon.you.at, "color": COLORS[event.type]})
 		"faint":
 			if _figures.has(event.who):
 				_mark({"kind": "puff", "at": _figures[event.who].one.at})
@@ -279,14 +298,24 @@ func _sparks(c: PEN) -> void:
 	for bolt in dungeon.bolts:
 		var color: Color = COLORS[DUNGEON.FACTS.MOVES[bolt.move][1]]
 		var at: Vector2 = bolt.at - Vector2(0, 13)
-		c.line([at - bolt.way * 13, at], 5, Color(color, 0.4))
-		c.ellipse(at.x, at.y, 6.4, 6.4, INK)
-		c.ellipse(at.x, at.y, 5.2, 5.2, color)
-		c.ellipse(at.x - 1, at.y - 1.4, 2.4, 2.2, color.lightened(0.6))
+		if MOVE_ART.has(bolt.move):
+			MOVE_ART.flight(c, bolt.move, MOVE_ART.look_of(bolt.move, bolt.turn), bolt.from - Vector2(0, 13), at, bolt.way, _now, 1.5 if bolt.big else 1.0)
+			continue
+		var s := 1.9 if bolt.big else 1.0
+		c.line([at - bolt.way * 13 * s, at], 5 * s, Color(color, 0.4))
+		c.ellipse(at.x, at.y, 6.4 * s, 6.4 * s, INK)
+		c.ellipse(at.x, at.y, 6.4 * s - 1.2, 6.4 * s - 1.2, color)
+		c.ellipse(at.x - s, at.y - 1.4 * s, 2.4 * s, 2.2 * s, color.lightened(0.6))
 	for mark in _marks:
 		var k: float = mark.time / LASTS[mark.kind]
 		var at: Vector2 = mark.at
 		match mark.kind:
+			"close": # with the body: it goes along with you
+				MOVE_ART.close(c, mark.move, mark.look, dungeon.you.at - Vector2(0, 12), mark.way, k)
+			"around":
+				MOVE_ART.around(c, mark.move, mark.look, dungeon.you.at - Vector2(0, 12), mark.way, k)
+			"land", "big_land":
+				MOVE_ART.land(c, mark.move, mark.look, at - Vector2(0, 12), mark.way, k, 0.85 if mark.kind == "land" else 1.5)
 			"spark":
 				for i in 6:
 					var a: float = i / 6.0 * TAU + mark.turn
@@ -304,8 +333,8 @@ func _sparks(c: PEN) -> void:
 			"blast":
 				c.glow(at.x, at.y - 8, 30 + k * 16, mark.color, 0.8 * (1 - k))
 				c.ring(at.x, at.y - 8, 8 + k * 24, 3 * (1 - k) + 0.6, Color(mark.color, 1 - k))
-			"burst":
-				var r := DUNGEON.BURST * FIG.ease_io(minf(k * 1.4, 1))
+			"burst", "big":
+				var r := (DUNGEON.BURST if mark.kind == "burst" else DUNGEON.BIG_BLAST) * FIG.ease_io(minf(k * 1.4, 1))
 				c.glow(at.x, at.y - 8, r + 20, mark.color, 0.5 * (1 - k))
 				c.ring(at.x, at.y - 8, r, 7 * (1 - k) + 1, Color(mark.color, 1 - k))
 				for i in 12:
@@ -344,7 +373,7 @@ func _bars(c: PEN) -> void:
 	if dungeon.stairs == null and not boss_here:
 		c.round_rect(COUNT, 8, Color(INK, 0.72))
 		c.round_rect(Rect2(COUNT.position + Vector2(8, 20), Vector2(160, 3)), 1.5, Color("2b3d38"))
-		c.round_rect(Rect2(COUNT.position + Vector2(8, 20), Vector2(maxf(160.0 * dungeon.beaten / DUNGEON.to_beat(dungeon.floor_no), 3), 3)), 1.5, Color("7fdc6a"))
+		c.round_rect(Rect2(COUNT.position + Vector2(8, 20), Vector2(maxf(160.0 * dungeon.beaten / DUNGEON.to_beat(dungeon.wave), 3), 3)), 1.5, Color("7fdc6a"))
 	if boss_here:
 		c.round_rect(Rect2(160, 6, 320, 34), 8, Color(INK, 0.76))
 		c.round_rect(Rect2(170, 26, 300, 8), 4, Color("3a2020"))
@@ -367,7 +396,7 @@ func _counts(on: Node2D) -> void:
 	if not dungeon.boss.is_empty() and dungeon.boss.hp > 0:
 		on.draw_string(BOLD, Vector2(170, 22), "%s, level %d" % [dungeon.boss.name, dungeon.boss.level], HORIZONTAL_ALIGNMENT_CENTER, 300, 16, Color("ffdf8f"))
 	elif dungeon.stairs == null:
-		on.draw_string(BOLD, COUNT.position + Vector2(0, 15), "Beaten: %d of %d" % [dungeon.beaten, DUNGEON.to_beat(dungeon.floor_no)], HORIZONTAL_ALIGNMENT_CENTER, COUNT.size.x, 15, Color("efe3cc"))
+		on.draw_string(BOLD, COUNT.position + Vector2(0, 15), "Wave %d: %d of %d" % [dungeon.wave, dungeon.beaten, DUNGEON.to_beat(dungeon.wave)], HORIZONTAL_ALIGNMENT_CENTER, COUNT.size.x, 15, Color("efe3cc"))
 	on.draw_string(BOLD, Vector2(44, 27), str(dungeon.coins), HORIZONTAL_ALIGNMENT_LEFT, 54, 17, Color("ffdf8f"))
 
 
@@ -376,7 +405,7 @@ func _counts(on: Node2D) -> void:
 func _paint_ground(c: PEN) -> void:
 	if dungeon == null:
 		return
-	var r := RAND.new(dungeon.floor_no * 31 + 7)
+	var r := RAND.new(38)
 	var size := DUNGEON.SIZE
 	c.rect(-420, -320, size + 840, size + 640, Color("0b1512"))
 	c.rect(-10, -10, size + 20, size + 20, Color("22372f"))
@@ -441,7 +470,7 @@ func _walls(c: PEN, r: RAND) -> void:
 
 ## Where the light mushrooms grow, and how big.
 func _mushrooms() -> Array:
-	var r := RAND.new(dungeon.floor_no * 17 + 3)
+	var r := RAND.new(20)
 	var out := []
 	for i in 22:
 		var along := 30 + r.next() * (DUNGEON.SIZE - 60)

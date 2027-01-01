@@ -1,19 +1,23 @@
 extends RefCounted
-## A dungeon: one of your Pokémon alone on a square floor, while wild ones come at it from all sides. You steer it, and it
-## attacks by itself. Beat enough of them and stairs open to the next floor; the last floor has a boss.
+## A dungeon: one of your Pokémon alone on a square floor, while wild ones come at it from all sides, in waves that get
+## bigger and stronger (owner, 0.19.0). You steer it, and it attacks by itself. After the last wave comes a boss.
 ## Types, stats and attacks are the real ones, from facts.gd. No drawing: `events` says what happened, for dungeon_view.gd.
 
 const CAMP := preload("res://game/camp.gd")
 const GROWTH := preload("res://game/growth.gd")
 const FACTS := preload("res://game/facts.gd")
+const MOVES := preload("res://game/moves.gd")
 
 const NAME := "Mossy Cave"
 const SIZE := 1000.0 # of the square, in units
 const EDGE := 34.0 # nobody comes closer to the wall
-const FLOORS := 4 # the last one has the boss
-const TO_BEAT := 50 # Pokémon on the first floor
-const MORE := 10 # on each floor below
+const WAVES := 5 # after the last one comes the boss
+const TO_BEAT := 50 # Pokémon in the first wave
+const MORE := 25 # in each next one
+const PAUSE := 4.0 # seconds between two waves, in which everything that lies there comes to you
 const KEY := "mossy" # its egg and its chest are called after it
+
+const BANNED := [133, 52, 327, 440] # Eevee, Meowth, Spinda and Happiny never go in (owner, 0.19.0)
 
 const NAMES := {
 	10: "Caterpie", 11: "Metapod", 12: "Butterfree", 13: "Weedle", 14: "Kakuna", 15: "Beedrill", 43: "Oddish", 44: "Gloom", 45: "Vileplume",
@@ -23,15 +27,20 @@ const NAMES := {
 const SECOND := [11, 14, 44, 47, 70, 166, 168, 188, 266, 402] # second stage
 const THIRD := [12, 15, 45, 71, 189, 267]
 const LEGENDS := [] # nobody in this cave
-const ON_FLOOR := {
+const IN_WAVE := {
 	1: [10, 13, 43, 69, 165, 187, 265, 401],
-	2: [10, 13, 43, 46, 69, 167, 187, 11, 14, 44, 402],
-	3: [46, 165, 167, 401, 11, 14, 44, 70, 166, 188, 402],
-	4: [46, 167, 44, 47, 70, 166, 168, 188, 12, 45, 71, 189, 267],
+	2: [10, 13, 43, 46, 69, 165, 167, 187, 265, 401, 11, 14],
+	3: [43, 46, 69, 165, 167, 401, 11, 14, 44, 166, 188, 266, 402],
+	4: [46, 167, 11, 44, 47, 70, 166, 168, 188, 402, 12, 189],
+	5: [44, 47, 70, 166, 168, 188, 402, 12, 45, 71, 189, 267],
 }
-const FOE_LEVEL := {1: 2, 2: 11, 3: 17, 4: 22}
+const FOE_LEVEL := {1: [8, 8], 2: [8, 9], 3: [8, 10], 4: [9, 10], 5: [10, 10]} # from, to (8 to 10: owner)
+## More health, damage and defence, on top of what the level gives (owner, 0.19.0).
+const EACH_WAVE := 0.05 # for every wave after the first
+const BY_STAGE := {1: 0.0, 2: 0.1, 3: 0.2, 4: 0.2}
 const BOSS := 15
-const BOSS_LEVEL := 28
+const BOSS_LEVEL := 16
+const BOSS_TIMES := 2.0
 ## By stage: 1, 2, 3, and 4 for a legendary one (all but the coins of the last: owner).
 const EXP := {1: 10, 2: 25, 3: 50, 4: 500}
 const COINS := {1: [0, 10], 2: [10, 25], 3: [25, 50], 4: [50, 100]}
@@ -46,49 +55,52 @@ const FOE_EVERY := 1.3 # seconds between two attacks of one of them
 const FOE_HP := 0.7 # of what the games give them, for there are many
 const FOE_HITS := 0.42
 const FOE_PACE := 56.0 # units a second, and more for the quick ones; you walk 104 and more
-const BURST := 115.0 # A: everyone this near is hit hard and thrown back
-const BURST_HITS := 2.0
-const BURST_EVERY := 7.0
+const BURST := 115.0 # an attack with the body on a button: everyone this near is hit hard and thrown back
+const BIG_BLAST := 58.0 # and one that flies hits who is this near to where it lands
+const STRIKE_HITS := 1.45 # times what it does by itself
+const STRIKE_REST := [5.0, 14.0] # seconds before a button works again: 5 and more for strong attacks, 14 at most
+const STRIKE_POWER := 14.0 # one second more for each this much power
+const STRIKE_PAUSE := 0.5 # between two buttons
 const BERRY_HP := 0.25 # of all its health
-const REGEN := 0.002 # of its health each second, and more from the market
+const REGEN := 0.002 # of its health each second. The market adds HP
 const ROOM := 24.0 # between two of them
 const PULL := 74.0 # coins and things this near come to you
 
 const CALM := 1.2 # seconds before the first one comes
 const COME_EVERY := 0.62
-const AT_ONCE := 11 # on the first floor
-const AT_ONCE_MORE := 4 # on each floor below
+const AT_ONCE := 11 # in the first wave
+const AT_ONCE_MORE := 3 # in each next one
 const COMES_FROM := 390.0 # how far off: just out of sight
 
-const BOSS_HP := 9.0
-const BOSS_HITS := 0.6
 const BOSS_REACH := 46.0
 const BOSS_RESTS := 3.4 # seconds between two charges
 const BOSS_AIMS := 0.75 # it stands still first, so you can step aside
 const BOSS_CHARGE := 430.0 # units a second
 const BOSS_GOES := 0.75 # seconds
 const BOSS_FRIENDS := 12 # that come along, one by one
-const BOSS_EGG := 0.3 # the chance that it leaves an egg
+const BOSS_EGG := 0.25 # the chance that it leaves an egg; the first time it always does (owner, 0.18.0)
 
 const RARE := 0.015 # for each one you beat
 const RARES := ["oran_seed", "cheri_seed", "lum_seed", "flower", "ration", "egg"]
 const BERRY := 0.035 # that one drops a berry
 
-var floor_no := 0
-var beaten := 0 # on this floor
+var wave := 0
+var pause := 0.0 # seconds until the next wave begins
+var beaten := 0 # in this wave
 var you := {} # {id, dex, name, types, level, stats, moves, at, way, hp, most, moving, next, side}
 var foes: Array[Dictionary] = [] # the same, and {stage, boss, push, aim, rests}
 var boss := {} # empty until it comes
-var bolts: Array[Dictionary] = [] # {at, way, left, move}
+var bolts: Array[Dictionary] = [] # {from, at, way, left, move, turn, big}
 var drops: Array[Dictionary] = [] # {at, item ("coin" or a thing), amount, time}
-var stairs: Variant = null # a Vector2 once they are open
+var stairs: Variant = null # the way out, a Vector2 once the boss is beaten
 var goal: Variant = null # where a finger pointed
 var coins := 0 # picked up in here
 var found := {}
 var points := 0 # experience earned in here
 var levels := 0
-var burst_in := 0.0 # seconds until A works again
-var time := 0.0 # on this floor
+var keys := ["", "", "", ""] # the attacks on A, B, X and Y
+var rests := [0.0, 0.0, 0.0, 0.0] # seconds until each works again
+var time := 0.0 # in this wave
 var events: Array[Dictionary] = []
 var over := "" # "won", "lost" or "home"
 var dice := RandomNumberGenerator.new()
@@ -96,6 +108,8 @@ var dice := RandomNumberGenerator.new()
 var _growth: GROWTH
 var _plus := {} # what the market adds, by upgrade
 var _eggs := 0 # how many more there may be: one for everyone that can still hatch
+var _first := false # nobody of yours beat this boss before
+var _used := {} # how many times you used each attack
 var _came := 0
 var _next_in := CALM
 var _next_id := 0
@@ -105,19 +119,9 @@ static func types_of(dex: int) -> Array:
 	return FACTS.POKEMON[dex].types
 
 
-## The attacks it knows at a level: the last four it learned.
-static func moves_of(dex: int, level: int) -> Array:
-	var out := []
-	for one: Array in FACTS.POKEMON[dex].learns:
-		if one[0] <= level:
-			out.erase(one[1])
-			out.append(one[1])
-	return out.slice(-4) if not out.is_empty() else ["tackle"]
-
-
-## What the menu says about it.
-static func about(dex: int, level: int) -> String:
-	return "%s. %s." % [" and ".join(types_of(dex)).capitalize().replace(" And ", " and "), ", ".join(moves_of(dex, level).map(func(move: String) -> String: return FACTS.MOVES[move][0]))]
+## What the menu says about one of yours. `g` is what growth.gd keeps of it.
+static func about(dex: int, g: Dictionary) -> String:
+	return "%s. %s." % [" and ".join(types_of(dex)).capitalize().replace(" And ", " and "), ", ".join(MOVES.known(dex, g).map(MOVES.name_of))]
 
 
 ## Its stats at a level, as the games work them out: [hp, attack, defence, special attack, special defence, speed].
@@ -161,26 +165,35 @@ static func stage_of(dex: int) -> int:
 	return 4 if dex in LEGENDS else 3 if dex in THIRD else 2 if dex in SECOND else 1
 
 
-static func to_beat(floor_number: int) -> int:
-	return TO_BEAT + MORE * (floor_number - 1)
+static func to_beat(number: int) -> int:
+	return TO_BEAT + MORE * (number - 1)
 
 
-## `plus` is what the market adds. `eggs` is how many of its eggs could still bring someone new.
-func begin(dex: int, name: String, growth: GROWTH, plus := {}, eggs := 0) -> void:
+## How many times its own health, damage and defence a wild one has.
+static func stronger(number: int, stage: int) -> float:
+	return 1 + EACH_WAVE * (number - 1) + BY_STAGE[stage]
+
+
+## `plus` is what the market adds. `eggs` is how many of its eggs could still bring someone new. `first` is set as long as
+## you never won here.
+func begin(dex: int, name: String, growth: GROWTH, plus := {}, eggs := 0, first := false) -> void:
 	_growth = growth
 	_plus = plus
 	_eggs = eggs
+	_first = first
 	you = _someone(dex, name, growth.of(dex).level)
+	you.moves = MOVES.known(dex, growth.of(dex))
+	keys = MOVES.keyed(dex, growth.of(dex))
 	you.merge({"moving": false, "next": 0.0})
 	you.most = _your_most()
 	you.hp = you.most * growth.of(dex).hp
-	go_down()
+	next_wave()
 
 
 func _someone(dex: int, name: String, level: int) -> Dictionary:
 	_next_id += 1
 	var stats := stats_of(dex, level)
-	return {"id": _next_id, "dex": dex, "name": name, "types": types_of(dex), "level": level, "stats": stats, "moves": moves_of(dex, level), "at": Vector2.ONE * SIZE / 2, "way": Vector2.DOWN, "hp": float(stats[0]), "most": float(stats[0])}
+	return {"id": _next_id, "dex": dex, "name": name, "types": types_of(dex), "level": level, "stats": stats, "moves": MOVES.usual(dex, level), "at": Vector2.ONE * SIZE / 2, "way": Vector2.DOWN, "hp": float(stats[0]), "most": float(stats[0])}
 
 
 func _plus_of(id: String) -> float:
@@ -188,31 +201,21 @@ func _plus_of(id: String) -> float:
 
 
 func _your_most() -> float:
-	return you.stats[0] * (1 + _plus_of("up_hp"))
+	return you.stats[0] + _plus_of("up_hp")
 
 
-func go_down() -> void:
-	_sweep()
-	if floor_no >= FLOORS:
-		over = "won"
-		return
-	floor_no += 1
+func next_wave() -> void:
+	wave += 1
 	beaten = 0
 	_came = 0
 	_next_in = CALM
+	pause = 0.0
 	time = 0.0
-	foes = []
-	bolts = []
-	drops = []
-	boss = {}
-	stairs = null
-	goal = null
-	you.at = Vector2.ONE * SIZE / 2
-	events.append({"kind": "floor"})
+	events.append({"kind": "wave"})
 
 
 func left_to_beat() -> int:
-	return to_beat(floor_no) - beaten
+	return to_beat(wave) - beaten
 
 
 func on_stairs() -> bool:
@@ -239,9 +242,14 @@ func step(delta: float, stick: Vector2) -> void:
 	if over != "":
 		return
 	time += delta
-	burst_in = maxf(burst_in - delta, 0)
+	for i in rests.size():
+		rests[i] = maxf(rests[i] - delta, 0)
 	_walk(delta, stick)
-	you.hp = minf(you.hp + you.most * (REGEN + _plus_of("up_regen")) * delta, you.most)
+	if pause > 0:
+		pause -= delta
+		if pause <= 0:
+			next_wave()
+	you.hp = minf(you.hp + (you.most * REGEN + _plus_of("up_regen") / 10) * delta, you.most)
 	_send_foes(delta)
 	_foes_go(delta)
 	if over != "":
@@ -268,7 +276,7 @@ func _walk(delta: float, stick: Vector2) -> void:
 	you.moving = way != Vector2.ZERO
 	if you.moving:
 		you.way = way.normalized()
-		you.at = _inside(you.at + you.way * Vector2(1, 0.86) * (104 + speed_of(you) * 0.3) * delta * clampf(stick.length() if stick != Vector2.ZERO else 1.0, 0.5, 1))
+		you.at = _inside(you.at + you.way * Vector2(1, 0.86) * (104 + speed_of(you) * 0.3) * (1 + _plus_of("up_speed")) * delta * clampf(stick.length() if stick != Vector2.ZERO else 1.0, 0.5, 1))
 
 
 static func _inside(at: Vector2) -> Vector2:
@@ -276,26 +284,31 @@ static func _inside(at: Vector2) -> Vector2:
 
 
 func _send_foes(delta: float) -> void:
-	if stairs != null:
+	if stairs != null or pause > 0:
 		return
 	_next_in -= delta
 	if _next_in > 0:
 		return
 	_next_in = COME_EVERY
-	if _came < to_beat(floor_no):
-		if foes.size() < AT_ONCE + AT_ONCE_MORE * (floor_no - 1):
+	if _came < to_beat(wave):
+		if foes.size() < AT_ONCE + AT_ONCE_MORE * (wave - 1):
 			_came += 1
-			var kinds: Array = ON_FLOOR[floor_no]
-			_add_foe(kinds[dice.randi_range(0, kinds.size() - 1)], FOE_LEVEL[floor_no])
-	elif floor_no == FLOORS and not boss.is_empty() and _came < to_beat(floor_no) + BOSS_FRIENDS and foes.size() < 6:
+			var kinds: Array = IN_WAVE[wave]
+			_add_foe(kinds[dice.randi_range(0, kinds.size() - 1)], foe_level())
+	elif not boss.is_empty() and _came < to_beat(wave) + BOSS_FRIENDS and foes.size() < 6:
 		_came += 1
 		_next_in = 2.5
-		_add_foe([13, 14][dice.randi_range(0, 1)], FOE_LEVEL[floor_no])
+		_add_foe([13, 14][dice.randi_range(0, 1)], foe_level())
+
+
+func foe_level() -> int:
+	return dice.randi_range(FOE_LEVEL[wave][0], FOE_LEVEL[wave][1])
 
 
 ## From any side, just out of sight, and never through the wall.
 func _add_foe(dex: int, level: int) -> Dictionary:
 	var foe := _someone(dex, NAMES[dex], level)
+	_boost(foe, stronger(wave, stage_of(dex)))
 	foe.most *= FOE_HP
 	foe.hp = foe.most
 	foe.merge({"stage": stage_of(dex), "boss": false, "push": Vector2.ZERO, "next": dice.randf_range(0.3, 0.9), "aim": 0.0, "rests": BOSS_RESTS})
@@ -311,10 +324,18 @@ func _add_foe(dex: int, level: int) -> Dictionary:
 	return foe
 
 
+## Health, and both kinds of attack and defence. Not speed, or nobody could get away from the boss.
+static func _boost(foe: Dictionary, times: float) -> void:
+	for i in 5:
+		foe.stats[i] *= times
+	foe.most *= times
+
+
 func _boss_comes() -> void:
 	boss = _add_foe(BOSS, BOSS_LEVEL)
 	boss.boss = true
-	boss.most *= BOSS_HP / FOE_HP
+	_boost(boss, BOSS_TIMES)
+	boss.most /= FOE_HP # there is only one of these
 	boss.hp = boss.most
 	_next_in = 4.0
 	events.append({"kind": "boss", "words": "A giant Beedrill dives out of the dark!"})
@@ -379,7 +400,7 @@ func _foe_hits(foe: Dictionary, harder: float) -> void:
 	if dice.randi_range(1, 100) > FACTS.MOVES[move][3]:
 		events.append({"kind": "hit", "by": foe.id, "on": you.id, "amount": 0, "type": FACTS.MOVES[move][1]})
 		return
-	var much: float = damage(foe, you, move) * (BOSS_HITS if foe.boss else FOE_HITS) * harder * dice.randf_range(0.85, 1.0) / (1 + _plus_of("up_defense"))
+	var much: float = damage(foe, you, move) * FOE_HITS * harder * dice.randf_range(0.85, 1.0) / (1 + _plus_of("up_defense"))
 	you.hp -= much
 	events.append({"kind": "hit", "by": foe.id, "on": you.id, "amount": maxi(roundi(much), 1), "type": FACTS.MOVES[move][1]})
 	if you.hp <= 0:
@@ -393,7 +414,7 @@ func _foe_hits(foe: Dictionary, harder: float) -> void:
 
 ## Seconds between two attacks: the quick ones are quicker.
 func every() -> float:
-	return clampf(1.0 - speed_of(you) / 260, 0.45, 0.95)
+	return clampf(1.0 - speed_of(you) / 260, 0.45, 0.95) / (1 + _plus_of("up_speed"))
 
 
 func nearest() -> Dictionary:
@@ -421,14 +442,19 @@ func _you_attack(delta: float) -> void:
 	you.next = every()
 	var m: Array = FACTS.MOVES[move]
 	if m[4]:
-		bolts.append({"at": you.at, "way": gap.normalized(), "left": FAR * 1.25, "move": move})
+		bolts.append({"from": you.at, "at": you.at, "way": gap.normalized(), "left": FAR * 1.25, "move": move, "turn": _turn(move), "big": false})
 		events.append({"kind": "shoot", "type": m[1], "way": gap.normalized()})
 		return
-	events.append({"kind": "swing", "type": m[1], "way": gap.normalized(), "move": m[0]})
+	events.append({"kind": "swing", "type": m[1], "way": gap.normalized(), "move": move, "turn": _turn(move)})
 	for foe in foes.duplicate():
 		var to: Vector2 = foe.at - you.at
 		if to.length() < REACH + (16 if foe.boss else 0) and to.dot(gap) >= 0:
 			_hit(foe, move, 1.0, to.normalized() * 90)
+
+
+func _turn(move: String) -> int:
+	_used[move] = _used.get(move, -1) + 1
+	return _used[move]
 
 
 func _bolts_fly(delta: float) -> void:
@@ -437,24 +463,39 @@ func _bolts_fly(delta: float) -> void:
 		bolt.left -= BOLT * delta
 		var lands: bool = foes.any(func(foe: Dictionary) -> bool: return foe.at.distance_to(bolt.at) < (34 if foe.boss else 18))
 		if lands:
-			events.append({"kind": "blast", "at": bolt.at, "type": FACTS.MOVES[bolt.move][1]})
+			var big: bool = bolt.big
+			events.append({"kind": "blast", "at": bolt.at, "way": bolt.way, "type": FACTS.MOVES[bolt.move][1], "move": bolt.move, "turn": bolt.turn, "big": big})
 			for foe in foes.duplicate():
-				if foe.at.distance_to(bolt.at) < BLAST + (18 if foe.boss else 0):
-					_hit(foe, bolt.move, 1.0, bolt.way * 70)
+				if foe.at.distance_to(bolt.at) < (BIG_BLAST if big else BLAST) + (18 if foe.boss else 0):
+					_hit(foe, bolt.move, STRIKE_HITS if big else 1.0, bolt.at.direction_to(foe.at) * 260 if big else bolt.way * 70, big)
 		if lands or bolt.left <= 0:
 			bolts.erase(bolt)
 
 
-## A: everyone round you is hit hard and thrown back.
-func burst() -> bool:
-	if over != "" or burst_in > 0:
+## Seconds that an attack on a button rests: longer for a strong one.
+static func rest_of(move: String) -> float:
+	return minf(STRIKE_REST[0] + FACTS.MOVES[move][2] / STRIKE_POWER, STRIKE_REST[1])
+
+
+## One of the four buttons: the attack you put there, harder than by itself. With the body it hits everyone round you and
+## throws them back; the others fly at the nearest one, or straight on, and hit everyone where they land.
+func strike(which: int) -> bool:
+	var move: String = keys[which]
+	if over != "" or move == "" or rests[which] > 0:
 		return false
-	burst_in = BURST_EVERY
-	var near := foes.filter(func(foe: Dictionary) -> bool: return foe.at.distance_to(you.at) < BURST + (16 if foe.boss else 0))
-	events.append({"kind": "burst", "type": you.types[0]})
-	for foe: Dictionary in near:
-		var move := best_move(you, foe)
-		_hit(foe, move if move != "" else "tackle", BURST_HITS, you.at.direction_to(foe.at) * 380, true)
+	for i in rests.size():
+		rests[i] = maxf(rests[i], STRIKE_PAUSE)
+	rests[which] = rest_of(move)
+	var m: Array = FACTS.MOVES[move]
+	if m[4]:
+		var on := nearest()
+		var way: Vector2 = you.at.direction_to(on.at) if not on.is_empty() and on.at.distance_to(you.at) < FAR * 1.6 else you.way
+		bolts.append({"from": you.at, "at": you.at, "way": way, "left": FAR * 1.6, "move": move, "turn": _turn(move), "big": true})
+		events.append({"kind": "shoot", "type": m[1], "way": way})
+		return true
+	events.append({"kind": "burst", "type": m[1], "way": you.way, "move": move, "turn": _turn(move)})
+	for foe: Dictionary in foes.filter(func(one: Dictionary) -> bool: return one.at.distance_to(you.at) < BURST + (16 if one.boss else 0)):
+		_hit(foe, move, STRIKE_HITS, you.at.direction_to(foe.at) * 380, true)
 	return true
 
 
@@ -475,17 +516,18 @@ func _hit(foe: Dictionary, move: String, harder: float, push: Vector2, surely :=
 
 func _beat(foe: Dictionary) -> void:
 	foes.erase(foe)
-	beaten = mini(beaten + 1, to_beat(floor_no))
+	beaten = mini(beaten + 1, to_beat(wave))
 	events.append({"kind": "faint", "who": foe.id, "words": ""})
 	_drop(foe)
 	_earn(EXP[foe.stage])
 	if foe.boss:
 		_boss_falls(foe)
-	elif beaten >= to_beat(floor_no) and boss.is_empty() and stairs == null:
-		if floor_no == FLOORS:
+	elif beaten >= to_beat(wave) and boss.is_empty() and stairs == null and pause <= 0:
+		if wave == WAVES:
 			_boss_comes()
 		else:
-			_open_stairs(_somewhere())
+			pause = PAUSE
+			events.append({"kind": "calm", "words": "Wave %d is over. The next one is stronger." % wave})
 
 
 func _earn(amount: int) -> void:
@@ -498,7 +540,8 @@ func _earn(amount: int) -> void:
 	var was: float = you.hp / you.most
 	you.level = _growth.of(you.dex).level
 	you.stats = stats_of(you.dex, you.level)
-	you.moves = moves_of(you.dex, you.level)
+	you.moves = MOVES.known(you.dex, _growth.of(you.dex))
+	keys = MOVES.keyed(you.dex, _growth.of(you.dex))
 	you.most = _your_most()
 	you.hp = you.most * was
 	events.append({"kind": "level", "level": you.level})
@@ -538,41 +581,33 @@ func _lay_egg(at: Vector2) -> void:
 	_lay(at, KEY + "_egg", 1)
 
 
-## It leaves a chest, sometimes an egg, and a way out. Who is still there runs away.
+## It leaves a chest, sometimes an egg and the first time always, and a way out. Who is still there runs away.
 func _boss_falls(foe: Dictionary) -> void:
 	for other in foes:
 		events.append({"kind": "faint", "who": other.id, "words": ""})
 	foes = []
 	_lay(foe.at, KEY + "_chest", 1)
-	if _eggs > 0 and dice.randf() < BOSS_EGG * (1 + _plus_of("up_rare")):
+	if _first or _eggs > 0 and dice.randf() < BOSS_EGG * (1 + _plus_of("up_rare")):
 		_lay_egg(foe.at + Vector2(26, 8))
 	_open_stairs(_inside(foe.at + Vector2(0, -90) if foe.at.y > 200 else foe.at + Vector2(0, 90)))
 
 
 func beat_boss() -> bool:
-	return floor_no == FLOORS and stairs != null
-
-
-func _somewhere() -> Vector2:
-	for i in 20:
-		var at := Vector2(dice.randf_range(120, SIZE - 120), dice.randf_range(120, SIZE - 120))
-		if at.distance_to(you.at) > 170 and at.distance_to(you.at) < 480:
-			return at
-	return Vector2.ONE * SIZE / 2
+	return stairs != null
 
 
 func _open_stairs(at: Vector2) -> void:
 	stairs = at
 	bolts = []
-	events.append({"kind": "stairs", "words": "The way out is open." if floor_no == FLOORS else "Stairs open up in the moss."})
+	events.append({"kind": "stairs", "words": "The way out is open."})
 
 
-## Coins and things come to you when you are near, and all of them once the floor is done.
+## Coins and things come to you when you are near, and all of them once the wave is done.
 func _pick_up(delta: float) -> void:
 	for drop in drops.duplicate():
 		drop.time += delta
 		var far: float = drop.at.distance_to(you.at)
-		if drop.time < 0.35 or far > PULL and stairs == null:
+		if drop.time < 0.35 or far > PULL and stairs == null and pause <= 0:
 			continue
 		drop.at = drop.at.move_toward(you.at, (260 if far < PULL else 520) * delta)
 		if far > 14:

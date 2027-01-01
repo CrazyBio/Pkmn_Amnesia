@@ -9,26 +9,34 @@ const FARM := preload("res://game/farm.gd")
 const SKY := preload("res://game/sky.gd")
 const LURE := preload("res://game/lure.gd")
 const BOARD := preload("res://game/board.gd")
+const LOOM := preload("res://game/loom.gd")
 
 const MEOWTH := 52
 const HAPPINY := 440
-## `with` is who has to live with you before you can build it.
+const SPINDA := 327
+## `with` is who has to live with you before you can build it, or "bug" for any bug Pokémon.
 const BUILDINGS := {
 	"board": {"name": "Notice board", "reach": 46.0, "label": "Read the board", "cost": {"plank": 6, "stick": 4},
 		"text": "Every morning your Pokémon ask for something on it.", "stands": "The notice board stands. Every morning there are new notes on it."},
 	"pot": {"name": "Cooking pot", "reach": 46.0, "label": "Cook", "cost": {"stone": 15, "stick": 6},
 		"text": "For meals from berries and wheat.", "stands": "The pot hangs over its embers. Cook something from berries and wheat."},
 	"market": {"name": "Meowth's Market", "reach": 56.0, "label": "Meowth's Market", "cost": {"plank": 12, "stick": 10}, "with": MEOWTH,
-		"text": "Meowth sells upgrades for PokéCoins.", "stands": "Meowth's Market is open. Spend your PokéCoins there."},
+		"text": "Meowth sells upgrades for one Pokémon.", "stands": "Meowth's Market is open. Spend your PokéCoins there."},
 	"nursery": {"name": "Nursery", "reach": 62.0, "label": "Nursery", "cost": {"plank": 20, "wheat": 6}, "with": HAPPINY,
 		"text": "For eggs and tired Pokémon. Gives everyone a heart.", "stands": "The nursery stands. Each of your Pokémon gets a heart."},
+	"loom": {"name": "Bug's Loom", "reach": 62.0, "label": "Bug's Loom", "cost": {"plank": 14, "stick": 12}, "with": "bug",
+		"text": "Your bugs live there and spin string.", "stands": "Bug's Loom stands. Send your bugs there, and they spin string."},
+	"spinda": {"name": "Spinda's Moves", "reach": 56.0, "label": "Spinda's Moves", "cost": {"plank": 12, "stone": 10}, "with": SPINDA,
+		"text": "Spinda helps a Pokémon remember an attack.", "stands": "Spinda's shop is open. It helps a Pokémon remember an attack."},
 }
 ## Better versions of what stands already. They need no place of their own.
 const WORKS := {
 	"trim": {"name": "Stone trimming", "cost": {"stone": 20},
-		"text": "Cut stones round the campfire. After that you can pave the circle.", "stands": "The fire burns between cut stones now. The circle round it can be paved."},
+		"text": "Cut stones round the campfire. After that, boards for the circle.", "stands": "The fire burns between cut stones now. The circle round it can get boards."},
+	"deck": {"name": "Circle of wood", "cost": {"log": 12},
+		"text": "Boards on the circle round the fire. You walk as fast as on wood.", "stands": "The circle round the fire is a deck of wood now. Stone comes next."},
 	"ring": {"name": "Circle of stone", "cost": {"stone": 60},
-		"text": "Paves the circle round the fire. You walk as fast there as on stone.", "stands": "The whole circle round the fire is stone now."},
+		"text": "Paves the circle round the fire. You walk as fast as on stone.", "stands": "The whole circle round the fire is stone now."},
 	"station": {"name": "Cooking station", "cost": {"stone": 30, "plank": 12},
 		"text": "For your pot. Cooks twice as fast, with a chest and a fire Pokémon to help.", "stands": "A cooking station. Send a fire Pokémon there and fill its chest."},
 }
@@ -53,6 +61,8 @@ func load_from(save: Dictionary) -> void:
 	var t: Dictionary = save.town
 	built = t.get("built", []).filter(func(id: String) -> bool: return BUILDINGS.has(id))
 	works = t.get("works", []).filter(func(id: String) -> bool: return WORKS.has(id))
+	if "ring" in works and "deck" not in works: # from before there was one of wood
+		works.append("deck")
 	bread_left = clampf(float(t.get("bread", 0)), 0, BREAD_TIME)
 	pantry = {}
 	for id: String in t.get("pantry", {}):
@@ -65,7 +75,11 @@ func load_from(save: Dictionary) -> void:
 	amount = clampi(int(t.get("amount", 1)), 1, MOST_MEALS)
 	left = clampi(int(t.get("left", 0)), 0, MOST_MEALS) if cook > 0 else 0
 	cook_time = float(t.get("cook_time", 0))
-	KINDLE.ring_stone = "ring" in works
+	_tell_ring()
+
+
+func _tell_ring() -> void:
+	KINDLE.ring = "stone" if "ring" in works else "wood" if "deck" in works else "dirt"
 
 
 func store_in(save: Dictionary) -> void:
@@ -74,12 +88,16 @@ func store_in(save: Dictionary) -> void:
 
 
 func to_build(owned: Array) -> Array:
-	return BUILDINGS.keys().filter(func(id: String) -> bool: return id not in built and (not BUILDINGS[id].has("with") or BUILDINGS[id].with in owned))
+	return BUILDINGS.keys().filter(func(id: String) -> bool: return id not in built and _have(BUILDINGS[id].get("with", 0), owned))
 
 
-## What can be made better now. The circle only after the trimming, the station only when there is a pot.
+static func _have(who: Variant, owned: Array) -> bool:
+	return owned.any(LOOM.is_bug) if who is String else who == 0 or who in owned
+
+
+## What can be made better now. The circle in steps, after the trimming; the station only when there is a pot.
 func to_improve() -> Array:
-	return WORKS.keys().filter(func(id: String) -> bool: return id not in works and (id != "ring" or "trim" in works) and (id != "station" or "pot" in built))
+	return WORKS.keys().filter(func(id: String) -> bool: return id not in works and {"deck": "trim" in works, "ring": "deck" in works, "station": "pot" in built}.get(id, true))
 
 
 static func about(id: String) -> Dictionary:
@@ -105,7 +123,7 @@ func build(id: String, camp: CAMP) -> void:
 		built.append(id)
 	else:
 		works.append(id)
-		KINDLE.ring_stone = "ring" in works
+		_tell_ring()
 
 
 func has_station() -> bool:
