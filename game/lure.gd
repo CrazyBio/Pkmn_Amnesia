@@ -14,6 +14,7 @@ const COMERS := {
 	"cheri": [4, 155, 255, 390, 513, 498],
 	"lum": [1, 152, 252, 387, 511, 495],
 	"wheat": [16, 21, 163, 276, 396, 519],
+	"stew": [147, 175, 246, 280, 447, 570], # rare ones, only for a meal from the pot
 }
 const NAMES := {
 	1: "Bulbasaur", 4: "Charmander", 7: "Squirtle", 133: "Eevee", 152: "Chikorita", 155: "Cyndaquil", 158: "Totodile",
@@ -24,6 +25,7 @@ const NAMES := {
 	10: "Caterpie", 13: "Weedle", 165: "Ledyba", 265: "Wurmple", 543: "Venipede",
 	52: "Meowth", 440: "Happiny", 190: "Aipom", 327: "Spinda", 531: "Audino",
 	74: "Geodude", 95: "Onix", 207: "Gligar", 299: "Nosepass", 524: "Roggenrola", 415: "Combee",
+	147: "Dratini", 175: "Togepi", 246: "Larvitar", 280: "Ralts", 447: "Riolu", 570: "Zorua",
 }
 
 enum Phase { NONE, COMING, EATING, JOINING, LEAVING }

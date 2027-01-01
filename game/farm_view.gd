@@ -15,6 +15,7 @@ var world: Node2D # kindle_view.gd
 var farm: FARM
 
 var _roads: Node2D
+var _paving := {} # road -> its stones, laid when the game starts and shown when you pave it
 var _soil: Node2D
 var _house: Node2D
 var _crate: Node2D
@@ -31,6 +32,14 @@ func build(view: Node2D) -> void:
 	world = view
 	_roads = SHEET.make(_draw_roads)
 	add_child(_roads)
+	for id: String in ["main"] + KINDLE.ROADS.keys():
+		var pen := PEN.new()
+		_cobbles(pen, id)
+		var node := MeshInstance2D.new()
+		node.mesh = pen.mesh()
+		node.visible = false
+		add_child(node)
+		_paving[id] = node
 	_soil = SHEET.make(_field)
 	add_child(_soil)
 	_house = world._place(FARM.HOUSE, _farmhouse)
@@ -62,6 +71,8 @@ func _refresh() -> void:
 	_crate.visible = farm.house
 	_scarecrow.visible = farm.scarecrow
 	_look(_roads, farm.roads.hash())
+	for id: String in _paving:
+		_paving[id].visible = id in farm.paved
 	_look(_house, farm.house)
 	_look(_crate, ["oran", "cheri", "lum"].map(func(id: String) -> bool: return farm.crate.get(id, 0) > 0))
 	_look(_soil, [farm.usable(0), farm.metres, range(FARM.BEDS.size()).map(func(i: int) -> bool: return farm.plots[i].wet or farm.irrigated(i))])
@@ -96,6 +107,45 @@ func _draw_roads(c: PEN) -> void:
 			c.line(line, (half + layer[0]) * 2, layer[2])
 	for id: String in farm.roads:
 		_grit(c, id)
+
+
+## Rows of stones across the road, one row after the other. Where two roads meet, the older one goes on.
+func _cobbles(c: PEN, id: String) -> void:
+	var line := KINDLE.middle_of(id)
+	var half := (KINDLE.ROAD_HALF if id == "main" else KINDLE.NEW_ROAD_HALF) - 1.0
+	var older: Array = {"door": ["farm"], "lane": ["farm"]}.get(id, [])
+	var r := RAND.new(id.length() * 7 + 3)
+	var stones := []
+	var far := 0.0
+	var next := 0.0
+	var row := 0
+	for i in line.size() - 1:
+		var way := line[i].direction_to(line[i + 1])
+		var long := line[i].distance_to(line[i + 1])
+		while next < far + long:
+			var middle := line[i] + way * (next - far)
+			var across := 5 if id == "main" else 4
+			var wide := half * 2 / across
+			for k in across + row % 2:
+				var off := -half + (k + (0.0 if row % 2 else 0.5)) * wide + (r.next() - 0.5) * 2
+				var at := middle + way.orthogonal() * clampf(off, -half + 2.5, half - 2.5) + way * (r.next() - 0.5) * 2
+				var turn := r.next()
+				var tone := r.next()
+				if KINDLE.in_ring(at, 1) or (id != "main" and KINDLE.on_first_soil(at, 3)) or older.any(func(o: String) -> bool: return KINDLE.gap_to_road(o, at) < KINDLE.NEW_ROAD_HALF + 2):
+					continue
+				var size := wide * (0.42 if k > 0 and k < across + row % 2 - 1 or row % 2 == 0 else 0.34)
+				var shape := []
+				for q in 7:
+					shape.append(way.rotated(q / 7.0 * TAU + turn) * size * (0.94 + 0.16 * sin(q * 2.4 + turn * 9)))
+				stones.append([at, shape, tone])
+			next += 7.4
+			row += 1
+		far += long
+	for s: Array in stones: # what lies between the stones
+		c.ellipse(s[0].x, s[0].y, half * 0.42, half * 0.38, Color("39382f"))
+	for s: Array in stones:
+		c.poly(s[1].map(func(p: Vector2) -> Vector2: return s[0] + p), [Color("6b766f"), Color("77817a"), Color("828b81")][int(s[2] * 3) % 3])
+		c.poly(s[1].map(func(p: Vector2) -> Vector2: return s[0] + p * 0.66 + Vector2(-0.5, -0.8)), [Color("87928a"), Color("929c92"), Color("9ea699")][int(s[2] * 3) % 3])
 
 
 func _grit(c: PEN, id: String) -> void:

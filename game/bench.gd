@@ -261,6 +261,7 @@ func play() -> void:
 	game.save.bowls = [{"food": "oran", "meal": 3}, {"food": "lum", "meal": 2}]
 	game.save.friends = [133, 252, 4, 7, 152, 393, 255, 387, 155, 16, 163, 396]
 	game.save.birdhouse = true
+	game.save.town = {"built": ["board", "pot"], "bread": 900}
 	await get_tree().create_timer(3).timeout
 	var from := Time.get_ticks_usec()
 	game.enter_hollow()
@@ -288,6 +289,9 @@ func play() -> void:
 		["take one ", null, func() -> void: game.farm.take_torch(0, game.camp), 0.6],
 		["skills   ", null, func() -> void: game.open_skills(), 0.6],
 		["close    ", null, func() -> void: game.menu_box.close(), 0.6],
+		["board    ", game.KINDLE.BOARD + Vector2(0, 22), func() -> void: game.act(), 1.0],
+		["a note   ", null, func() -> void: game.use_chosen(), 0.6],
+		["cooking  ", game.KINDLE.POT + Vector2(6, 18), func() -> void: game.menu_box.close(); game._work("cook", "stew"), 7.0],
 		["cutting  ", tree.at + Vector2(0, 16), func() -> void: game.cut(), 5.0],
 		["it falls ", null, func() -> void: pass, 2.0],
 		["visitor  ", Vector2(740, 640), func() -> void: game.lures[0]._appear(258), 3.5],

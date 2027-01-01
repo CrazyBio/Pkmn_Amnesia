@@ -17,6 +17,8 @@ const HOME := preload("res://game/home.gd")
 const MINE := preload("res://game/mine.gd")
 const WILD := preload("res://game/wild.gd")
 const CAVE := preload("res://game/cave.gd")
+const TOWN := preload("res://game/town.gd")
+const BOARD := preload("res://game/board.gd")
 const BENCH := preload("res://game/bench.gd")
 const EVEN_TIME := preload("res://game/even_time.gd")
 const SAVE := preload("res://game/save.gd")
@@ -45,6 +47,8 @@ var home := HOME.new()
 var mine := MINE.new()
 var wilds: Array[WILD] = [] # bugs, normal ones, rock and ground ones
 var cave := CAVE.new()
+var town := TOWN.new() # the notice board and the pot, and what a meal does
+var board := BOARD.new() # the notes, and who likes you how much
 var asleep := -1.0 # seconds since you lay down, or -1
 var menu_box := MENU.new() # the Bag and Party overlays
 var now := 0.0
@@ -254,6 +258,13 @@ func enter_hollow() -> void:
 	home.load_from(save)
 	mine = MINE.new()
 	mine.load_from(save)
+	town = TOWN.new()
+	town.load_from(save)
+	board = BOARD.new()
+	board.load_from(save)
+	for who: RefCounted in [farm, mine, birds]:
+		who.hearts = board.hearts
+		who.hurry = town.hurry()
 	wilds = []
 	for kind: String in WILD.KINDS:
 		wilds.append(WILD.make(kind))
@@ -270,7 +281,7 @@ func enter_hollow() -> void:
 	if FRIEND.EEVEE in save.friends:
 		friend.join(hollow.at)
 	top.enter_hollow()
-	for dex: int in save.friends + LURE.COMERS.oran + LURE.COMERS.cheri + LURE.COMERS.lum + LURE.COMERS.wheat + WILD.KINDS.bug + WILD.KINDS.normal + WILD.KINDS.rock + WILD.KINDS.bee + [FRIEND.EEVEE]:
+	for dex: int in save.friends + LURE.COMERS.oran + LURE.COMERS.cheri + LURE.COMERS.lum + LURE.COMERS.wheat + LURE.COMERS.stew + WILD.KINDS.bug + WILD.KINDS.normal + WILD.KINDS.rock + WILD.KINDS.bee + [FRIEND.EEVEE]:
 		WALKER.prepare(dex)
 	_go(Mode.HOLLOW)
 
@@ -284,6 +295,8 @@ func keep() -> void:
 		skill.store_in(save)
 	home.store_in(save)
 	mine.store_in(save)
+	town.store_in(save)
+	board.store_in(save)
 	save.hours = sky.hours
 	# Writing a file can take longer than a frame, so that happens next to the game.
 	_save_again = _saving >= 0
@@ -374,12 +387,31 @@ func _work_goes_on(delta: float) -> void:
 	say(farm.step(delta, hollow.at), 5)
 	var brought := birds.step(delta, party(), camp)
 	say(brought)
-	var mined := mine.step(delta, camp)
+	var mined := mine.step(delta)
 	if mined != "" and (_said_for <= 0 or mine.cracked()):
 		say(mined, 6 if mine.strikes == MINE.CRACKS_AT else 3)
+	if town.step(delta):
+		_then = "The bread is finished. Everyone works at their own pace again."
+	for who: RefCounted in [farm, mine, birds]:
+		who.hurry = town.hurry()
+	if "board" in town.built and board.due(sky.hours) and menu_box.open != "board" and board.write(sky.hours, everyone(), _what_there_is()):
+		_then = "There are new notes on the board."
+		_unsaved += 0.01
 	if farm.version != looked or brought != "" or mined != "":
 		_unsaved += 0.01 # soon enough
 	_learn()
+
+
+## What the ones who write on the board know about the hollow.
+func _what_there_is() -> Dictionary:
+	var places := ["river"]
+	if birds.built:
+		places.append("birdhouse")
+	if farm.house:
+		places.append("house")
+	if "mine" in farm.roads:
+		places.append("mountain")
+	return {"wheat": farm.house and "lane" in farm.roads, "pot": "pot" in town.built, "places": places, "torches": farm.lit()}
 
 
 ## Turns what everyone found and harvested into experience.
@@ -388,10 +420,14 @@ func _learn() -> void:
 		for what: String in who.earned:
 			for skill in skills:
 				if skill.earn(what):
-					_use_skills()
-					sound.bell()
-					_then = "%s is level %d now." % [SKILLS.KINDS[skill.kind].name, skill.level]
+					_level_up(skill)
 		who.earned.clear()
+
+
+func _level_up(skill: SKILLS) -> void:
+	_use_skills()
+	sound.bell()
+	_then = "%s is level %d now." % [SKILLS.KINDS[skill.kind].name, skill.level]
 
 
 func _use_skills() -> void:
@@ -468,7 +504,7 @@ func doings() -> Array:
 			out.append(first)
 		else:
 			out.push_front(first)
-	return wants + out + farm.torch_action(hollow.at) + not_yet
+	return wants + town.actions(hollow.at) + out + farm.torch_action(hollow.at) + not_yet
 
 
 func _can(what: Dictionary) -> bool:
@@ -554,6 +590,8 @@ func act() -> void:
 		"cave":
 			say("It goes down into the dark. The way in to the dungeons will open here.", 5)
 			return
+		"stones":
+			say(mine.take(camp))
 		"take":
 			say(farm.take_torch(what.torch, camp))
 		"burn":
@@ -573,7 +611,7 @@ func act() -> void:
 			open_build()
 			menu_box.cursor = farm.projects().find("area")
 			return
-		"house", "crate", "mine", "chest":
+		"house", "crate", "mine", "chest", "board", "pot":
 			hollow.goal = null
 			menu_box.show(what.id)
 			return
@@ -636,10 +674,12 @@ func _finish(kind: String) -> void:
 			var logs := camp.dice.randi_range(CAMP.LOGS_FROM, CAMP.LOGS_TO)
 			farm.fell(camp.target)
 			top._hollow.fell(camp.target)
+			var sticks := ceili(logs * CAMP.STICKS_PER_LOG)
 			camp.add("log", logs)
+			camp.add("stick", sticks)
 			camp.earned.append("tree")
 			var left := farm.in_way(farm.plan).size()
-			say("%d logs.%s" % [logs, "" if farm.plan == "" else " %d trees still in the way." % left if left > 0 else " Nothing is in the way any more."], 4.5)
+			say("%d logs and %d sticks.%s" % [logs, sticks, "" if farm.plan == "" else " %d trees still in the way." % left if left > 0 else " Nothing is in the way any more."], 4.5)
 		"burn":
 			farm.burn(camp.target)
 			say("The grass is gone. A new road.", 4.5)
@@ -647,6 +687,9 @@ func _finish(kind: String) -> void:
 			farm.raise_house(camp)
 			sound.bell()
 			say("The farmhouse stands. Send grass and water Pokémon to work in it.", 6)
+		"cook":
+			say(camp.craft(camp.target)[1], 5)
+			sound.bell()
 		"home":
 			home.build(camp)
 			hollow.at = KINDLE.keep_off(hollow.at)
@@ -676,11 +719,15 @@ func open_party() -> void:
 
 
 func menu_entries() -> Array:
+	if menu_box.open == "board":
+		return board.notes.map(func(n: Dictionary) -> int: return n.dex)
 	var out := menu_box.entries(camp, party(), farm, home.chest, mine)
 	if menu_box.open == "build" and not birds.built:
 		out.append("birdhouse")
 	if menu_box.open == "build" and not home.finished():
 		out.append("home")
+	if menu_box.open == "build":
+		out.append_array(town.to_build())
 	return out
 
 
@@ -741,13 +788,29 @@ func use_chosen() -> void:
 
 ## Does what the button in the overlay says. Returns [did it work, what to say].
 func _choose(entry: Variant) -> Array:
+	if menu_box.open == "board":
+		var note := board.notes[menu_box.cursor]
+		var given := board.hand_in(menu_box.cursor, camp, farm.lit())
+		if given[0]:
+			sound.bell()
+			for skill in skills:
+				if skill.kind == note.pay and skill.gain(note.much):
+					_level_up(skill)
+		return given
 	if entry is int and menu_box.open == "mine":
 		return mine.assign(menu_box.cursor, party())
 	if entry is int:
 		return farm.assign(menu_box.cursor, party())
 	var id: String = entry
 	if id.begins_with("make_"):
-		return camp.craft(id.trim_prefix("make_"))
+		var what := id.trim_prefix("make_")
+		if menu_box.open != "pot":
+			return camp.craft(what)
+		if not camp.can_make(what):
+			return [false, "Not enough. " + CAMP.MEALS[what].text]
+		menu_box.close()
+		_work("cook", what)
+		return [false, ""]
 	match menu_box.open:
 		"build":
 			if id == "birdhouse":
@@ -766,8 +829,23 @@ func _choose(entry: Variant) -> Array:
 				menu_box.close()
 				say(made[1], 6)
 				return made
+			if TOWN.BUILDINGS.has(id):
+				var lacks := town.needs(id, camp, hollow.at, farm.lit())
+				if lacks != "":
+					return [false, lacks]
+				town.build(id, camp)
+				hollow.at = KINDLE.keep_off(hollow.at)
+				sound.bell()
+				menu_box.close()
+				say(TOWN.BUILDINGS[id].stands, 6)
+				return [true, ""]
 			if id == "house":
 				return [false, "Stand by the pegs on the farm and build it there."]
+			if id.begins_with("pave_"):
+				var laid := farm.pave(id.trim_prefix("pave_"), camp)
+				if laid[0]:
+					sound.bell()
+				return laid
 			if id == "home":
 				var short := home.needs(camp, hollow.at)
 				if short != "":
@@ -795,6 +873,8 @@ func _choose(entry: Variant) -> Array:
 		menu_box.close()
 		say("Planted. Now it needs water.")
 		return [true, ""]
+	if id == "bread":
+		return town.share_bread(camp)
 	if id == "torch":
 		var ahead := hollow.at + hollow.heading * 18 # in front of you if it can, or else where you stand
 		var put := farm.put_torch(ahead if farm.no_torch(ahead) == "" else hollow.at, camp)

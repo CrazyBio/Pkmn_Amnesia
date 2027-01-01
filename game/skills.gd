@@ -46,8 +46,15 @@ func faster() -> float:
 func earn(what: String) -> bool:
 	if level >= MOST or not KINDS[kind].exp.has(what):
 		return false
+	return gain(KINDS[kind].exp[what])
+
+
+## Adds experience. Returns whether you went up a level.
+func gain(amount: int) -> bool:
+	if level >= MOST:
+		return false
 	var was := level
-	points += KINDS[kind].exp[what]
+	points += amount
 	while level < MOST and points >= needed(level + 1):
 		level += 1
 		points -= needed(level)

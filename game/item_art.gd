@@ -48,6 +48,12 @@ static func _grain(c: PEN, x: float, y: float, turn: float, s: float) -> void:
 	c.restore()
 
 
+static func heart(c: PEN, x: float, y: float, s: float, color: Color) -> void:
+	c.ellipse(x - s * 0.46, y - s * 0.3, s * 0.56, s * 0.54, color)
+	c.ellipse(x + s * 0.46, y - s * 0.3, s * 0.56, s * 0.54, color)
+	c.poly([[x - s * 0.96, y - s * 0.06], [x, y - s * 0.4], [x + s * 0.96, y - s * 0.06], [x, y + s * 0.95]], color)
+
+
 ## One stalk of ripe wheat, with its foot at x, y.
 static func ear(c: PEN, x: float, y: float, h: float, lean: float) -> void:
 	var tip := Vector2(x + lean, y - h)
@@ -83,7 +89,12 @@ static func bowl(c: PEN, x: float, y: float, s: float, food: String) -> void:
 	c.line([[-9, 3], [-5, 6.6], [2, 7]], 1.4, Color("6b4d33"))
 	c.ellipse(0, -4, 12.8, 4, Color("b58c60"))
 	c.ellipse(0, -3.4, 10.6, 2.9, Color("4c3423"))
-	if food != "":
+	if food == "stew":
+		c.ellipse(0, -4, 10.8, 3.3, Color("7a4a2a"))
+		c.ellipse(-1, -4.8, 8.6, 2.2, Color("a5683a"))
+		for b: Array in [[-5, -5, Color("d63a35")], [4, -5.4, Color("67b84a")], [0, -3.6, Color("5aa9e6")], [7, -4, Color("e2b750")]]:
+			c.ellipse(b[0], b[1], 1.9, 1.3, b[2])
+	elif food != "":
 		for b: Array in [[-6, -5], [6, -5], [0, -4], [-3, -8], [3.4, -8.4]]:
 			berry(c, food, b[0], b[1], 3.6)
 	c.restore()
@@ -114,7 +125,7 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 			leaf(c, 0, -9, 8, -6, Color("4f8f4a"))
 			berry(c, id, 0, 2, 11)
 			c.line([[0, -8], [1.4, 2], [0, 11]], 0.9, BERRY.lum[2])
-		"stick":
+		"stick", "make_stick":
 			stick(c, -2, 2, 11, -9)
 			stick(c, 2, 1, 10, 8)
 			c.line([[4, -4], [9, -1]], 1.6, Color("8a6a48"))
@@ -188,6 +199,14 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 			c.stroke(9, Color("8a7253"))
 			c.ellipse(-4, 2, 1.6, 1.1, Color("c3b18c"))
 			c.ellipse(-7, 9, 1.4, 1, Color("5b4933"))
+		"pave_main", "pave_farm", "pave_lane", "pave_mine":
+			c.move(-14, 13)
+			c.quad(2, 6, -4, -2)
+			c.quad(-8, -10, 9, -14)
+			c.stroke(13, INK)
+			for s: Array in [[-13, 10], [-6, 13], [-8, 6], [-1, 8], [-6, 0], [1, 2], [-7, -6], [0, -4], [-3, -12], [3, -9], [6, -15], [9, -10]]:
+				c.ellipse(s[0], s[1], 3.5, 2.9, Color("77817a"))
+				c.ellipse(s[0] - 0.6, s[1] - 0.8, 2.3, 1.5, Color("a3ada1"))
 		"torch", "make_torch":
 			c.line([[-3, 15], [1, -1]], 6, INK)
 			c.line([[-3, 15], [1, -1]], 4.4, Color("8a6a48"))
@@ -222,6 +241,51 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 			c.line([[-14, 2], [14, 2]], 6, Color("2b6670"))
 			c.line([[-10, 1], [-2, 1]], 1.4, Color("9fd0d0"))
 			c.line([[3, 3], [10, 3]], 1.4, Color("9fd0d0"))
+		"stew", "make_stew":
+			bowl(c, 0, 3, 1.05, "stew")
+			for s: float in [-5.0, 1.0, 7.0]:
+				c.move(s, -7)
+				c.quad(s - 4, -11, s, -14)
+				c.quad(s + 3, -17, s, -20)
+				c.stroke(1.6, Color(0.94, 0.89, 0.8, 0.55))
+		"bread", "make_bread":
+			c.ellipse(0, 2, 15.4, 10.4, INK)
+			c.ellipse(0, 2, 14, 9, Color("a5683a"))
+			c.ellipse(-1, 0, 12, 6.6, Color("cf9150"))
+			for k in 3:
+				c.line([[-7 + k * 6, 3], [-4 + k * 6, -4]], 2.4, Color("f0cf94"))
+			for b: Array in [[-9, 4], [0, 6], [8, 4]]:
+				c.ellipse(b[0], b[1], 1.8, 1.6, BERRY.oran[2])
+		"ration", "make_ration":
+			c.ellipse(0, 5, 14, 11, INK)
+			c.ellipse(0, 5, 12.6, 9.6, Color("4d6f7a"))
+			c.ellipse(-3, 2.4, 7, 5, Color("6d919b"))
+			for side: float in [-1.0, 1.0]:
+				c.poly([[side * 10, -13], [0, -4], [side * 7, -2]], INK)
+				c.poly([[side * 8.4, -10.8], [side * 1.4, -4.4], [side * 6, -3]], Color("6d919b"))
+			c.line([[-4.6, -3], [4.6, -3]], 2.6, Color("c98a4b"))
+		"board":
+			for s: float in [-9.0, 9.0]:
+				c.line([[s, 15], [s, -8]], 4, INK)
+				c.line([[s, 15], [s, -8]], 2.6, Color("7a5c3e"))
+			c.round_rect(Rect2(-15, -12, 30, 20), 2, INK)
+			c.round_rect(Rect2(-13.8, -10.8, 27.6, 17.6), 1.6, Color("98744e"))
+			for s: float in [-6.5, 6.5]:
+				c.rect(s - 4, -8, 8, 11, Color("efe3cc"))
+				c.line([[s - 2, -3], [s + 2, -3]], 1, Color("8a7a62"))
+				c.ellipse(s, -7, 1.3, 1.3, Color("c8372f"))
+			c.line([[-17, -11], [0, -19], [17, -11]], 4, INK)
+			c.line([[-16, -11], [0, -18.4], [16, -11]], 2.4, Color("9c553c"))
+		"pot":
+			c.move(-10, -3)
+			c.quad(0, -22, 10, -3)
+			c.stroke(2, Color("8a9693"))
+			c.ellipse(0, 4, 14, 11, INK)
+			c.ellipse(0, 4, 12.6, 9.6, Color("4c5755"))
+			c.ellipse(-4, 3, 5, 5, Color("66736f"))
+			c.ellipse(0, -3, 13, 4.6, INK)
+			c.ellipse(0, -3.4, 11.4, 3.4, Color("7a4a2a"))
+			c.ellipse(-3, -3.8, 2.4, 1.1, Color("d08a4a"))
 		"bowl", "make_bowl":
 			bowl(c, 0, 0, 1.05, "")
 	c.restore()

@@ -12,7 +12,7 @@ const USE := Rect2(294, 254, 84, 36)
 const COLUMNS := 4
 const ROWS := 2
 
-var open := "" # "", "bag", "party", "build" (what to make in the hollow), "skills", "house", "crate", "mine" or "chest"
+var open := "" # "", "bag", "party", "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board" or "pot"
 var plot := -1 # the bed or tree spot you are choosing a berry for
 var at_camp := false # opened at the bag by the fire, where you can craft
 var tab := 0
@@ -43,7 +43,7 @@ func tabs() -> Array:
 	if plot >= 0:
 		return [] # only what can be planted
 	match open:
-		"party", "build", "mine":
+		"party", "build", "mine", "board", "pot":
 			return []
 		"skills":
 			return ["Harvesting", "Mining"]
@@ -61,6 +61,8 @@ func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = nul
 	match open:
 		"party":
 			return party
+		"pot":
+			return CAMP.MEALS.keys().map(func(id: String) -> String: return "make_" + id)
 		"skills":
 			return []
 		"mine":
@@ -69,7 +71,7 @@ func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = nul
 			var held: Dictionary = chest if tab == 0 else camp.bag
 			return CAMP.ITEMS.keys().filter(func(id: String) -> bool: return held.get(id, 0) > 0)
 		"build":
-			return farm.projects()
+			return farm.projects() + farm.to_pave()
 		"house":
 			if tab == 1:
 				return ["ditch", "make_scarecrow", "make_plank"]
@@ -135,6 +137,11 @@ static func cell_box(slot: int) -> Rect2:
 	return Rect2(32 + slot % COLUMNS * 88, 96 + slot / COLUMNS * 76, 84, 72)
 
 
+## The same for what is open: the notes on the board are bigger.
+func box(slot: int) -> Rect2:
+	return Rect2(36 + slot * 116, 70, 108, 174) if open == "board" else cell_box(slot)
+
+
 ## What is under a finger: "close", "use", "tab" or "cell" with its number, or "".
 func hit(at: Vector2, total: int) -> Array:
 	if CROSS.grow(6).has_point(at) or not PANEL.has_point(at):
@@ -146,6 +153,6 @@ func hit(at: Vector2, total: int) -> Array:
 			return ["tab", i]
 	for slot in COLUMNS * ROWS:
 		var i := slot + first_row * COLUMNS
-		if i < total and cell_box(slot).has_point(at):
+		if i < total and box(slot).has_point(at):
 			return ["cell", i]
 	return ["", 0]

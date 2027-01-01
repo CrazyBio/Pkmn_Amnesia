@@ -4,11 +4,13 @@ extends RefCounted
 const KINDLE := preload("res://game/kindle.gd")
 const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
+const BOARD := preload("res://game/board.gd")
 
 const BUILDERS := [252, 390] # Treecko and Chimchar
 const HOUSE_COST := {"plank": 24}
 const DITCH_COST := {"stick": 10, "log": 5} # for one metre
 const METRES := 5
+const LENGTH_PER_STONE := 10.0 # of a road that you pave
 const BEE_CYCLE := 45.0 # with a Combee
 const COMBEE := 415
 const METRE := 58.0
@@ -45,6 +47,9 @@ const GUARD_REACH := 70.0
 const FLOWER_GROWTH := 0.05
 const FLOWER_GUARD := 0.03
 
+const TREE_BACK := 960.0 # seconds until a tree you cut has grown again: one day
+const TREE_ROOM := 70.0 # not while you stand there
+
 const WORKERS := 4
 const WORK_TIME := 2.0
 const WORK_SPEED := 62.0
@@ -52,7 +57,10 @@ const BED_REACH := 27.0
 
 var plan := "" # the road or the area whose trees are pointed out
 var felled: Array = [] # KINDLE.key of each tree that was cut down
+var stumps := {} # KINDLE.key -> how long ago that tree was cut
+var woods := 0 # goes up when a tree goes or comes back
 var roads: Array = []
+var paved: Array = [] # roads of stone, "main" included
 var made := false
 var house := false
 var scarecrow := false
@@ -63,10 +71,14 @@ var crate := {}
 var hands: Array[Dictionary] = [] # Pokémon that work here
 var torches: Array[Vector2] = [] # where you put them
 var double_chance := 0.0 # of a double harvest, from skills.gd
+var hearts := {} # from board.gd: these work faster
+var hurry := 1.0 # from town.gd: so does everyone after a meal
 var bees := false # a Combee of yours makes everything grow faster
 var earned := [] # what there is experience for, see skills.gd
 var version := 0 # goes up when something looks different
 var dice := RandomNumberGenerator.new()
+
+var _stump_wait := 0.0
 
 static var _in_way := {} # road or area -> every tree that ever stood in it
 
@@ -83,7 +95,12 @@ func _bare() -> Dictionary:
 func load_from(save: Dictionary) -> void:
 	var f: Dictionary = save.farm
 	felled = f.get("felled", []).map(func(k: float) -> int: return int(k))
+	var ages: Dictionary = f.get("stumps", {})
+	stumps = {}
+	for k: int in felled:
+		stumps[k] = float(ages.get(str(k), 0))
 	roads = f.get("roads", []).filter(func(id: String) -> bool: return KINDLE.ROADS.has(id))
+	paved = f.get("paved", []).filter(func(id: String) -> bool: return id == "main" or id in roads)
 	made = f.get("made", false)
 	house = f.get("house", false)
 	scarecrow = f.get("scarecrow", false)
@@ -109,11 +126,15 @@ func load_from(save: Dictionary) -> void:
 		for tree: Dictionary in _all_in_way(id):
 			if KINDLE.key(tree) not in felled:
 				felled.append(KINDLE.key(tree))
+	woods += 1
 	_tell_land()
 
 
 func store_in(save: Dictionary) -> void:
-	save.farm = {"felled": felled.duplicate(), "roads": roads.duplicate(), "made": made, "house": house, "scarecrow": scarecrow,
+	var ages := {}
+	for k: int in stumps:
+		ages[str(k)] = snappedf(stumps[k], 0.1)
+	save.farm = {"felled": felled.duplicate(), "stumps": ages, "roads": roads.duplicate(), "paved": paved.duplicate(), "made": made, "house": house, "scarecrow": scarecrow,
 		"metres": metres, "plan": plan, "torches": torches.map(func(at: Vector2) -> Array: return [at.x, at.y]), "flowers": flowers.duplicate(), "crate": crate.duplicate(), "plots": plots.duplicate(true),
 		"hands": hands.map(func(h: Dictionary) -> int: return h.dex)}
 
@@ -123,10 +144,13 @@ func _tell_land() -> void:
 	version += 1
 	KINDLE.set_felled(felled)
 	KINDLE.made_roads = roads
+	KINDLE.paved = paved
 	KINDLE.blocks = []
 	if house:
 		KINDLE.blocks.append([HOUSE + Vector2(0, -12), 52.0])
 		KINDLE.blocks.append([CRATE, 15.0])
+	if "mine" in roads:
+		KINDLE.blocks.append([KINDLE.STONE_CRATE, 15.0])
 	if scarecrow:
 		KINDLE.blocks.append([SCARECROW, 8.0])
 	for i in TREE_SPOTS.size():
@@ -170,6 +194,33 @@ func projects() -> Array:
 	return out
 
 
+## The roads you can still pave, as "pave_" and the road. The path to the door goes with the farm road.
+func to_pave() -> Array:
+	return ["main", "farm", "lane", "mine"].filter(func(id: String) -> bool: return (id == "main" or id in roads) and id not in paved).map(func(id: String) -> String: return "pave_" + id)
+
+
+## Stones for a whole road.
+static func pave_cost(id: String) -> int:
+	var far := 0.0
+	for one: String in ["farm", "door"] if id == "farm" else [id]:
+		var line := KINDLE.middle_of(one)
+		for i in line.size() - 1:
+			far += line[i].distance_to(line[i + 1])
+	return roundi(far / LENGTH_PER_STONE / 5) * 5
+
+
+func pave(id: String, camp: CAMP) -> Array:
+	var cost := {"stone": pave_cost(id)}
+	if not can_pay(camp, cost):
+		return [false, "It takes %d stones. You have %d." % [cost.stone, camp.count("stone")]]
+	pay(camp, cost)
+	paved.append(id)
+	if id == "farm":
+		paved.append("door")
+	_tell_land()
+	return [true, "A road of stone. You walk faster on it."]
+
+
 ## The trees that must go first.
 func in_way(id: String) -> Array:
 	return _all_in_way(id).filter(func(t: Dictionary) -> bool: return not KINDLE.is_felled(t))
@@ -202,6 +253,39 @@ func point_out(id: String) -> void:
 
 func fell(tree: Dictionary) -> void:
 	felled.append(KINDLE.key(tree))
+	stumps[KINDLE.key(tree)] = 0.0
+	woods += 1
+	_tell_land()
+
+
+## Whether something you made stands where this tree was.
+func built_over(at: Vector2) -> bool:
+	return roads.any(func(id: String) -> bool: return _blocks(id, at)) or (made and _blocks("area", at)) \
+		or torches.any(func(t: Vector2) -> bool: return t.distance_to(at) < TORCH_ROOM)
+
+
+## Trees come back where nothing was made. Those pointed out for a road or the farm wait, and so do those beside you.
+func _regrow(delta: float, player: Vector2) -> void:
+	_stump_wait += delta
+	if _stump_wait < 1 or felled.is_empty():
+		return
+	var back := {}
+	for k: int in felled:
+		stumps[k] = stumps.get(k, 0.0) + _stump_wait
+		if stumps[k] < TREE_BACK:
+			continue
+		var at := Vector2(k / 10000, k % 10000)
+		if built_over(at):
+			stumps[k] = 0.0
+		elif (plan == "" or not _blocks(plan, at)) and at.distance_to(player) > TREE_ROOM:
+			back[k] = true
+	_stump_wait = 0.0
+	if back.is_empty():
+		return
+	felled = felled.filter(func(k: int) -> bool: return not back.has(k))
+	for k: int in back:
+		stumps.erase(k)
+	woods += 1
 	_tell_land()
 
 
@@ -391,6 +475,7 @@ func reap(i: int) -> Dictionary:
 
 ## One moment on the farm. Returns what to tell the player, if anything.
 func step(delta: float, player: Vector2) -> String:
+	_regrow(delta, player)
 	if not house:
 		return ""
 	var words := ""
@@ -415,7 +500,7 @@ func step(delta: float, player: Vector2) -> String:
 			plots[i] = _bare()
 			words = "Something ate the crop on one of your beds."
 	for h in hands:
-		_work(h, delta)
+		_work(h, delta * BOARD.pace(hearts, h.dex, hurry))
 	return words
 
 

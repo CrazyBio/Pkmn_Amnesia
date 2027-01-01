@@ -10,12 +10,18 @@ const START := CENTRE + Vector2(-44, 34)
 const BAG := CENTRE + Vector2(-78, -14)
 const BOWLS := [CENTRE + Vector2(74, 34), CENTRE + Vector2(86, -22)]
 const BIRDHOUSE := CENTRE + Vector2(-118, 24)
+const BOARD := CENTRE + Vector2(128, -52) # the notice board
+const POT := CENTRE + Vector2(-52, -50) # the cooking pot
 const HOME := Vector2(1270, 440) # your own house, above the end of the road
 const TABLE := Vector2(1216, 482)
 const CHEST := Vector2(1318, 480)
 const YARD := Rect2(1184, 372, 170, 160) # nothing grows there
 const MINE_X := 700.0 # where the road reaches the mountain
-const SPEED := 128.0
+const STONE_CRATE := Vector2(806, 188) # what is mined goes in here
+const SPEED := 128.0 # on a dirt road
+const ON_GRASS := 0.75 # times that
+const ON_STONE := 1.25
+const WADE := 0.3 # seconds to lose that speed when you step onto the grass
 const GET_GOING := 0.16 # seconds to full speed
 const STOPPING := 0.1 # and back. A stick that passes through the middle lets go for less than that
 const TURN := 30.0 # radians a second. Turning costs no speed
@@ -43,7 +49,9 @@ const ROADS := {
 const NEW_ROAD_HALF := 15.0
 
 static var made_roads: Array = [] # these three are set by farm.gd
+static var paved: Array = [] # roads of stone: "main" or one of ROADS
 static var birdhouse := false
+static var town: Array = [] # "board" and "pot", when they stand; set by town.gd
 static var home := 0 # which house of yours stands, see home.gd
 static var _bounds := {}
 static var blocks: Array = [] # [place, radius] of what was built
@@ -69,25 +77,26 @@ var _off_road := 0.0
 ## `stick` is the held direction, or zero.
 func walk(stick: Vector2, delta: float) -> void:
 	snapped = false
+	var top := SPEED * ground(at)
 	var way := stick
 	if stick != Vector2.ZERO:
 		goal = null
 	elif goal != null:
 		way = goal - at
-		if way.length() < maxf(4, _pace * _pace / (2 * SPEED / STOPPING)): # rolls out onto the spot
+		if way.length() < maxf(4, _pace * _pace / (2 * top / STOPPING)): # rolls out onto the spot
 			goal = null
 			way = Vector2.ZERO
 	walking = way != Vector2.ZERO
 	if walking:
-		_pace = move_toward(_pace, SPEED, SPEED / GET_GOING * delta)
+		_pace = move_toward(_pace, top, top / (GET_GOING if _pace < top else WADE) * delta)
 		var want := way.normalized()
 		var turn := _way.angle_to(want)
-		if absf(turn) <= TURN * delta or absf(turn) > 2.0 or _pace < SPEED * 0.3: # about-turns are made at once
+		if absf(turn) <= TURN * delta or absf(turn) > 2.0 or _pace < top * 0.3: # about-turns are made at once
 			_way = want
 		else:
 			_way = _way.rotated(signf(turn) * TURN * delta)
 	else:
-		_pace = move_toward(_pace, 0.0, SPEED / STOPPING * delta)
+		_pace = move_toward(_pace, 0.0, top / STOPPING * delta)
 	if _pace == 0.0:
 		return
 	var before := at
@@ -97,7 +106,7 @@ func walk(stick: Vector2, delta: float) -> void:
 	var to := keep_off(at + move)
 	at = inside(_past(at, move, to) if stick != Vector2.ZERO else to)
 	var went := at.distance_to(before)
-	if goal != null and _pace > SPEED / 2 and went < pace * 0.12:
+	if goal != null and _pace > top / 2 and went < pace * 0.12:
 		goal = null # something is in the way
 	if not on_soil(at):
 		_off_road += went
@@ -184,9 +193,37 @@ static func on_soil(p: Vector2, margin := 0.0) -> bool:
 	return on_first_soil(p, margin) or made_roads.any(func(id: String) -> bool: return gap_to_road(id, p) < NEW_ROAD_HALF + margin)
 
 
+## How fast you walk here, as a part of SPEED.
+static func ground(p: Vector2) -> float:
+	if paved.any(func(id: String) -> bool: return on_road(id, p)):
+		return ON_STONE
+	return 1.0 if on_soil(p) else ON_GRASS
+
+
+## On one road, "main" included. The ring round the fire is no part of any road.
+static func on_road(id: String, p: Vector2) -> bool:
+	if in_ring(p, -4):
+		return false
+	return p.x > CENTRE.x and road_gap(p) < ROAD_HALF if id == "main" else gap_to_road(id, p) < NEW_ROAD_HALF
+
+
+static func in_ring(p: Vector2, margin := 0.0) -> bool:
+	return ((p - CENTRE) / (SOIL + Vector2(margin, margin))).length() < 1
+
+
+## The middle of a road, "main" included.
+static func middle_of(id: String) -> PackedVector2Array:
+	if id != "main":
+		return road_line(id)
+	var line := PackedVector2Array()
+	for x in range(int(CENTRE.x + SOIL.x) - 10, int(ROAD_END) + 1, 12):
+		line.append(Vector2(x, road_y(x)))
+	return line
+
+
 ## The soil that was there from the start.
 static func on_first_soil(p: Vector2, margin := 0.0) -> bool:
-	return road_gap(p) < ROAD_HALF + margin or ((p - CENTRE) / (SOIL + Vector2(margin, margin))).length() < 1
+	return road_gap(p) < ROAD_HALF + margin or in_ring(p, margin)
 
 
 ## 0 by the fire, on the road and at the river, 1 deep in the forest.
@@ -214,6 +251,10 @@ static func keep_off(spot: Vector2) -> Vector2:
 		spot = _push(spot, b.at, 25)
 	if birdhouse:
 		spot = _push(spot, BIRDHOUSE, 9)
+	if "board" in town:
+		spot = _push(spot, BOARD, 25)
+	if "pot" in town:
+		spot = _push(spot, POT, 16)
 	for b: Array in blocks:
 		spot = _push(spot, b[0], b[1])
 	for t: Dictionary in trees_near(spot):

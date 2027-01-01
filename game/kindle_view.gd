@@ -20,6 +20,8 @@ const HOME := preload("res://game/home.gd")
 const MINE := preload("res://game/mine.gd")
 const WILD := preload("res://game/wild.gd")
 const CAVE := preload("res://game/cave.gd")
+const TOWN := preload("res://game/town.gd")
+const BOARD := preload("res://game/board.gd")
 const DARK := preload("res://game/dark.gdshader")
 const GRASS := preload("res://game/grass.gdshader")
 const TREE := preload("res://game/tree.gdshader")
@@ -53,6 +55,8 @@ var sky: SKY
 var home: HOME
 var mine: MINE
 var wilds: Array[WILD]
+var town: TOWN
+var board: BOARD
 var scene: CAVE # while the rock face comes down
 var here_for := 0.0
 var now := 0.0
@@ -94,6 +98,14 @@ var _farm := FARM_VIEW.new()
 var _on_farm := {} # "farm", "lane" or "area" -> [grass, number of the tuft] that goes when it is made
 var _cleared := []
 var _falling: Array[Dictionary] = []
+var _rising: Array[Dictionary] = [] # trees that come back
+var _woods_were := -1
+var _stone_crate: Node2D
+var _heap_was := -1
+var _board: Node2D
+var _papers := -1 # notes on the board that are still open
+var _pot: Node2D
+var _steam: Node2D
 var _shown := Rect2i() # the bands and chunks that are switched on
 var _bushes_drawn := {}
 var _trees := {} # KINDLE.key -> {tree, node}
@@ -144,6 +156,10 @@ func _ready() -> void:
 	_home = _place(KINDLE.HOME, func(c: PEN) -> void: LAND.home(c, maxi(_home_was, 0)))
 	_table = _place(KINDLE.TABLE, LAND.table)
 	_chest = _place(KINDLE.CHEST, LAND.chest)
+	_stone_crate = _place(KINDLE.STONE_CRATE, func(c: PEN) -> void: LAND.stone_crate(c, maxi(_heap_was, 0)))
+	_board = _place(KINDLE.BOARD, func(c: PEN) -> void: LAND.board(c, maxi(_papers, 0)))
+	_pot = _place(KINDLE.POT, LAND.pot)
+	_steam = _place(KINDLE.POT + Vector2(0, 1), _draw_steam, true)
 	for i in KINDLE.BOWLS.size():
 		_bowls.append(_place(KINDLE.BOWLS[i], func(c: PEN) -> void:
 			if i < camp.bowls.size():
@@ -216,7 +232,11 @@ func enter() -> void:
 	_home_was = -1
 	scene = null
 	_falling.clear()
+	_rising.clear()
+	_woods_were = farm.woods
+	_heap_was = -1
 	for k: int in _trees:
+		_trees[k].node.scale = Vector2.ONE * _trees[k].tree.size
 		_trees[k].node.visible = not KINDLE.is_felled(_trees[k].tree)
 		_trees[k].node.rotation = 0
 		_trees[k].node.modulate.a = 1
@@ -313,6 +333,32 @@ func step(delta: float, clock: float) -> void:
 		if one.time > 1.7:
 			one.node.visible = false
 			_falling.erase(one)
+	if farm.woods != _woods_were:
+		_woods_were = farm.woods
+		for k: int in _trees:
+			var node: Node2D = _trees[k].node
+			if not node.visible and not KINDLE.is_felled(_trees[k].tree):
+				node.visible = true
+				node.rotation = 0
+				node.modulate.a = 1
+				node.scale = Vector2.ZERO
+				_rising.append({"node": node, "size": _trees[k].tree.size, "time": 0.0})
+	for one in _rising.duplicate():
+		one.time += delta
+		one.node.scale = Vector2.ONE * one.size * FIG.ease_io(minf(one.time / 2.5, 1))
+		if one.time > 2.5:
+			_rising.erase(one)
+	_stone_crate.visible = "mine" in farm.roads
+	if mine.heap() != _heap_was:
+		_heap_was = mine.heap()
+		_stone_crate.queue_redraw()
+	_board.visible = "board" in town.built
+	_board.modulate.a = move_toward(_board.modulate.a, 0.45 if is_behind(KINDLE.BOARD, 30, 66) else 1.0, delta * 4)
+	if board.open_notes() != _papers:
+		_papers = board.open_notes()
+		_board.queue_redraw()
+	_pot.visible = "pot" in town.built
+	_steam.visible = _pot.visible and camp.searching == "cook"
 	_farm.step(delta, camp.count("flower") > 0)
 	_clear_grass()
 	var lamps := [home.stage > 0, farm.house]
@@ -554,6 +600,12 @@ func _draw_berries(c: PEN) -> void:
 	c.ellipse(1, 2, 10, 3.5, _shade(0.4))
 	for i in friend.berries_left():
 		ART.berry(c, "oran", [-5, 1, 6, -2, 3][i], [0, 1, 0, -4, -4][i], 3)
+
+
+func _draw_steam(c: PEN) -> void:
+	for i in 5:
+		var k := fposmod(now * 0.55 + i * 0.2, 1.0)
+		LAND.puff(c, sin(now * 1.3 + i * 2.1) * 4 + (i - 2) * 2.0, -26 - k * 62, 6 + k * 11, 0.55 * sin(k * PI))
 
 
 func _stones(c: PEN) -> void:

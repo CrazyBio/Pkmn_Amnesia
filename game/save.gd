@@ -9,7 +9,7 @@ const FILE := "user://amnesia.json"
 
 static func fresh() -> Dictionary:
 	return {"version": VERSION, "name": "", "friends": [], "bag": {}, "sticks": 0, "bowls": [], "farm": {}, "birdhouse": false,
-		"skills": {}, "home": {}, "mine": {}, "hours": SKY.START}
+		"skills": {}, "home": {}, "mine": {}, "town": {}, "board": {}, "hours": SKY.START}
 
 
 static func read(path := FILE) -> Dictionary:

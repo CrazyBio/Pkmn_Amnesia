@@ -5,6 +5,7 @@ const KINDLE := preload("res://game/kindle.gd")
 const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
 const FARM := preload("res://game/farm.gd")
+const BOARD := preload("res://game/board.gd")
 
 const HOUSE := KINDLE.BIRDHOUSE
 const COST := {"plank": 8, "stick": 4}
@@ -20,6 +21,8 @@ const SEEDS := ["oran_seed", "cheri_seed", "lum_seed", "wheat_seed", "flower"]
 
 enum Phase { RESTING, LEAVING, AWAY, RETURNING }
 
+var hearts := {} # from board.gd: these are faster
+var hurry := 1.0 # from town.gd: so is everyone after a meal
 var built := false
 var flock: Array[Dictionary] = [] # {dex, phase, time, at, heading, height, goal}
 var earned := [] # what there is experience for, see skills.gd
@@ -59,7 +62,7 @@ func step(delta: float, party: Array, camp: CAMP) -> String:
 	for i in flock.size():
 		var b := flock[i]
 		var perch: Vector2 = HOUSE + PERCHES[i % PERCHES.size()]
-		b.time += delta
+		b.time += delta * (BOARD.pace(hearts, b.dex, hurry) if b.phase in [Phase.RESTING, Phase.AWAY] else 1.0)
 		match b.phase:
 			Phase.RESTING:
 				b.heading = Vector2.DOWN

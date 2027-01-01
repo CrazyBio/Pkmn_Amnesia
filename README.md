@@ -8,7 +8,7 @@ You wake in a dark forest with no memory and no one beside you. You gather wood,
 
 ![The title screen on both screens, with the logo](screenshots/title.png)
 
-**Status:** an early test version (0.13.0). The intro, the campfire, the farm, your own house and the mine are playable. You can open the cave under the mountain, but the dungeons behind it are not there yet, and there are no battles.
+**Status:** an early test version (0.14.0). The intro, the campfire, the farm, your own house and the mine are playable. You can open the cave under the mountain, but the dungeons behind it are not there yet, and there are no battles.
 
 ## Install it on your Thor
 
@@ -48,12 +48,17 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 | Cheri Berries | Charmander, Cyndaquil, Torchic, Chimchar, Tepig, Pansear |
 | Lum Berries | Bulbasaur, Chikorita, Treecko, Turtwig, Snivy, Pansage |
 | Wheat | Pidgey, Spearow, Hoothoot, Taillow, Starly, Pidove |
+| Forest Stew (from the cooking pot) | Dratini, Togepi, Larvitar, Ralts, Riolu, Zorua |
 
+- **Build a notice board** by the fire (6 planks, 4 sticks). Every morning at 07:00 your Pokémon ask for two or three things on it. They pay in seeds or experience, and each one you help gains a heart: with more hearts it works faster.
+- **Build a cooking pot** by the fire (15 stones, 6 sticks). Cook Forest Stew for the bowl, Berry Bread that makes your workers faster for a day, or a Trail Bundle for the dungeons that are still to come.
 - **Build a farm.** A grass Pokémon lets you cut trees, a fire Pokémon burns the road clear, and Treecko or Chimchar helps you build the farmhouse. The first farm road opens the berry plot, the second the wheat field. Berry trees grow from seeds, which bushes sometimes give.
+- **Trees** give logs and sticks when you cut them, and grow back after a day where you built nothing. One log breaks into 20 sticks.
+- **Pave your roads** with stones from the Build menu. You walk slower on grass and faster on stone.
 - **Wheat seeds** turn up now and then when you search deep in the forest.
 - **Build your own house** at the right end of the road: a tent of 40 sticks first, then wood, then stone. Sleep there to skip to the morning or the evening.
 - **Place torches** where you like: craft one, stand somewhere and use it from the bag.
-- **Mine the mountain** in the north. Build the road to it, then let Aipom, Chimchar, Pansage, Pansear or Panpour mine for stones. After 100 finds something happens to the wall.
+- **Mine the mountain** in the north. Build the road to it, then let Aipom, Chimchar, Pansage, Pansear or Panpour mine for stones, which go into the crate beside the rock. After 100 finds something happens to the wall.
 - **Watch for wild Pokémon.** Bug types come to berry trees, normal types to crops, Combee to flowers. Walk up to one and feed it.
 - **Level up** harvesting and mining for faster searches and double finds. What your Pokémon do counts too.
 - **Build a birdhouse** by the campfire (8 planks, 4 sticks, and Treecko or Chimchar in your party). Birds in your party then fly into the forest and bring back sticks and seeds.
@@ -61,6 +66,10 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 | The campfire | The farm |
 | --- | --- |
 | ![The campfire with the birdhouse and birds](screenshots/campfire.png) | ![The farmhouse between the berry trees by day](screenshots/farm.png) |
+
+| The notice board | The cooking pot |
+| --- | --- |
+| ![Three Pokémon ask for berries, a torch and sticks](screenshots/board.png) | ![Cooking at the pot beside the fire](screenshots/pot.png) |
 
 | Your own house | The cave |
 | --- | --- |

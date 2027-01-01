@@ -238,6 +238,78 @@ static func chest(c: PEN) -> void:
 	c.round_rect(Rect2(-2.5, -17, 5, 6), 1.2, Color("e0b455"))
 
 
+## The open crate at the mountain, `heap` from 0, empty, to 3, piled high.
+static func stone_crate(c: PEN, heap: int) -> void:
+	c.ellipse(2, 1, 23, 6, SHADE)
+	c.poly([[-19, -17], [-15, -25], [15, -25], [19, -17]], INK)
+	c.poly([[-17, -17], [-13.8, -23.6], [13.8, -23.6], [17, -17]], Color("2a2019"))
+	var rocks := [[-9, -19, 5.6], [0, -20, 6.2], [9, -19, 5.4], [-5, -24, 5.6], [5, -24.4, 5.8], [-12, -22, 4.6], [12, -22, 4.6], [0, -29, 5.6], [-8, -27, 4.4], [8, -27.4, 4.2]]
+	for i: int in [0, 3, 7, 10][heap]:
+		var rock: Array = rocks[i]
+		var s: float = rock[2]
+		var shape := func(k: float) -> Array: return [[-1.0, 0.1], [-0.5, -0.8], [0.45, -0.9], [1.0, -0.1], [0.6, 0.7], [-0.6, 0.75]].map(func(p: Array) -> Array: return [rock[0] + p[0] * s * k, rock[1] + p[1] * s * k])
+		c.poly(shape.call(1.22), INK)
+		c.poly(shape.call(1.0), Color("76847d") if i % 2 else Color("67756f"))
+		c.poly([[rock[0] - s * 0.5, rock[1] - s * 0.7], [rock[0] + s * 0.4, rock[1] - s * 0.8], [rock[0] + s * 0.1, rock[1] - s * 0.1]], Color("a3afa4"))
+	c.rect(-19, -18, 38, 19, INK)
+	for k in 3:
+		c.rect(-17.6, -16.6 + k * 5.7, 35.2, 5, Color("a5805a") if k % 2 else Color("957150"))
+	for x: float in [-17.6, 13.8]:
+		c.rect(x, -16.6, 3.8, 16.4, Color("7a5a3c"))
+
+
+## The notice board, with `papers` notes on it.
+static func board(c: PEN, papers: int) -> void:
+	c.ellipse(3, 0, 30, 7, SHADE)
+	for x: float in [-21.0, 21.0]:
+		c.line([[x, 2], [x, -50]], 6.4, INK)
+		c.line([[x, 2], [x, -50]], 4.4, Color("7a5c3e"))
+		c.line([[x - 1, 0], [x - 1, -48]], 1.1, Color("a5805a"))
+	c.round_rect(Rect2(-27, -49, 54, 35), 3, INK)
+	for k in 4:
+		c.rect(-25.4, -47.4 + k * 8, 50.8, 7.4, Color("98744e") if k % 2 else Color("8a6844"))
+		c.line([[-24, -46.4 + k * 8], [24, -46.4 + k * 8]], 0.8, Color("b58c60"))
+	for i in papers:
+		c.save()
+		c.translate(-16 + i * 16, -41 + [0, 3, 1][i])
+		c.rotate([-0.08, 0.06, -0.04][i])
+		c.rect(-6.6, -1.6, 13.2, 19.2, INK)
+		c.rect(-5.6, -0.6, 11.2, 17.2, Color("efe3cc"))
+		for k in 3:
+			c.line([[-3.6, 5 + k * 3.6], [3.6 - k % 2 * 2, 5 + k * 3.6]], 1, Color("8a7a62"))
+		c.ellipse(0, 1, 1.9, 1.9, Color("c8372f"))
+		c.restore()
+	for side: float in [-1.0, 1.0]:
+		c.line([[side * 32, -46], [0, -62.6]], 5.8, INK)
+	c.line([[-31, -46.6], [0, -62.6]], 3.6, Color("9c553c"))
+	c.line([[31, -46.6], [0, -62.6]], 3.6, Color("8e4a35"))
+
+
+## A black pot on three legs, over embers of its own.
+static func pot(c: PEN) -> void:
+	c.ellipse(2, 0, 21, 7, SHADE)
+	c.ellipse(0, 0, 13, 5, Color("2b1a14"))
+	for e: Array in [[-6, 0, 3.4], [1, 1.4, 3.8], [6, -0.6, 3], [-1, -1.6, 2.8]]:
+		c.ellipse(e[0], e[1], e[2], e[2] * 0.6, Color("d9482a"))
+		c.ellipse(e[0], e[1] - 0.3, e[2] * 0.55, e[2] * 0.3, Color("ffb95c"))
+	for leg: Array in [[-19, 3], [19, 3], [5, -7]]:
+		c.line([[leg[0], leg[1]], [0, -50]], 4.4, INK)
+		c.line([[leg[0], leg[1]], [0, -50]], 2.8, Color("8a6a48"))
+	c.line([[-3.4, -47], [3.4, -45]], 3, Color("c69c6b"))
+	c.line([[0, -46], [0, -32]], 1.6, INK)
+	c.move(-10, -21)
+	c.quad(0, -45, 10, -21)
+	c.stroke(1.5, INK)
+	c.ellipse(0, -14, 13.4, 11, INK)
+	c.ellipse(0, -14, 12, 9.6, Color("3d4645"))
+	c.ellipse(-4, -15, 5, 5, Color("566260"))
+	c.ellipse(0, -21, 12.6, 4.6, INK)
+	c.ellipse(0, -21.4, 11.2, 3.5, Color("6a7674"))
+	c.ellipse(0, -21, 9.4, 2.6, Color("7a4a2a"))
+	c.ellipse(-3, -21.4, 2.4, 1.1, Color("d08a4a"))
+	c.ellipse(4, -20.8, 1.8, 0.9, Color("9fbf5a"))
+
+
 ## A soft cloud of dust.
 static func puff(c: PEN, x: float, y: float, size: float, thick: float) -> void:
 	var stops := []

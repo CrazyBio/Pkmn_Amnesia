@@ -8,6 +8,9 @@ const ITEMS := {
 	"cheri": {"name": "Cheri Berries", "tab": "Food", "text": "Red and hot. Fire Pokémon like them."},
 	"lum": {"name": "Lum Berries", "tab": "Food", "text": "Green. Grass Pokémon like them."},
 	"wheat": {"name": "Wheat", "tab": "Food", "text": "From your farm. Birds like it."},
+	"stew": {"name": "Forest Stew", "tab": "Food", "text": "Put it in a bowl. Its smell brings rare Pokémon."},
+	"bread": {"name": "Berry Bread", "tab": "Food", "text": "Share it: everyone at work is faster for a day."},
+	"ration": {"name": "Trail Bundle", "tab": "Food", "text": "Food for the dungeons. It keeps until you can go there."},
 	"stick": {"name": "Sticks", "tab": "Crafting", "text": "Put them round the fire. Each one helps a Pokémon trust you."},
 	"log": {"name": "Logs", "tab": "Crafting", "text": "For crafting, at your bag or your crafting table."},
 	"stone": {"name": "Stones", "tab": "Crafting", "text": "For crafting, and for a house of stone."},
@@ -22,19 +25,26 @@ const ITEMS := {
 	"bowl": {"name": "Bowl", "tab": "Crafting", "text": "Put it by the campfire and fill it with berries or wheat."},
 }
 const WORDS := {
-	"river": "Searching...", "tree": "Searching...", "woods": "Searching...", "cut": "Cutting...", "burn": "Burning...", "build": "Building...", "home": "Building...",
+	"river": "Searching...", "tree": "Searching...", "woods": "Searching...", "cut": "Cutting...", "burn": "Burning...", "build": "Building...", "home": "Building...", "cook": "Cooking...",
 }
 const SEARCHES := ["river", "tree", "woods"] # these start again by themselves
 const QUICKEST := 1.0 # seconds; nothing makes a search shorter
-const TIMES := {"river": 10.0, "tree": 10.0, "woods": 10.0, "cut": 5.0, "burn": 5.0, "build": 8.0, "home": 8.0}
+const TIMES := {"river": 10.0, "tree": 10.0, "woods": 10.0, "cut": 5.0, "burn": 5.0, "build": 8.0, "home": 8.0, "cook": 6.0}
 const RECIPES := {
 	"bowl": {"cost": {"log": 1, "stone": 2}, "makes": 1, "text": "1 log and 2 stones. Two bowls at most."},
 	"torch": {"cost": {"stick": 5, "log": 1}, "makes": 1, "text": "5 sticks and 1 log. Put it wherever you like."},
 	"plank": {"cost": {"log": 1, "stone": 4}, "makes": 4, "text": "1 log and 4 stones make 4 planks."},
 	"scarecrow": {"cost": {"stick": 5, "plank": 2}, "makes": 1, "text": "5 sticks and 2 planks. Keeps the beds safe."},
+	"stick": {"cost": {"log": 1}, "makes": 20, "text": "Break 1 log into 20 sticks."},
+}
+## Cooked in the pot by the fire.
+const MEALS := {
+	"stew": {"cost": {"oran": 3, "cheri": 3, "lum": 3}, "makes": 1, "text": "Brings rare Pokémon to a bowl. 3 of each berry."},
+	"bread": {"cost": {"wheat": 6, "oran": 2}, "makes": 1, "text": "Makes your workers faster. 6 wheat, 2 Oran."},
+	"ration": {"cost": {"wheat": 2, "cheri": 2, "lum": 2}, "makes": 1, "text": "For the dungeons. 2 wheat, 2 Cheri, 2 Lum."},
 }
 const BERRIES := ["oran", "cheri", "lum"]
-const FOODS := BERRIES + ["wheat"] # what can go in a bowl
+const FOODS := BERRIES + ["wheat", "stew"] # what can go in a bowl
 const SEEDS := ["oran_seed", "cheri_seed", "lum_seed"]
 
 const SEARCH_CHANCE := 0.5
@@ -43,6 +53,7 @@ const DEEP := 0.6 # KINDLE.depth from which the woods are deep
 const DEEP_FINDS := [["log", 0.1], ["stick", 0.4], ["flower", 0.05], ["wheat_seed", 0.05]] # 60% in all
 const LOGS_FROM := 5 # one tree, cut down
 const LOGS_TO := 10
+const STICKS_PER_LOG := 1.5 # that fall with it, rounded up
 const SEED_CHANCE := 0.1
 const FULL_BOWL := 5
 const MOST := 5
@@ -115,6 +126,11 @@ func any_food() -> bool:
 	return any_berry() != "" or count("wheat") > 0
 
 
+## Anything that can go in a bowl.
+func any_filling() -> bool:
+	return FOODS.any(func(id: String) -> bool: return count(id) > 0)
+
+
 func has_food(which := 0) -> bool:
 	return which < bowls.size() and bowls[which].food in FOODS
 
@@ -147,10 +163,10 @@ func action(player: Vector2, hungry_friend: bool) -> Dictionary:
 			return {"id": "place", "label": "Put the bowl down"}
 		if i >= bowls.size():
 			continue
-		if not has_food(i) and any_food():
+		if not has_food(i) and any_filling():
 			return {"id": "fill", "label": "Fill the bowl"}
 		if has_food(i) and bowls[i].meal < FULL_BOWL and count(bowls[i].food) > 0:
-			return {"id": "more", "label": "%s (%d of %d)" % ["Add wheat" if bowls[i].food == "wheat" else "Add a berry", bowls[i].meal, FULL_BOWL], "bowl": i}
+			return {"id": "more", "label": "%s (%d of %d)" % [{"wheat": "Add wheat", "stew": "Add stew"}.get(bowls[i].food, "Add a berry"), bowls[i].meal, FULL_BOWL], "bowl": i}
 	if hungry_friend and any_berry() != "" and player.distance_to(KINDLE.CENTRE) < CAMP_REACH:
 		return {"id": "feed", "label": "Put berries down"}
 	if player.distance_to(KINDLE.CENTRE) < FIRE_REACH and sticks < MAX_STICKS and count("stick") > 0:
@@ -218,7 +234,7 @@ func step(delta: float, walking: bool) -> String:
 		return ""
 	var where := searching
 	searching = ""
-	if where in ["cut", "burn", "build", "home"]:
+	if where in ["cut", "burn", "build", "home", "cook"]:
 		finished = where
 		return ""
 	search(where) # and on to the next one, until you walk away
@@ -311,13 +327,21 @@ func enough_bowls() -> bool:
 	return bowls.size() + count("bowl") >= KINDLE.BOWLS.size()
 
 
+static func recipe_for(id: String) -> Dictionary:
+	return RECIPES.get(id, MEALS.get(id))
+
+
+func can_make(id: String) -> bool:
+	var cost: Dictionary = recipe_for(id).cost
+	return cost.keys().all(func(part: String) -> bool: return count(part) >= cost[part])
+
+
 func craft(id: String) -> Array:
 	if id == "bowl" and enough_bowls():
 		return [false, "Two bowls are enough."]
-	var recipe: Dictionary = RECIPES[id]
-	for part: String in recipe.cost:
-		if count(part) < recipe.cost[part]:
-			return [false, "Not enough. " + recipe.text]
+	var recipe: Dictionary = recipe_for(id)
+	if not can_make(id):
+		return [false, "Not enough. " + recipe.text]
 	for part: String in recipe.cost:
 		add(part, -recipe.cost[part])
 	add(id, recipe.makes)

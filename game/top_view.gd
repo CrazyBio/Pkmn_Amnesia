@@ -85,6 +85,8 @@ func enter_hollow() -> void:
 	_hollow.home = game.home
 	_hollow.mine = game.mine
 	_hollow.wilds = game.wilds
+	_hollow.town = game.town
+	_hollow.board = game.board
 	_hollow.enter()
 	_place.modulate.a = 0
 
