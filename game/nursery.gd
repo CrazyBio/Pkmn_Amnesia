@@ -2,6 +2,7 @@ extends RefCounted
 ## The nursery: a desk where Happiny hatches eggs, and two straw beds where your Pokémon rest by themselves when a
 ## dungeon left them weak. A fire Pokémon keeps the eggs warm, which halves the time. No drawing.
 
+const FORMS := preload("res://game/forms.gd")
 const SKY := preload("res://game/sky.gd")
 const LURE := preload("res://game/lure.gd")
 const GROWTH := preload("res://game/growth.gd")
@@ -66,7 +67,7 @@ func assign(which: int, party: Array) -> Array:
 			carer = 0
 		else:
 			warmer = 0
-		return [true, LURE.NAMES[back] + " is back in your party."]
+		return [true, FORMS.name_of(back) + " is back in your party."]
 	var dex: int = eligible(party)[which - here.size()]
 	party.erase(dex)
 	resting.erase(dex)
@@ -76,7 +77,7 @@ func assign(which: int, party: Array) -> Array:
 	if warmer > 0:
 		party.append(warmer)
 	warmer = dex
-	return [true, LURE.NAMES[dex] + " keeps the eggs warm now. They hatch twice as fast."]
+	return [true, FORMS.name_of(dex) + " keeps the eggs warm now. They hatch twice as fast."]
 
 
 func put_down(kind: String) -> Array:
@@ -89,13 +90,13 @@ func put_down(kind: String) -> Array:
 ## For one that isn't weak enough to go by itself.
 func to_bed(dex: int, growth: GROWTH) -> Array:
 	if dex in resting:
-		return [false, "%s is asleep. It feels better every minute." % LURE.NAMES[dex]]
+		return [false, "%s is asleep. It feels better every minute." % FORMS.name_of(dex)]
 	if growth.of(dex).hp >= 1:
-		return [false, "%s isn't tired." % LURE.NAMES[dex]]
+		return [false, "%s isn't tired." % FORMS.name_of(dex)]
 	if resting.size() >= BEDS:
 		return [false, "Both beds are taken."]
 	resting.append(dex)
-	return [true, "%s lies down in the straw." % LURE.NAMES[dex]]
+	return [true, "%s lies down in the straw." % FORMS.name_of(dex)]
 
 
 func pace() -> float:

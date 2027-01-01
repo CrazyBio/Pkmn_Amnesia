@@ -32,7 +32,6 @@ var dungeon: DUNGEON
 var _world := Node2D.new()
 var _ground: Node2D
 var _shine: Node2D
-var _steps: Node2D
 var _goods: Node2D
 var _sorted := Node2D.new()
 var _over := Words.new()
@@ -44,7 +43,6 @@ var _marks: Array[Dictionary] = [] # {kind, at, time, ...}
 var _was_in: DUNGEON
 var _camera := Vector2.ZERO
 var _shake := 0.0
-var _opened := 0.0 # how far the stairs are open
 var _quiet := 0.0 # seconds until the next sound of a hit
 var _now := 0.0
 
@@ -88,12 +86,11 @@ func _ready() -> void:
 	add_child(_world)
 	_ground = SHEET.make(_paint_ground)
 	_shine = SHEET.make(_paint_shine, false, true)
-	_steps = SHEET.make(_stairs)
 	_goods = SHEET.make(_paint_goods, true)
 	_sorted.y_sort_enabled = true
 	_over.view = self
 	_hud.view = self
-	for layer: Node2D in [_ground, _shine, _steps, _goods, _sorted, _over]:
+	for layer: Node2D in [_ground, _shine, _goods, _sorted, _over]:
 		_world.add_child(layer)
 	_dark = SHEET.make(func(c: PEN) -> void:
 		c.radial(0, 0, [[150, Color("05090a00")], [260, Color(0.02, 0.04, 0.035, 0.24)], [390, Color(0.02, 0.04, 0.035, 0.62)], [900, Color(0.02, 0.04, 0.035, 0.7)]], 48))
@@ -109,8 +106,6 @@ func _enter() -> void:
 	_figures = {}
 	_marks = []
 	_shake = 0.0
-	_opened = 0.0
-	_steps.visible = false
 	_camera = _frame(dungeon.you.at)
 	_ground.queue_redraw()
 	_shine.queue_redraw()
@@ -169,11 +164,6 @@ func step(delta: float, now: float) -> void:
 	for mark in _marks:
 		mark.time += delta
 	_marks = _marks.filter(func(mark: Dictionary) -> bool: return mark.time < LASTS[mark.kind])
-	if dungeon.stairs != null:
-		_opened = minf(_opened + delta / 0.6, 1)
-		_steps.visible = true
-		_steps.position = dungeon.stairs
-		_steps.scale = Vector2.ONE * FIG.ease_io(_opened)
 	_shake = move_toward(_shake, 0, delta * 3)
 	var to := _frame(dungeon.you.at)
 	_camera = to if _camera.distance_to(to) > 200 else _camera.lerp(to, 1 - exp(-delta * 11))
@@ -364,13 +354,20 @@ func _numbers(on: Node2D) -> void:
 # --- Over the picture ---
 
 const COUNT := Rect2(232, 8, 176, 26)
-const BOSS := Rect2(170, 312, 300, 12)
+const CHOICE := Rect2(160, 52, 320, 64)
 
 func _bars(c: PEN) -> void:
 	if dungeon == null or dungeon.you.is_empty():
 		return
-	var boss_here: bool = not dungeon.boss.is_empty() and dungeon.boss.hp > 0
-	if dungeon.stairs == null and not boss_here:
+	var boss_here := dungeon.boss_here()
+	if dungeon.resting:
+		if dungeon.can_choose():
+			c.round_rect(CHOICE, 9, Color(INK, 0.82))
+			for i in 1 if dungeon.all_done() else 2:
+				var at := _choice(i)
+				c.ellipse(at.x, at.y, 11, 11, INK)
+				c.ellipse(at.x, at.y, 9.6, 9.6, [Color("7fdc6a"), Color("e0524a")][i])
+	elif not boss_here:
 		c.round_rect(COUNT, 8, Color(INK, 0.72))
 		c.round_rect(Rect2(COUNT.position + Vector2(8, 20), Vector2(160, 3)), 1.5, Color("2b3d38"))
 		c.round_rect(Rect2(COUNT.position + Vector2(8, 20), Vector2(maxf(160.0 * dungeon.beaten / DUNGEON.to_beat(dungeon.wave), 3), 3)), 1.5, Color("7fdc6a"))
@@ -380,22 +377,25 @@ func _bars(c: PEN) -> void:
 		c.round_rect(Rect2(170, 26, maxf(300.0 * dungeon.boss.hp / dungeon.boss.most, 8), 8), 4, Color("e0524a"))
 	c.round_rect(Rect2(8, 8, 92, 26), 8, Color(INK, 0.72)) # your coins
 	ART.stamp(c, "coin", 24, 21)
-	if dungeon.stairs != null: # an arrow to the stairs while they are out of sight
-		var at: Vector2 = _world.position + dungeon.stairs
-		if not Rect2(20, 20, 600, 320).has_point(at):
-			var edge := at.clamp(Vector2(34, 54), Vector2(606, 322))
-			var way := (at - edge).normalized()
-			var side := way.orthogonal()
-			for s: Array in [[15.0, INK], [11.5, Color("ffcf8f")]]:
-				c.poly([edge + way * s[0], edge - way * s[0] * 0.6 + side * s[0] * 0.8, edge - way * s[0] * 0.6 - side * s[0] * 0.8], s[1])
+
+
+## Where the button of each choice is, after a boss.
+func _choice(i: int) -> Vector2:
+	return Vector2(262 if dungeon.all_done() else 192 + i * 160, 96)
 
 
 func _counts(on: Node2D) -> void:
 	if dungeon == null or dungeon.you.is_empty():
 		return
-	if not dungeon.boss.is_empty() and dungeon.boss.hp > 0:
+	if dungeon.can_choose():
+		on.draw_string(BOLD, CHOICE.position + Vector2(0, 24), "You beat every wave!" if dungeon.all_done() else "Wave %d is over. What now?" % dungeon.wave, HORIZONTAL_ALIGNMENT_CENTER, CHOICE.size.x, 19, Color("ffdf8f"))
+		for i in 1 if dungeon.all_done() else 2:
+			var at := _choice(i)
+			on.draw_string(BOLD, at + Vector2(-10, 5), "AB"[i], HORIZONTAL_ALIGNMENT_CENTER, 20, 15, INK)
+			on.draw_string(BOLD, at + Vector2(18, 6), "Go home" if i == 1 or dungeon.all_done() else "Go on", HORIZONTAL_ALIGNMENT_LEFT, 120, 18, Color("efe3cc"))
+	elif dungeon.boss_here():
 		on.draw_string(BOLD, Vector2(170, 22), "%s, level %d" % [dungeon.boss.name, dungeon.boss.level], HORIZONTAL_ALIGNMENT_CENTER, 300, 16, Color("ffdf8f"))
-	elif dungeon.stairs == null:
+	elif not dungeon.resting:
 		on.draw_string(BOLD, COUNT.position + Vector2(0, 15), "Wave %d: %d of %d" % [dungeon.wave, dungeon.beaten, DUNGEON.to_beat(dungeon.wave)], HORIZONTAL_ALIGNMENT_CENTER, COUNT.size.x, 15, Color("efe3cc"))
 	on.draw_string(BOLD, Vector2(44, 27), str(dungeon.coins), HORIZONTAL_ALIGNMENT_LEFT, 54, 17, Color("ffdf8f"))
 
@@ -409,17 +409,17 @@ func _paint_ground(c: PEN) -> void:
 	var size := DUNGEON.SIZE
 	c.rect(-420, -320, size + 840, size + 640, Color("0b1512"))
 	c.rect(-10, -10, size + 20, size + 20, Color("22372f"))
-	for i in 260: # earth and stone, light and dark
+	for i in 500: # earth and stone, light and dark
 		var p := Vector2(r.next(), r.next()) * size
 		var s := 20 + r.next() * 56
 		c.ellipse(p.x, p.y, s, s * 0.5, [Color(Color("2b463a"), 0.55), Color(Color("1a2c27"), 0.5), Color(Color("38503a"), 0.4)][i % 3])
-	for i in 120: # flat stones
+	for i in 230: # flat stones
 		var p := Vector2(r.next(), r.next()) * size
 		var s := 7 + r.next() * 13
 		c.ellipse(p.x, p.y + 1.6, s, s * 0.52, Color("15231f"))
 		c.ellipse(p.x, p.y, s, s * 0.5, Color("3f5750"))
 		c.ellipse(p.x - s * 0.15, p.y - s * 0.08, s * 0.72, s * 0.32, Color("4d665d"))
-	for i in 46: # cushions of moss
+	for i in 88: # cushions of moss
 		var p := Vector2(r.next(), r.next()) * size
 		for k in 7:
 			var q := p + Vector2(r.next() * 80 - 40, r.next() * 40 - 20)
@@ -427,7 +427,7 @@ func _paint_ground(c: PEN) -> void:
 			c.ellipse(q.x, q.y + 1.5, s, s * 0.56, Color("20402a"))
 			c.ellipse(q.x, q.y, s, s * 0.53, Color("3b6b3f"))
 			c.ellipse(q.x - s * 0.1, q.y - s * 0.12, s * 0.75, s * 0.33, Color("4f8a4a"))
-	for i in 520: # blades, pebbles and leaves
+	for i in 1000: # blades, pebbles and leaves
 		var p := Vector2(r.next(), r.next()) * size
 		if i % 3 == 0:
 			c.ellipse(p.x, p.y + 0.8, 2.8, 1.9, Color("14211d"))
@@ -446,8 +446,8 @@ func _walls(c: PEN, r: RAND) -> void:
 	c.rect(-420, -320, size + 840, 322, Color("101d19"))
 	c.bands(-10, size + 20, [[-46, Color("4b6158")], [-32, Color("38504a")], [0, Color("1d2e2a")]])
 	c.bands(-10, size + 20, [[0, Color(0, 0, 0, 0.4)], [16, Color(0, 0, 0, 0)]])
-	for i in 48: # cracks, and moss that hangs down
-		var x := i * size / 47
+	for i in 66: # cracks, and moss that hangs down
+		var x := i * size / 65
 		c.line([[x, -44], [x + r.next() * 8 - 4, -24], [x + r.next() * 10 - 5, -4]], 1.6, Color("14221f"))
 		if r.next() < 0.72:
 			var wide := 9 + r.next() * 16
@@ -455,8 +455,8 @@ func _walls(c: PEN, r: RAND) -> void:
 			c.poly([[x - wide, -48], [x - wide * 0.5, -48 + long * 0.7], [x, -48 + long], [x + wide * 0.6, -48 + long * 0.6], [x + wide, -48]], Color("2c5535"))
 			c.poly([[x - wide * 0.8, -48], [x - wide * 0.4, -50 + long * 0.55], [x, -50 + long * 0.8], [x + wide * 0.5, -50 + long * 0.45], [x + wide * 0.8, -48]], Color("4f8a4a"))
 	for side in 4:
-		for i in 44:
-			var along := i * (size + 60) / 43 - 30
+		for i in 61:
+			var along := i * (size + 60) / 60 - 30
 			var out := 15 + r.next() * 12
 			var s := 20 + r.next() * 12
 			var p: Vector2 = [Vector2(along, -50 - out), Vector2(along, size + out), Vector2(-out, along), Vector2(size + out, along)][side]
@@ -472,10 +472,10 @@ func _walls(c: PEN, r: RAND) -> void:
 func _mushrooms() -> Array:
 	var r := RAND.new(20)
 	var out := []
-	for i in 22:
+	for i in 31:
 		var along := 30 + r.next() * (DUNGEON.SIZE - 60)
 		out.append([Vector2(along, 14 + r.next() * 8) if i % 3 == 0 else Vector2(16 + r.next() * 10, along) if i % 3 == 1 else Vector2(DUNGEON.SIZE - 16 - r.next() * 10, along), 0.8 + r.next() * 0.6])
-	for i in 12:
+	for i in 22:
 		out.append([Vector2(60 + r.next() * (DUNGEON.SIZE - 120), 60 + r.next() * (DUNGEON.SIZE - 120)), 0.6 + r.next() * 0.3])
 	return out
 

@@ -1,6 +1,7 @@
 extends RefCounted
 ## The birdhouse, and the birds in your party that fly out from it to look for sticks and seeds. No drawing.
 
+const FORMS := preload("res://game/forms.gd")
 const KINDLE := preload("res://game/kindle.gd")
 const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
@@ -114,7 +115,7 @@ func _forest() -> Vector2:
 
 
 func _unload(dex: int, camp: CAMP) -> String:
-	var name: String = LURE.NAMES[dex]
+	var name: String = FORMS.name_of(dex)
 	var roll := dice.randf()
 	for find: Array in FINDS:
 		roll -= find[1]

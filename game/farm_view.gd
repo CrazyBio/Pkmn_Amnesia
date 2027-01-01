@@ -2,6 +2,7 @@ extends Node2D
 ## Draws what farm.gd knows: the roads and channels you made, beds, trees, flowers and the Pokémon at work.
 ## This node lies on the ground; things that stand up go into the sorted layer of kindle_view.gd.
 
+const FORMS := preload("res://game/forms.gd")
 const PEN := preload("res://game/pen.gd")
 const RAND := preload("res://game/rand.gd")
 const SHEET := preload("res://game/sheet.gd")
@@ -100,8 +101,8 @@ func _refresh() -> void:
 	while _hands.size() < farm.hands.size():
 		_hands.append(world._animal(farm.hands[_hands.size()].dex))
 	for i in farm.hands.size():
-		if _hands[i].sprite.id != farm.hands[i].dex:
-			_hands[i].sprite.become(farm.hands[i].dex)
+		if _hands[i].sprite.id != FORMS.of(farm.hands[i].dex):
+			_hands[i].sprite.become(FORMS.of(farm.hands[i].dex))
 
 
 ## Drawing takes time, so only what looks different is drawn again.

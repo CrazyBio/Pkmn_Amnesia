@@ -129,6 +129,12 @@ func _ready() -> void:
 		await opening()
 		check(finished == 1, "the opening ran to its end")
 		finished = 0
+	if part == "shrine":
+		main.naming.text = "Wren"
+		main.enter_hollow()
+		await at_the_shrine()
+		check(finished == 1, "the shrine ran to its end")
+		finished = 0
 	if part in ["", "world"]:
 		main.naming.text = "Wren"
 		main.enter_hollow()
@@ -251,7 +257,7 @@ func readme() -> void:
 
 func opening() -> void:
 	await shot("0-title")
-	check(main.top._version.text == "v0.19" and main.top._version.visible, "the version is on the title: " + main.top._version.text)
+	check(main.top._version.text == "v0.20" and main.top._version.visible, "the version is on the title: " + main.top._version.text)
 	check(main.menu_items()[-1].label == "GitHub" and main.GITHUB == "https://github.com/CrazyBio/Pkmn_Amnesia", "and a button to GitHub")
 	await press(JOY_BUTTON_A)
 	check(main.state == main.Mode.PLAY, "A on the title starts the cutscene")
@@ -410,7 +416,7 @@ func dungeon() -> void:
 	await touch(Vector2(100, 60))
 	check(d.goal != null and d.goal.y < 200, "the map sends you somewhere")
 	d.goal = null
-	for wave in [2, 3, 4, 5]:
+	for wave in [2, 3, 4]:
 		d.foes.clear()
 		d.you.hp = d.you.most
 		d._came = DUNGEON.to_beat(d.wave)
@@ -418,7 +424,7 @@ func dungeon() -> void:
 		for i in 4:
 			d._lay(d.you.at + Vector2(90 + i * 8, i * 20), ["coin", "coin", "lum_seed", "oran"][i], [7, 9, 1, 1][i])
 		d._beat(d._add_foe(13, 2))
-		check(d.pause > 0 and d.stairs == null, "a moment of quiet after a wave")
+		check(d.pause > 0 and not d.resting, "a moment of quiet after a wave")
 		await wait(0.9)
 		if wave == 2:
 			await shot("94-quiet")
@@ -444,7 +450,7 @@ func dungeon() -> void:
 			d.you.at = Vector2(80, 90)
 			await wait(0.4)
 			await shot("95b-corner")
-			d.you.at = Vector2(930, 950)
+			d.you.at = Vector2(1330, 1350)
 			await wait(0.4)
 			await shot("95c-corner")
 			d.you.at = Vector2(500, 500)
@@ -471,33 +477,49 @@ func dungeon() -> void:
 			await shot("95d-move-%s" % move)
 	d.boss = {}
 	d.foes.clear()
-	d._came = 150
-	d.beaten = 149
-	d._beat(d._add_foe(13, 2))
-	check(not d.boss.is_empty(), "the boss comes")
+	d.bolts.clear()
+	d.you.at = Vector2(700, 700)
+	d.pause = 0.0
+	d.next_wave()
+	d.you.hp = d.you.most
+	await wait(1.5)
+	check(d.wave == 5 and d.boss_here() and d.boss.dex == 15, "wave 5 begins with Beedrill")
+	d.you.hp = d.you.most
 	d.boss.at = d.you.at + Vector2(130, -50)
 	d.boss.aim = 1.3
 	d.boss.way = Vector2.LEFT
 	await frames(8)
 	await shot("96-boss")
 	check(is_equal_approx(main.top._dungeon._figures[d.boss.id].sprite.scale.x, main.top._dungeon.PIXEL * 2), "twice as big as the others")
-	d._eggs = 1
-	d.dice.seed = 1
-	d.boss.hp = 0.0
-	d.you.hp = d.you.most
-
-	d._beat(d.boss)
-	await frames(14)
-	await shot("97-beaten")
-	await wait(1.2)
-	await shot("97b-loot")
-	check(d.found.get("mossy_chest", 0) == 1 and d.found.get("mossy_egg", 0) == 1, "a chest and an egg: %s" % d.found)
-	d.you.at = d.stairs
+	d._eggs = 9
+	await beat_boss_wave(d, "97")
+	check(d.found.get("mossy_chest", 0) == 1 and d.found.get("mossy_egg", 0) == 1 and d.found.get("memory_stone", 0) == 1, "a chest, an egg and a Memory Stone: %s" % d.found)
+	await press(JOY_BUTTON_A)
+	check(d.wave == 6 and not d.resting, "A goes on to wave 6")
+	for last in [[10, 71], [15, 3]]:
+		d.foes.clear()
+		d.wave = last[0] - 1
+		d.next_wave()
+		for i in 3:
+			d.you.hp = d.you.most
+			await wait(0.5)
+		check(d.boss_here() and d.boss.dex == last[1], "wave %d begins with its boss" % last[0])
+		d.boss.at = d.you.at + Vector2(120, -40)
+		d.you.hp = d.you.most
+		await frames(6)
+		await shot("96b-boss-%d" % last[0])
+		await beat_boss_wave(d, "97c-%d" % last[0])
+		if last[0] == 10:
+			d.go_on()
+	check(d.all_done() and d.found.memory_stone == 6, "six Memory Stones in a whole run: %s" % d.found)
 	d.you.hp = d.you.most * 0.3
 	await frames(4)
 	await press(JOY_BUTTON_A)
 	await wait(0.9)
-	check(main.state == main.Mode.HOLLOW and main.town.wins == 1 and main.market.coins >= 16 and main.camp.count("mossy_egg") == 1, "the stairs take you home with everything")
+	check(main.state == main.Mode.HOLLOW and main.town.wins == 3 and main.market.coins >= 16 and main.camp.count("mossy_egg") >= 1 and main.camp.count("memory_stone") == 6, "A takes you home with everything")
+	main._said_for = 0.0
+	await frames(3)
+	check(main.caption().contains("Evolution Shrine"), "and it tells of the shrine: " + main.caption())
 	check(main.growth.of(7).level >= 12 and main.growth.of(7).hp < 0.5, "and it is as tired as it was: %s" % main.growth.of(7))
 	main.mode_time = 5.0
 	main.top._hollow.here_for = 9.0
@@ -517,6 +539,7 @@ func dungeon() -> void:
 	main.dungeon.coins = 30
 	var coins: int = main.market.coins
 	var lum: int = main.camp.count("lum")
+	main.dungeon.bosses = 1
 	main.dungeon.you.hp = 0.1
 	main.dungeon.you.at = Vector2(500, 500)
 	var foe: Dictionary = main.dungeon._add_foe(13, 40)
@@ -525,7 +548,7 @@ func dungeon() -> void:
 	await wait(1.2)
 	await shot("99-falls")
 	await wait(3.5)
-	check(main.state == main.Mode.HOLLOW and main.camp.count("lum") == lum + 9 and main.market.coins == coins + 30 and main.growth.of(4).hp < 0.05 and main.town.wins == 1, "when it falls you keep what it found")
+	check(main.state == main.Mode.HOLLOW and main.camp.count("lum") == lum + 9 and main.market.coins == coins + 30 and main.growth.of(4).hp < 0.05 and main.town.wins == 4, "when it falls you keep what it found, and who it beat")
 	await market_and_nursery()
 	finished += 1
 
@@ -738,6 +761,102 @@ func bugs_and_spinda() -> void:
 	main.finish_saving()
 	var saved: Dictionary = main.SAVE.read(main.save_path)
 	check("loom" in saved.town.built and saved.has("loom") and saved.growth["7"].has("moves"), "and it is saved")
+
+
+## The last of a boss and its wave, until you can choose.
+func beat_boss_wave(d: RefCounted, name: String) -> void:
+	d.foes = [d.boss] as Array[Dictionary]
+	d._came = 999
+	d.beaten = 999
+	d.boss.hp = 0.0
+	d.you.hp = d.you.most
+	d._beat(d.boss)
+	check(d.resting, "the wave is over with its boss")
+	await frames(14)
+	await shot(name + "-beaten")
+	await wait(1.9)
+	await shot(name + "-choose")
+	check(d.can_choose(), "now you choose")
+
+
+## The Evolution Shrine: you build it, and Squirtle evolves.
+func at_the_shrine() -> void:
+	const KINDLE := preload("res://game/kindle.gd")
+	main.mine.open = true
+	main.save.friends = [7, 133, 4, 327, 16, 147]
+	main.growth.of(7).level = 30
+	main.growth.of(4).level = 12
+	main.mode_time = 5.0
+	main.top._hollow.here_for = 9.0
+	main.camp.bag = {"stone": 40, "flower": 2}
+	check("shrine" not in main._to_build(), "no shrine before you beat a boss")
+	main.town.wins = 1
+	await stand(KINDLE.CENTRE + Vector2(20, 60))
+	await build("shrine")
+	var place := Vector2.ZERO
+	for i in 400: # the first free place, going round the fire
+		place = KINDLE.CENTRE + Vector2.from_angle(i * 0.7) * (150 + i)
+		if main.LAYOUT.why_not("shrine", place, main.farm) == "":
+			break
+	await put(place)
+	check("shrine" in main.town.built and main.camp.count("stone") == 0, "the shrine stands")
+	await stand(KINDLE.spot("shrine") + Vector2(8, 34))
+	main.sky.hours = 9.0
+	say_over()
+	await wait(0.4)
+	await shot("140-shrine")
+	check(main.doings()[0].label == "Evolution Shrine", "got %s" % main.doings()[0].label)
+	await press(JOY_BUTTON_A)
+	check(main.menu_box.open == "shrine" and 327 not in main.menu_entries(), "everyone who can evolve is there")
+	main.menu_box.cursor = main.menu_entries().find(133)
+	main.board.hearts[133] = 1
+	await shot("141-who")
+	await press(JOY_BUTTON_A)
+	check(main.menu_entries().size() == 7, "Eevee has seven ways")
+	await wait(0.2)
+	await shot("142-eevee")
+	await press(JOY_BUTTON_A)
+	check(main.state == main.Mode.HOLLOW and main.menu_box.note.contains("hearts"), "not yet: " + main.menu_box.note)
+	await press(JOY_BUTTON_B)
+	main.menu_box.cursor = main.menu_entries().find(7)
+	await press(JOY_BUTTON_A)
+	await wait(0.2)
+	await shot("143-squirtle")
+	await press(JOY_BUTTON_A)
+	check(main.state == main.Mode.HOLLOW and main.menu_box.note.contains("Memory Stone"), "it takes a stone: " + main.menu_box.note)
+	main.camp.add("memory_stone", 1)
+	await press(JOY_BUTTON_A)
+	check(main.state == main.Mode.EVOLVE and main.camp.count("memory_stone") == 0, "and then it begins")
+	for one: Array in [[1.6, "stone"], [3.2, "stream"], [6.6, "change"], [8.15, "burst"], [9.0, "rays"], [10.9, "there"]]:
+		while main.evolving.t < one[0]:
+			await frames(1)
+		await shot("144-%s" % one[1])
+	await press(JOY_BUTTON_A)
+	await wait(1.2)
+	check(main.state == main.Mode.HOLLOW and main.FORMS.name_of(7) == "Wartortle" and main.growth.of(7).level == 30, "a button takes you back: " + main.caption())
+	say_over()
+	main.open_party()
+	main.menu_box.cursor = main.menu_entries().find(7)
+	await wait(0.2)
+	await shot("145-party")
+	main.menu_box.close()
+	main.open_dex()
+	main.menu_box.cursor = main.menu_entries().find(9)
+	main.menu_box.keep_in(main.menu_entries().size())
+	await wait(0.2)
+	await shot("146-dex")
+	main.menu_box.close()
+	main.keep()
+	main.finish_saving()
+	check(main.SAVE.read(main.save_path).growth["7"].form == 8, "and it is saved")
+	main.growth.of(7).hp = 1.0
+	main.enter_dungeon(7)
+	await wait(1.0)
+	check(main.dungeon.you.dex == 8 and main.top._dungeon._figures[main.dungeon.you.id].sprite.id == 8, "Wartortle goes into the cave")
+	await shot("147-in-the-cave")
+	main.dungeon.go_home()
+	await frames(4)
+	finished += 1
 
 
 ## Runs the rules on by a number of seconds without waiting for them.

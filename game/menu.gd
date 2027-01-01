@@ -2,6 +2,7 @@ extends RefCounted
 ## The overlays on the bottom screen: what is in them, where it is and how the D-pad moves. Wherever you choose a Pokémon
 ## you can filter and sort (owner, 0.19.0). No drawing.
 
+const FORMS := preload("res://game/forms.gd")
 const BOOK := preload("res://game/book.gd")
 const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
@@ -26,7 +27,7 @@ const ROWS := 2
 const DEX_COLUMNS := 7 # the Pokédex has smaller pictures
 const DEX_ROWS := 3
 
-var open := "" # "", "bag", "craft", "party" (your Pokémon), "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "market", "nursery", "loom", "spinda", "team" (who goes into the dungeon), "keys" (attacks on buttons), "dex" or "book"
+var open := "" # "", "bag", "craft", "party" (your Pokémon), "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "market", "nursery", "loom", "spinda", "shrine", "team" (who goes into the dungeon), "keys" (attacks on buttons), "dex" or "book"
 var plot := -1 # the bed or tree hole you are choosing a seed for
 var bowl := -1 # the bowl you are choosing food for
 var tab := 0
@@ -78,7 +79,7 @@ func back() -> bool:
 		open = came_from
 		go_on(who if came_from == "market" else 0)
 		return true
-	if open not in ["market", "spinda"] or who == 0:
+	if open not in ["market", "spinda", "shrine"] or who == 0:
 		return false
 	go_on(who if learns != "" else 0)
 	return true
@@ -89,9 +90,9 @@ func picks() -> bool:
 	return open in ["party", "mine", "team", "loom"] or choosing_who() or (open == "house" and tab == 0) or (open == "station" and tab == 3) or (open == "nursery" and tab > 0)
 
 
-## At Meowth's and Spinda's you say first which Pokémon it is for.
+## At Meowth's, Spinda's and the shrine you say first which Pokémon it is for.
 func choosing_who() -> bool:
-	return open in ["market", "spinda"] and who == 0
+	return open in ["market", "spinda", "shrine"] and who == 0
 
 
 static func generation(dex: int) -> int:
@@ -103,7 +104,7 @@ static func generation(dex: int) -> int:
 
 ## The ones that pass the filters, in the order you chose. `levels` and `hearts` go by number.
 func arrange(all: Array, levels: Dictionary, hearts: Dictionary) -> Array:
-	var out := all.filter(func(dex: int) -> bool: return (gen == 0 or generation(dex) == gen) and (type == "" or type in FACTS.POKEMON[dex].types))
+	var out := all.filter(func(dex: int) -> bool: return (gen == 0 or generation(FORMS.of(dex)) == gen) and (type == "" or type in FACTS.POKEMON[FORMS.of(dex)].types))
 	var worth := func(dex: int) -> int: return levels.get(dex, 1) if sort == "level" else hearts.get(dex, 0) if sort == "hearts" else 0
 	if sort != "":
 		out.sort_custom(func(a: int, b: int) -> bool: return worth.call(a) > worth.call(b) if worth.call(a) != worth.call(b) else a < b)
@@ -114,10 +115,10 @@ func arrange(all: Array, levels: Dictionary, hearts: Dictionary) -> Array:
 func turn_chip(which: int, owned: Array) -> void:
 	match CHIPS[which]:
 		"gen":
-			var has := [0] + range(1, 6).filter(func(n: int) -> bool: return owned.any(func(dex: int) -> bool: return generation(dex) == n))
+			var has := [0] + range(1, 6).filter(func(n: int) -> bool: return owned.any(func(dex: int) -> bool: return generation(FORMS.of(dex)) == n))
 			gen = has[(has.find(gen) + 1) % has.size()]
 		"type":
-			var has := [""] + TYPES.filter(func(one: String) -> bool: return owned.any(func(dex: int) -> bool: return one in FACTS.POKEMON[dex].types))
+			var has := [""] + TYPES.filter(func(one: String) -> bool: return owned.any(func(dex: int) -> bool: return one in FACTS.POKEMON[FORMS.of(dex)].types))
 			type = has[(has.find(type) + 1) % has.size()]
 		"sort":
 			sort = SORTS[(SORTS.find(sort) + 1) % SORTS.size()]
@@ -139,7 +140,7 @@ func tabs() -> Array:
 	if plot >= 0 or bowl >= 0:
 		return [] # only what can go in there
 	match open:
-		"party", "mine", "board", "pot", "dex", "market", "team", "loom", "spinda", "craft", "keys":
+		"party", "mine", "board", "pot", "dex", "market", "team", "loom", "spinda", "shrine", "craft", "keys":
 			return []
 		"nursery":
 			return ["Eggs", "Beds", "Helpers"]

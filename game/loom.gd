@@ -2,6 +2,7 @@ extends RefCounted
 ## Bug's Loom: a little ranch where your bug Pokémon live and spin. Each of them drops some string every minute, which
 ## goes into a basket until you take it. No drawing.
 
+const FORMS := preload("res://game/forms.gd")
 const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
 const FACTS := preload("res://game/facts.gd")
@@ -48,7 +49,7 @@ static func eligible(party: Array) -> Array:
 func assign(which: int, party: Array) -> Array:
 	if which < hands.size():
 		party.append(hands[which].dex)
-		var name: String = LURE.NAMES[hands[which].dex]
+		var name: String = FORMS.name_of(hands[which].dex)
 		hands.remove_at(which)
 		return [true, name + " is back in your party."]
 	if hands.size() >= ROOM:
@@ -56,7 +57,7 @@ func assign(which: int, party: Array) -> Array:
 	var dex: int = eligible(party)[which - hands.size()]
 	party.erase(dex)
 	hands.append({"dex": dex, "time": 0.0})
-	return [true, LURE.NAMES[dex] + " spins string for you now."]
+	return [true, FORMS.name_of(dex) + " spins string for you now."]
 
 
 ## One moment of spinning. Returns how much string fell into the basket.

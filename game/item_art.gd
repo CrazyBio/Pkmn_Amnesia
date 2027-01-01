@@ -526,6 +526,28 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 			egg(c, 0, 14, 1.0, tones)
 		"mossy_chest":
 			chest(c, 0, 13)
+		"memory_stone": # a moon in a cut stone
+			c.glow(0, 0, 17, Color("9fd8ff"), 0.35)
+			for s: Array in [[1.0, INK], [0.87, Color("4a86c4")]]:
+				c.convex([[0, -15], [10, -9], [13, 2], [6, 13], [-6, 13], [-13, 2], [-10, -9]].map(func(p: Array) -> Vector2: return Vector2(p[0], p[1]) * s[0]), s[1])
+			c.convex([[0, -13], [-8.7, -7.8], [-5, -4], [0, -6]], Color("dff4ff"))
+			c.convex([[-8.7, -7.8], [-11.3, 1.7], [-7, 2], [-5, -4]], Color("a8dcf8"))
+			c.convex([[-11.3, 1.7], [-5.2, 11.3], [-3.4, 7], [-7, 2]], Color("6fb0e2"))
+			c.convex([[5.2, 11.3], [11.3, 1.7], [7, 2], [3.4, 7]], Color("356aa4"))
+			c.ellipse(0, 0.6, 5.6, 6.2, Color("8fcaf2"))
+			c.ellipse(-0.4, 0.6, 4.2, 4.6, Color("fdf6d8"))
+			c.ellipse(1.6, -0.4, 3.4, 3.8, Color("8fcaf2"))
+		"shrine":
+			c.ellipse(0, 13, 16, 4.4, INK)
+			c.ellipse(0, 12.4, 14.6, 3.2, Color("8fa3a6"))
+			c.ellipse(0, -1, 8, 8, Color("9fd8ff66"))
+			c.ring(0, -1, 10.4, 6.6, INK)
+			c.ring(0, -1, 10.4, 4.2, Color("a3b6b8"))
+			for i in 8:
+				var out := Vector2.from_angle(i * TAU / 8 + 0.2)
+				c.line([Vector2(0, -1) + out * 8.6, Vector2(0, -1) + out * 12.2], 0.9, INK)
+			c.convex([[0, -18], [4, -13.4], [0, -9], [-4, -13.4]], INK)
+			c.convex([[0, -16.4], [2.8, -13.4], [0, -10.4], [-2.8, -13.4]], Color("bfe6ff"))
 		"up_hp":
 			heart(c, 0, 1, 15, INK)
 			heart(c, 0, 1, 13, Color("e0524a"))

@@ -2,6 +2,7 @@ extends RefCounted
 ## The attacks of your Pokémon, and Spinda's shop, where one remembers an attack that it could have learned by now. Until
 ## you have been there, a Pokémon knows the last four it learned. After that it knows what you chose. No drawing.
 
+const FORMS := preload("res://game/forms.gd")
 const FACTS := preload("res://game/facts.gd")
 
 const SLOTS := 4
@@ -24,9 +25,19 @@ static func usual(dex: int, level: int) -> Array:
 	return all.slice(-SLOTS) if not all.is_empty() else ["tackle"]
 
 
+## The same for one of yours, with what it learned before it evolved.
+static func has_learned(dex: int, level: int) -> Array:
+	var out := []
+	for form: int in FORMS.line(dex, FORMS.of(dex)):
+		for move: String in learned(form, level):
+			out.erase(move)
+			out.append(move)
+	return out
+
+
 ## What it knows now. `g` is what growth.gd keeps of it.
 static func known(dex: int, g: Dictionary) -> Array:
-	return g.moves.duplicate() if not g.get("moves", []).is_empty() else usual(dex, g.level)
+	return g.moves.duplicate() if not g.get("moves", []).is_empty() else usual(FORMS.of(dex), g.level)
 
 
 ## Which attack is on which button, in the order of BUTTONS, "" for none. What you never put anywhere takes what is free.
@@ -55,7 +66,7 @@ static func swap(dex: int, g: Dictionary, a: int, b: int) -> void:
 ## What it could know but doesn't, newest first.
 static func could(dex: int, g: Dictionary) -> Array:
 	var has := known(dex, g)
-	var out := learned(dex, g.level).filter(func(move: String) -> bool: return move not in has)
+	var out := has_learned(dex, g.level).filter(func(move: String) -> bool: return move not in has)
 	out.reverse()
 	return out
 
@@ -63,7 +74,7 @@ static func could(dex: int, g: Dictionary) -> Array:
 static func price(dex: int, g: Dictionary, move: String) -> int:
 	if g.get("moves", []).is_empty():
 		return PRICE
-	return PRICE if move in learned(dex, g.get("moves_at", 1)) else 0
+	return PRICE if move in has_learned(dex, g.get("moves_at", 1)) else 0
 
 
 ## Puts an attack in the place of another one, or in a free place when `forgets` is "".
@@ -83,7 +94,7 @@ static func teach(dex: int, g: Dictionary, move: String, forgets := "") -> void:
 static func sound(dex: int, level: int, saved: Variant) -> Array:
 	if saved is not Array or not FACTS.POKEMON.has(dex):
 		return []
-	var can := learned(dex, level) + ["tackle"]
+	var can := has_learned(dex, level) + ["tackle"]
 	return saved.filter(func(move: Variant) -> bool: return move in can).slice(0, SLOTS)
 
 

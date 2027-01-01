@@ -45,7 +45,7 @@ func _process(delta: float) -> void:
 
 
 ## Everything you can do now: [{key, label, call, on, item, amount, type, rest}]. First A, B, X and Y, then the others.
-## On the stairs A is the way home.
+## After a boss A goes on and B goes home.
 func buttons() -> Array:
 	var d: DUNGEON = game.dungeon
 	var berry := d.berry(game.camp)
@@ -57,12 +57,19 @@ func buttons() -> Array:
 		if move != "":
 			one.merge({"label": MOVES.name_of(move), "on": d.rests[i] <= 0, "type": DUNGEON.FACTS.MOVES[move][1], "rest": d.rests[i] / d.rest_of(move)}, true)
 		out.append(one)
-	if d.on_stairs():
-		out[0] = {"key": "A", "label": "Go home", "call": game.delve_down, "on": true, "way": true}
+	if d.resting:
+		var home := {"label": "Go home", "call": game.delve_down, "on": d.can_choose(), "way": true}
+		for i in 4:
+			out[i] = {"key": MOVES.BUTTONS[i], "label": "", "call": func() -> void: pass, "on": false}
+		if d.all_done():
+			out[0].merge(home, true)
+		else:
+			out[0].merge({"label": "Go on", "call": game.delve_on, "on": d.can_choose(), "way": true}, true)
+			out[1].merge(home, true)
 	out.append_array([
 		{"key": "L1", "label": "Eat", "call": game.delve.bind("eat"), "on": hurt, "item": berry if berry != "" else "oran"},
 		{"key": "R1", "label": "Heal", "call": game.delve.bind("feast"), "on": hurt, "item": "ration"},
-		{"key": "Select", "label": "Sure?" if game.leaving() and not d.on_stairs() else "Home", "call": game.delve_home, "on": true},
+		{"key": "Select", "label": "Sure?" if game.leaving() and not d.resting else "Home", "call": game.delve_home, "on": true},
 	])
 	for one: Dictionary in out.slice(4, 6):
 		one.amount = d.stock(one.item, game.camp)
@@ -100,14 +107,14 @@ func _draw() -> void:
 		return
 	var d: DUNGEON = game.dungeon
 	var you: Dictionary = d.you
-	var g: Dictionary = game.growth.of(you.dex)
+	var g: Dictionary = game.growth.of(you.who)
 	_pen.clear()
 	_pen.rect(0, 0, 412, 360, Color("0d1615"))
 	_map(d)
 	_pen.round_rect(Rect2(SIDE, 33, WIDE, 104), 7, Color("1b2926"))
 	var left: float = you.hp / you.most
 	_bar(Rect2(SIDE + 62, 64, 132, 12), left, Color("7fdc6a") if left > 0.5 else Color("ffc14a") if left > 0.25 else Color("e0524a"))
-	_bar(Rect2(SIDE + 62, 97, 132, 8), game.growth.progress(you.dex), Color("6fc4ee"))
+	_bar(Rect2(SIDE + 62, 97, 132, 8), game.growth.progress(you.who), Color("6fc4ee"))
 	var things: Array = d.found.keys()
 	ART.stamp(_pen, "coin", SIDE + 14, 173)
 	for i in mini(things.size(), 4):
@@ -127,7 +134,7 @@ func _draw() -> void:
 				_pen.round_rect(Rect2(where.position.x + 6, where.end.y - 8, where.size.x - 12, 4), 2, Color("0a1110"))
 				_pen.round_rect(Rect2(where.position.x + 6, where.end.y - 8, maxf((where.size.x - 12) * k, 4), 4), 2, color)
 		else:
-			_pen.round_rect(where, 7, EMBER if all[i].has("way") else BUTTON if all[i].on else Color("172220"))
+			_pen.round_rect(where, 7, EMBER if all[i].has("way") and all[i].on else BUTTON if all[i].on else Color("172220"))
 		_pen.round_rect(_key(where, all[i]), 9, Color("0d1a18"))
 		if all[i].has("item"):
 			_pen.save()
@@ -153,6 +160,8 @@ func _draw() -> void:
 	_text(str(d.coins), Rect2(SIDE + 28, 162, 40, 22), 17, Color("ffdf8f"), BOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	for i in mini(things.size(), 4):
 		_text("x%d" % d.found[things[i]], Rect2(SIDE + 56 + i * 36, 184, 36, 16), 13, BONE, BOLD)
+	if things.size() > 4:
+		_text("and %d more" % (things.size() - 4), Rect2(SIDE + 104, 141, 100, 18), 14, MOSS, FONT, HORIZONTAL_ALIGNMENT_RIGHT)
 	_text("+%d exp%s" % [d.points, "" if d.levels == 0 else ", %d level%s" % [d.levels, "" if d.levels == 1 else "s"]], Rect2(SIDE, 198, WIDE, 18), 14, MOSS, FONT, HORIZONTAL_ALIGNMENT_LEFT)
 	_text(_goal(d), Rect2(12, 220, 390, 24), 18, Color("ffcf8f"), BOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	for i in all.size():
@@ -175,13 +184,15 @@ func _draw() -> void:
 
 
 func _goal(d: DUNGEON) -> String:
-	if d.stairs != null:
-		return "You beat the boss. The stairs lead home."
-	if not d.boss.is_empty():
-		return "Beat the boss. Step aside when it stands still."
+	if d.all_done():
+		return "You beat every wave. Time to go home."
+	if d.resting:
+		return "Go on to wave %d, with %d Pokémon, or go home?" % [d.wave + 1, DUNGEON.to_beat(d.wave + 1)]
+	if d.boss_here():
+		return "Step aside when the boss stands still. %d others left." % d.left_to_beat()
 	if d.pause > 0:
-		return "Wave %d begins in %d s, with %d Pokémon." % [d.wave + 1, ceili(d.pause), DUNGEON.to_beat(d.wave + 1)]
-	return "%d more to beat%s." % [d.left_to_beat(), ", then the boss comes" if d.wave == DUNGEON.WAVES else " in this wave"]
+		return "%s begins in %d s." % ["Wave %d, with a boss," % (d.wave + 1) if DUNGEON.BOSSES.has(d.wave + 1) else "Wave %d, with %d Pokémon," % [d.wave + 1, DUNGEON.to_beat(d.wave + 1)], ceili(d.pause)]
+	return "%d more to beat in this wave." % d.left_to_beat()
 
 
 static func _key(where: Rect2, button: Dictionary) -> Rect2:
@@ -193,11 +204,6 @@ static func _key(where: Rect2, button: Dictionary) -> Rect2:
 func _map(d: DUNGEON) -> void:
 	_pen.round_rect(MAP.grow(3), 7, Color("070c0c"))
 	_pen.round_rect(MAP, 5, Color("2c473b"))
-	if d.stairs != null:
-		var p: Vector2 = MAP.position + d.stairs / DUNGEON.SIZE * MAP.size
-		_pen.ring(p.x, p.y, 9 + sin(game.now * 5) * 1.5, 2, Color("ffcf8f"))
-		for i in 3:
-			_pen.rect(p.x - 5 + i * 1.6, p.y + 3 - i * 3.4, 10 - i * 3.2, 2.8, Color("ffcf8f"))
 	for drop in d.drops:
 		_dot(drop.at, 1.6 if drop.item == "coin" else 2.6, Color("ffdf8f") if drop.item == "coin" else Color("9be3e0"))
 	for foe in d.foes:

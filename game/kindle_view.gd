@@ -1,6 +1,7 @@
 extends Node2D
 ## Top screen in Kindle Hollow: the world from above, sorted by depth, under a dark that the fire pushes back.
 
+const FORMS := preload("res://game/forms.gd")
 const PEN := preload("res://game/pen.gd")
 const RAND := preload("res://game/rand.gd")
 const FIG := preload("res://game/figures.gd")
@@ -45,7 +46,7 @@ const YOU := 0.95 # your size
 const PIXEL := 5 / 3.0 # base pixels per sprite pixel: five of the Thor's, so they stay square
 const TUFT := Vector2(9, 8) # room per tuft of grass
 const PATCH := 6.0 # grass is cleared in squares of this size
-const TALL := {"home": [72.0, 125.0], "house": [72.0, 131.0], "board": [36.0, 79.0], "pot": [38.0, 66.0], "market": [44.0, 84.0], "nursery": [72.0, 108.0], "loom": [66.0, 104.0], "spinda": [46.0, 92.0]} # see-through while you are behind it: [half the width, height]
+const TALL := {"home": [72.0, 125.0], "house": [72.0, 131.0], "board": [36.0, 79.0], "pot": [38.0, 66.0], "market": [44.0, 84.0], "nursery": [72.0, 108.0], "loom": [66.0, 104.0], "spinda": [46.0, 92.0], "shrine": [54.0, 112.0]} # see-through while you are behind it: [half the width, height]
 const BAND := 12.0 # grass is sorted with the rest in strips this high
 const CHUNK := 360.0 # and this wide, so that what is off screen is skipped
 const TREE_KINDS := 6
@@ -297,6 +298,8 @@ func step(delta: float, clock: float) -> void:
 	_view = TRAINER.view_for(hollow.heading, _view)
 	_player.position = hollow.at
 	var doing := "Walk" if friend.moving else ("Eat" if friend.phase == FRIEND.Phase.EATING else "Idle")
+	if _friend.sprite.id != FORMS.of(FRIEND.EEVEE):
+		_friend.sprite.become(FORMS.of(FRIEND.EEVEE))
 	_pose(_friend, friend.at, friend.heading, doing, friend.shown(), delta)
 	_berries.visible = friend.berries != null
 	if friend.berries != null:
@@ -314,8 +317,8 @@ func step(delta: float, clock: float) -> void:
 		if not _flock[i].node.visible:
 			continue
 		var b := birds.flock[i]
-		if _flock[i].sprite.id != b.dex:
-			_flock[i].sprite.become(b.dex)
+		if _flock[i].sprite.id != FORMS.of(b.dex):
+			_flock[i].sprite.become(FORMS.of(b.dex))
 			_flock[i].was = b.at
 		var flying: bool = b.phase in [BIRDS.Phase.LEAVING, BIRDS.Phase.RETURNING]
 		_pose(_flock[i], b.at, b.heading, "Walk" if flying else "Idle", BIRDS.shown(b), delta)
@@ -394,8 +397,8 @@ func step(delta: float, clock: float) -> void:
 	_steam.visible = "pot" in town.built and (camp.searching == "cook" or town.cooking())
 	_cook.node.visible = town.cook > 0 and KINDLE.spots.has("pot")
 	if _cook.node.visible:
-		if _cook.sprite.id != town.cook:
-			_cook.sprite.become(town.cook)
+		if _cook.sprite.id != FORMS.of(town.cook):
+			_cook.sprite.become(FORMS.of(town.cook))
 		var hop := absf(sin(now * 5)) * 3 if town.cooking() else 0.0
 		_pose(_cook, KINDLE.spots.pot + Vector2(-50, 4), Vector2(1, -0.4) if town.cooking() else Vector2.DOWN, "Idle", 1.0, delta)
 		_cook.sprite.position.y = -hop
@@ -425,8 +428,8 @@ func _inside(animal: Dictionary, dex: int, at: Vector2, lifted: float, heading: 
 	animal.node.visible = dex > 0
 	if dex <= 0:
 		return
-	if animal.sprite.id != dex:
-		animal.sprite.become(dex)
+	if animal.sprite.id != FORMS.of(dex):
+		animal.sprite.become(FORMS.of(dex))
 	_pose(animal, at, heading, "Idle", 1.0, delta)
 	animal.sprite.position.y = -lifted
 	animal.shadow.position.y = -lifted
@@ -940,8 +943,8 @@ func _mining(delta: float) -> void:
 		if not _miners[i].node.visible:
 			continue
 		var h := mine.hands[i]
-		if _miners[i].sprite.id != h.dex:
-			_miners[i].sprite.become(h.dex)
+		if _miners[i].sprite.id != FORMS.of(h.dex):
+			_miners[i].sprite.become(FORMS.of(h.dex))
 			_miners[i].was = MINE.place(i)
 		var beat := fposmod(now * 0.9 + i * 0.37, 1.0)
 		var lunge := sin(clampf(beat / 0.35, 0, 1) * PI)

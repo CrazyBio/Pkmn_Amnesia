@@ -2,6 +2,7 @@ extends RefCounted
 ## The level of each of your Pokémon, and how well it feels. Everyone starts at level 1; fighting in dungeons gives
 ## experience. What it loses there it gets back slowly at home, and quickly in the nursery. No drawing.
 
+const FORMS := preload("res://game/forms.gd")
 const SKY := preload("res://game/sky.gd")
 const MOVES := preload("res://game/moves.gd")
 
@@ -9,13 +10,18 @@ const MOST := 100
 const SLOW := 24 * SKY.HOUR # seconds from nothing to completely well, at home
 const LEAST := 0.2 # it has to feel at least this well to go into a dungeon
 
-var all := {} # Pokémon -> {level, points (since the last level), hp (0 to 1)}, and {moves, moves_at} after Spinda's shop
+var all := {} # Pokémon -> {level, points (since the last level), hp (0 to 1)}, {moves, moves_at} after Spinda's shop. What
+# it evolved into is in forms.gd
 
 
 func load_from(save: Dictionary) -> void:
 	all = {}
+	FORMS.now = {}
 	for dex: String in save.growth:
 		var g: Dictionary = save.growth[dex]
+		var form := int(g.get("form", 0))
+		if form > 0 and FORMS.line(int(dex), form).size() > 1:
+			FORMS.now[int(dex)] = form
 		all[int(dex)] = {"level": clampi(int(g.get("level", 1)), 1, MOST), "points": maxi(int(g.get("points", 0)), 0), "hp": clampf(float(g.get("hp", 1)), 0, 1)}
 		var chosen := MOVES.sound(int(dex), all[int(dex)].level, g.get("moves"))
 		if not chosen.is_empty():
@@ -28,6 +34,8 @@ func store_in(save: Dictionary) -> void:
 	save.growth = {}
 	for dex: int in all:
 		save.growth[str(dex)] = {"level": all[dex].level, "points": all[dex].points, "hp": snappedf(all[dex].hp, 0.001)}
+		if FORMS.now.has(dex):
+			save.growth[str(dex)].form = FORMS.now[dex]
 		if all[dex].has("moves"):
 			save.growth[str(dex)].merge({"moves": all[dex].moves.duplicate(), "moves_at": all[dex].moves_at})
 		if all[dex].has("keys"):
@@ -64,6 +72,12 @@ func gain(dex: int, amount: int) -> int:
 func progress(dex: int) -> float:
 	var g := of(dex)
 	return 1.0 if g.level >= MOST else float(g.points) / needed(g.level + 1)
+
+
+## One of yours evolves. It keeps its level and how it feels.
+func evolve(dex: int, to: int) -> void:
+	of(dex)
+	FORMS.now[dex] = to
 
 
 func can_go(dex: int) -> bool:

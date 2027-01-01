@@ -3,6 +3,7 @@ extends RefCounted
 ## later. Also the cooking station, where a fire Pokémon cooks by itself, and what a meal does for the ones at work.
 ## No drawing.
 
+const FORMS := preload("res://game/forms.gd")
 const KINDLE := preload("res://game/kindle.gd")
 const CAMP := preload("res://game/camp.gd")
 const FARM := preload("res://game/farm.gd")
@@ -14,7 +15,8 @@ const LOOM := preload("res://game/loom.gd")
 const MEOWTH := 52
 const HAPPINY := 440
 const SPINDA := 327
-## `with` is who has to live with you before you can build it, or "bug" for any bug Pokémon.
+## `with` is who has to live with you before you can build it, or "bug" for any bug Pokémon. `after` is how many bosses you
+## have to beat first.
 const BUILDINGS := {
 	"board": {"name": "Notice board", "reach": 46.0, "label": "Read the board", "cost": {"plank": 6, "stick": 4},
 		"text": "Every morning your Pokémon ask for something on it.", "stands": "The notice board stands. Every morning there are new notes on it."},
@@ -28,6 +30,8 @@ const BUILDINGS := {
 		"text": "Your bugs live there and spin string.", "stands": "Bug's Loom stands. Send your bugs there, and they spin string."},
 	"spinda": {"name": "Spinda's Moves", "reach": 56.0, "label": "Spinda's Moves", "cost": {"plank": 12, "stone": 10}, "with": SPINDA,
 		"text": "Spinda helps a Pokémon remember an attack.", "stands": "Spinda's shop is open. It helps a Pokémon remember an attack."},
+	"shrine": {"name": "Evolution Shrine", "reach": 58.0, "label": "Evolution Shrine", "cost": {"stone": 40, "flower": 2}, "after": 1,
+		"text": "With a Memory Stone a Pokémon evolves there.", "stands": "The shrine stands. Bring a Memory Stone, and a Pokémon can evolve."},
 }
 ## Better versions of what stands already. They need no place of their own.
 const WORKS := {
@@ -88,7 +92,7 @@ func store_in(save: Dictionary) -> void:
 
 
 func to_build(owned: Array) -> Array:
-	return BUILDINGS.keys().filter(func(id: String) -> bool: return id not in built and _have(BUILDINGS[id].get("with", 0), owned))
+	return BUILDINGS.keys().filter(func(id: String) -> bool: return id not in built and _have(BUILDINGS[id].get("with", 0), owned) and wins >= BUILDINGS[id].get("after", 0))
 
 
 static func _have(who: Variant, owned: Array) -> bool:
@@ -141,7 +145,7 @@ func actions(player: Vector2) -> Array:
 # --- Who comes along into the dungeon ---
 
 var went := 0 # who went in last time
-var wins := 0 # times that you beat the boss
+var wins := 0 # how many bosses you beat, all runs together
 
 
 # --- The cooking station ---
@@ -168,13 +172,13 @@ func assign(which: int, party: Array) -> Array:
 		cook = 0
 		left = 0
 		cook_time = 0.0
-		return [true, LURE.NAMES[was] + " is back in your party."]
+		return [true, FORMS.name_of(was) + " is back in your party."]
 	var dex: int = eligible(party)[which - cooks().size()]
 	party.erase(dex)
 	if cook > 0:
 		party.append(cook)
 	cook = dex
-	return [true, LURE.NAMES[dex] + " cooks for you now."]
+	return [true, FORMS.name_of(dex) + " cooks for you now."]
 
 
 ## How many of a meal the chest has enough for.
@@ -199,14 +203,14 @@ func _put(id: String, many: int) -> void:
 
 func choose(meal: String) -> Array:
 	if cooking():
-		return [false, "%s is still cooking. Stop it first." % LURE.NAMES[cook]]
+		return [false, "%s is still cooking. Stop it first." % FORMS.name_of(cook)]
 	recipe = meal
 	return [true, ""]
 
 
 func change_amount(by: int) -> Array:
 	if cooking():
-		return [false, "%s is still cooking. Stop it first." % LURE.NAMES[cook]]
+		return [false, "%s is still cooking. Stop it first." % FORMS.name_of(cook)]
 	amount = clampi(amount + by, 1, MOST_MEALS)
 	return [true, ""]
 
@@ -219,7 +223,7 @@ func start() -> Array:
 		return [false, "The chest has enough for %d. %s" % [most, CAMP.MEALS[recipe].text]]
 	left = amount
 	cook_time = 0.0
-	return [true, "%s starts cooking." % LURE.NAMES[cook]]
+	return [true, "%s starts cooking." % FORMS.name_of(cook)]
 
 
 func stop() -> Array:
@@ -234,7 +238,7 @@ func cook_on(delta: float, hearts: Dictionary) -> String:
 		return ""
 	if enough_for(recipe) < 1:
 		left = 0
-		return "%s stops cooking. The chest at the station is empty." % LURE.NAMES[cook]
+		return "%s stops cooking. The chest at the station is empty." % FORMS.name_of(cook)
 	cook_time += delta * BOARD.pace(hearts, cook, hurry())
 	if cook_time < COOK_TIME:
 		return ""
@@ -243,7 +247,7 @@ func cook_on(delta: float, hearts: Dictionary) -> String:
 		_put(part, -CAMP.MEALS[recipe].cost[part])
 	_put(recipe, CAMP.MEALS[recipe].makes)
 	left -= 1
-	return "%s is done: %s. It is in the chest at the station." % [LURE.NAMES[cook], BOARD.counted(recipe, amount)] if left == 0 else ""
+	return "%s is done: %s. It is in the chest at the station." % [FORMS.name_of(cook), BOARD.counted(recipe, amount)] if left == 0 else ""
 
 
 # --- Bread ---

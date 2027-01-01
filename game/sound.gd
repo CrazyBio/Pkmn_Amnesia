@@ -96,7 +96,7 @@ func _outside(game: Node, ease_by: float) -> void:
 func step(game: Node) -> void:
 	var playing: bool = game.state == game.Mode.PLAY
 	var key: String = game.story.key()
-	var quiet: bool = game.state in [game.Mode.TITLE, game.Mode.CHECK, game.Mode.DUNGEON]
+	var quiet: bool = game.state in [game.Mode.TITLE, game.Mode.CHECK, game.Mode.DUNGEON, game.Mode.EVOLVE]
 	var lit: bool = not playing or key in ["warm", "recall"] or (key == "spark" and game.story.t > 6.6)
 	var ease_by := 1 - exp(-get_process_delta_time() * 1.8)
 	_outside(game, ease_by)

@@ -28,6 +28,7 @@ const ITEMS := {
 	"mossy_egg": {"name": "Mossy Egg", "tab": "Crafting", "text": "From the Mossy Cave. Happiny can hatch it in a nursery."},
 	"forest_egg": {"name": "Forest Egg", "tab": "Crafting", "text": "From deep in the woods. Happiny can hatch it in a nursery."},
 	"river_egg": {"name": "River Egg", "tab": "Crafting", "text": "From the reeds by the river. Happiny can hatch it in a nursery."},
+	"memory_stone": {"name": "Memory Stone", "tab": "Crafting", "text": "An evolution stone, from the boss of a dungeon. At the shrine it lets a Pokémon evolve."},
 	"mossy_chest": {"name": "Mossy Chest", "tab": "Crafting", "text": "From the boss of the Mossy Cave. It is locked, and nobody here knows how to open it yet."},
 }
 const EGG_CHANCE := 0.02 # of each search by the river and deep in the woods, as long as there is someone new to hatch

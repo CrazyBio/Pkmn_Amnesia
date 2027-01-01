@@ -1,6 +1,7 @@
 extends RefCounted
 ## The roads and channels you draw, the trees in their way, the farm, and everything that grows there. No drawing.
 
+const FORMS := preload("res://game/forms.gd")
 const KINDLE := preload("res://game/kindle.gd")
 const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
@@ -709,7 +710,7 @@ func _hire(dex: int) -> void:
 func assign(which: int, party: Array) -> Array:
 	if which < hands.size():
 		party.append(hands[which].dex)
-		var name: String = LURE.NAMES[hands[which].dex]
+		var name: String = FORMS.name_of(hands[which].dex)
 		hands.remove_at(which)
 		version += 1
 		return [true, name + " is back in your party."]
@@ -719,7 +720,7 @@ func assign(which: int, party: Array) -> Array:
 	party.erase(dex)
 	_hire(dex)
 	version += 1
-	return [true, LURE.NAMES[dex] + (" harvests for you now." if dex in LURE.GRASS else " waters for you now.")]
+	return [true, FORMS.name_of(dex) + (" harvests for you now." if dex in LURE.GRASS else " waters for you now.")]
 
 
 static func eligible(party: Array) -> Array:

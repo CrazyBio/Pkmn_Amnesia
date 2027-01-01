@@ -5,6 +5,7 @@ extends SceneTree
 
 const LURE := preload("res://game/lure.gd")
 const MORE := [11, 12, 14, 15, 44, 45, 47, 70, 71, 166, 168, 188, 189, 266, 267, 402] # who only lives in the dungeon
+const INTO := preload("res://game/evolutions.gd") # and what yours can become
 const FROM := "https://pokeapi.co/api/v2/"
 const KEEP := "user://pokeapi/"
 const AT_ONCE := 4
@@ -28,7 +29,7 @@ func _work() -> void:
 	await process_frame
 	DirAccess.make_dir_recursive_absolute(KEEP)
 	var all: Array = LURE.NAMES.keys()
-	for dex: int in MORE:
+	for dex: int in MORE + INTO.NAMES.keys():
 		if dex not in all:
 			all.append(dex)
 	all.sort()

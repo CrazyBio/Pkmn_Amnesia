@@ -20,6 +20,7 @@ var game: Node:
 		game = to
 		camp.game = to
 		delve.game = to
+		_stats.game = to
 var camp := CAMP_VIEW.new()
 var delve := DELVE_VIEW.new()
 var touches := {} # finger -> position, for the screen test
@@ -27,6 +28,7 @@ var touches := {} # finger -> position, for the screen test
 var _pen := PEN.new()
 var _behind := ColorRect.new()
 var _litter: Array[Node2D] = []
+var _stats := preload("res://game/evolve_stats.gd").new()
 var _dark_was := -1.0
 var _shade := ColorRect.new() # the fade over the dungeon
 
@@ -44,6 +46,7 @@ func _ready() -> void:
 		_litter.append(sheet)
 	add_child(camp)
 	add_child(delve)
+	add_child(_stats)
 	_shade.set_anchors_preset(PRESET_FULL_RECT)
 	_shade.mouse_filter = MOUSE_FILTER_IGNORE
 	_shade.color = Color("010303")
@@ -52,7 +55,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	_shade.visible = game.state == game.Mode.DUNGEON and game.blackout() > 0
+	_shade.visible = game.state in [game.Mode.DUNGEON, game.Mode.EVOLVE] and game.blackout() > 0
 	_shade.color.a = game.blackout()
 	var cutscene: bool = game.state in [game.Mode.PLAY, game.Mode.NAMED]
 	var alpha := HANDS.litter_alpha(game.story.key(), game.story.t) if cutscene and game.state == game.Mode.PLAY else 0.0
@@ -97,6 +100,8 @@ func tap(at: Vector2) -> void:
 			camp.tap(at)
 		game.Mode.DUNGEON:
 			delve.tap(at)
+		game.Mode.EVOLVE:
+			game.evolving.next()
 
 
 func menu_box(i: int) -> Rect2:

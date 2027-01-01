@@ -8,7 +8,7 @@ You wake in a dark forest with no memory and no one beside you. You gather wood,
 
 ![The title screen on both screens, with the logo](screenshots/title.png)
 
-**Status:** an early test version (v0.19). The intro, the campfire, the farm, your own house and the mine are playable. The cave under the mountain leads to the first dungeon, the Mossy Cave.
+**Status:** an early test version (v0.20). The intro, the campfire, the farm, your own house and the mine are playable. The cave under the mountain leads to the first dungeon, the Mossy Cave.
 
 ## Install it on your Thor
 
@@ -69,7 +69,8 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 - **Find the Pokédex** in the cave under the mountain. It shows who lives with you, and gives a hint for everyone else.
 - **Mine the mountain** in the north. Let Pansage, Pansear or Panpour mine for stones, which go into the minecart beside the rock. After 50 finds something happens to the wall.
 - **Watch for wild Pokémon.** Bug types come to berry trees, normal types to crops, Combee to flowers. Walk up to one and feed it.
-- **Enter the Mossy Cave** once the mountain is open. You send in one Pokémon and stay outside. Steer it with the stick, or point where it should go. It attacks whoever is near by itself, with its real stats, types and attacks. A, B, X and Y each use one of its attacks at full strength, L1 eats a berry, and R1 opens a Trail Bundle. Eevee, Meowth, Spinda and Happiny never go in. Grass and bug Pokémon come from all sides. There are five waves, of 50, 75, 100, 125 and 150, and each one is stronger than the last. Then comes a giant Beedrill with a chest. The attacks of fire Pokémon have their own animations. The first time you win there is always an egg, after that one time in four.
+- **Enter the Mossy Cave** once the mountain is open. You send in one Pokémon and stay outside. Steer it with the stick, or point where it should go. It attacks whoever is near by itself, with its real stats, types and attacks. A, B, X and Y each use one of its attacks at full strength, L1 eats a berry, and R1 opens a Trail Bundle. Eevee, Meowth, Spinda and Happiny never go in. Grass and bug Pokémon come from all sides, in 15 waves: 50 in the first, 25 more in each one after it, and each wave is stronger than the last. Waves 5, 10 and 15 begin with a giant boss: Beedrill, Victreebel and Venusaur. After each boss wave you choose whether to go on or go home. A boss leaves a chest and Memory Stones. The first one you ever beat also leaves an egg, after that one in four does.
+- **Evolve your Pokémon** at the Evolution Shrine. You can build it once you have beaten a boss (40 stones, 2 flower seeds). Bring a Pokémon of the right level and a Memory Stone, or two for its last form. Eevee, Meowth and Happiny need hearts in place of levels. A Pokémon keeps its level, its upgrades and everything it learned.
 - **Level up your Pokémon.** They all start at level 1 and get experience for everyone they beat. Hurt Pokémon stay hurt when they come home and get better slowly, or much faster in a nursery bed.
 - **Build Meowth's Market** once Meowth lives with you (12 planks, 10 sticks). Spend the PokéCoins from the dungeon on more health, damage, defense, speed, regeneration, experience, coins and rare items. Each upgrade is for one Pokémon.
 - **Open Spinda's Moves** once Spinda lives with you (12 planks, 10 stones). A Pokémon can learn an attack there that it knew before, for 100 PokéCoins, or one it has grown into for free.
@@ -98,7 +99,11 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 
 | The Mossy Cave | Meowth's Market and the nursery |
 | --- | --- |
-| ![Squirtle in the fifth wave of the Mossy Cave](screenshots/dungeon.png) | ![Meowth behind its stand, and Pokémon asleep in the nursery](screenshots/nursery.png) |
+| ![Squirtle in the fourth wave of the Mossy Cave](screenshots/dungeon.png) | ![Meowth behind its stand, and Pokémon asleep in the nursery](screenshots/nursery.png) |
+
+| Evolving at the shrine |
+| --- |
+| ![Squirtle has become Wartortle in front of a round stone arch](screenshots/evolving.png) |
 
 ## Found a bug?
 

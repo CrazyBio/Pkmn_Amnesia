@@ -74,6 +74,8 @@ static func _thing(c: PEN, id: String, state: Variant, look: int) -> void:
 			MODELS.market(c)
 		"spinda":
 			MODELS.spinda(c)
+		"shrine":
+			MODELS.shrine(c)
 		"nursery":
 			MODELS.nursery(c, state if state != null else [])
 		"loom":

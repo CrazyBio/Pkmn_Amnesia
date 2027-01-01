@@ -1,44 +1,62 @@
 extends RefCounted
 ## A dungeon: one of your Pokémon alone on a square floor, while wild ones come at it from all sides, in waves that get
-## bigger and stronger (owner, 0.19.0). You steer it, and it attacks by itself. After the last wave comes a boss.
+## bigger and stronger (owner, 0.19.0). You steer it, and it attacks by itself. Each fifth wave begins with a boss, and after
+## it you choose: go on, or go home (owner, 0.20.0).
 ## Types, stats and attacks are the real ones, from facts.gd. No drawing: `events` says what happened, for dungeon_view.gd.
 
+const FORMS := preload("res://game/forms.gd")
 const CAMP := preload("res://game/camp.gd")
 const GROWTH := preload("res://game/growth.gd")
 const FACTS := preload("res://game/facts.gd")
 const MOVES := preload("res://game/moves.gd")
 
 const NAME := "Mossy Cave"
-const SIZE := 1000.0 # of the square, in units
+const SIZE := 1400.0 # of the square, in units
 const EDGE := 34.0 # nobody comes closer to the wall
-const WAVES := 5 # after the last one comes the boss
+const WAVES := 15
 const TO_BEAT := 50 # Pokémon in the first wave
 const MORE := 25 # in each next one
 const PAUSE := 4.0 # seconds between two waves, in which everything that lies there comes to you
 const KEY := "mossy" # its egg and its chest are called after it
 
-const BANNED := [133, 52, 327, 440] # Eevee, Meowth, Spinda and Happiny never go in (owner, 0.19.0)
+const BANNED := FORMS.AT_HOME # Eevee, Meowth, Spinda and Happiny never go in (owner, 0.19.0)
 
 const NAMES := {
 	10: "Caterpie", 11: "Metapod", 12: "Butterfree", 13: "Weedle", 14: "Kakuna", 15: "Beedrill", 43: "Oddish", 44: "Gloom", 45: "Vileplume",
 	46: "Paras", 47: "Parasect", 69: "Bellsprout", 70: "Weepinbell", 71: "Victreebel", 165: "Ledyba", 166: "Ledian", 167: "Spinarak", 168: "Ariados",
-	187: "Hoppip", 188: "Skiploom", 189: "Jumpluff", 265: "Wurmple", 266: "Silcoon", 267: "Beautifly", 401: "Kricketot", 402: "Kricketune",
+	3: "Venusaur", 187: "Hoppip", 188: "Skiploom", 189: "Jumpluff", 265: "Wurmple", 266: "Silcoon", 267: "Beautifly", 401: "Kricketot", 402: "Kricketune",
 }
 const SECOND := [11, 14, 44, 47, 70, 166, 168, 188, 266, 402] # second stage
-const THIRD := [12, 15, 45, 71, 189, 267]
+const THIRD := [3, 12, 15, 45, 71, 189, 267]
 const LEGENDS := [] # nobody in this cave
 const IN_WAVE := {
 	1: [10, 13, 43, 69, 165, 187, 265, 401],
 	2: [10, 13, 43, 46, 69, 165, 167, 187, 265, 401, 11, 14],
 	3: [43, 46, 69, 165, 167, 401, 11, 14, 44, 166, 188, 266, 402],
 	4: [46, 167, 11, 44, 47, 70, 166, 168, 188, 402, 12, 189],
-	5: [44, 47, 70, 166, 168, 188, 402, 12, 45, 71, 189, 267],
+	5: [13, 14, 13, 14, 165, 166, 46, 167, 11, 401], # those of Beedrill
+	6: [43, 44, 69, 70, 187, 188, 46, 47, 401, 402],
+	7: [44, 70, 188, 47, 166, 168, 266, 11, 14, 402],
+	8: [44, 70, 188, 47, 166, 168, 402, 12, 189, 267],
+	9: [47, 166, 168, 402, 12, 15, 189, 267, 44, 70],
+	10: [69, 70, 69, 70, 43, 44, 187, 188, 189, 45], # of Victreebel
+	11: [44, 47, 70, 168, 402, 12, 45, 189, 267, 166],
+	12: [47, 168, 402, 12, 15, 45, 71, 189, 267],
+	13: [12, 15, 45, 71, 189, 267, 47, 168],
+	14: [12, 15, 45, 71, 189, 267],
+	15: [43, 44, 45, 69, 70, 71, 187, 188, 189, 47], # of Venusaur
 }
-const FOE_LEVEL := {1: [8, 8], 2: [8, 9], 3: [8, 10], 4: [9, 10], 5: [10, 10]} # from, to (8 to 10: owner)
+const FOE_LEVEL := {1: [8, 8], 2: [8, 9], 3: [8, 10], 4: [9, 10]} # from, to (8 to 10: owner), and 10 from the fifth wave on
 ## More health, damage and defence, on top of what the level gives (owner, 0.19.0).
 const EACH_WAVE := 0.05 # for every wave after the first
 const BY_STAGE := {1: 0.0, 2: 0.1, 3: 0.2, 4: 0.2}
-const BOSS := 15
+## Each comes at the beginning of its wave (owner, 0.20.0), and leaves this many Memory Stones.
+const BOSSES := {
+	5: {"dex": 15, "stones": 1, "words": "A giant Beedrill dives out of the dark!"},
+	10: {"dex": 71, "stones": 2, "words": "A giant Victreebel swings down from the roof!"},
+	15: {"dex": 3, "stones": 3, "words": "The ground shakes. A giant Venusaur!"},
+}
+const STONE := "memory_stone"
 const BOSS_LEVEL := 16
 const BOSS_TIMES := 2.0
 ## By stage: 1, 2, 3, and 4 for a legendary one (all but the coins of the last: owner).
@@ -66,10 +84,14 @@ const REGEN := 0.002 # of its health each second. The market adds HP
 const ROOM := 24.0 # between two of them
 const PULL := 74.0 # coins and things this near come to you
 
+const CHOOSE_AFTER := 1.5 # seconds
 const CALM := 1.2 # seconds before the first one comes
 const COME_EVERY := 0.62
+const COME_FASTER := 0.93 # times that in each next wave, as they get bigger
 const AT_ONCE := 11 # in the first wave
 const AT_ONCE_MORE := 3 # in each next one
+const AT_ONCE_MOST := 30
+const AT_ONCE_BOSS := 9 # while the boss is there
 const COMES_FROM := 390.0 # how far off: just out of sight
 
 const BOSS_REACH := 46.0
@@ -77,7 +99,6 @@ const BOSS_RESTS := 3.4 # seconds between two charges
 const BOSS_AIMS := 0.75 # it stands still first, so you can step aside
 const BOSS_CHARGE := 430.0 # units a second
 const BOSS_GOES := 0.75 # seconds
-const BOSS_FRIENDS := 12 # that come along, one by one
 const BOSS_EGG := 0.25 # the chance that it leaves an egg; the first time it always does (owner, 0.18.0)
 
 const RARE := 0.015 # for each one you beat
@@ -87,12 +108,14 @@ const BERRY := 0.035 # that one drops a berry
 var wave := 0
 var pause := 0.0 # seconds until the next wave begins
 var beaten := 0 # in this wave
-var you := {} # {id, dex, name, types, level, stats, moves, at, way, hp, most, moving, next, side}
+var you := {} # {id, dex (its form), who (the number it came with), name, types, level, stats, moves, at, way, hp, most, moving, next, side}
 var foes: Array[Dictionary] = [] # the same, and {stage, boss, push, aim, rests}
-var boss := {} # empty until it comes
+var boss := {} # the one of this wave, once it came
+var bosses := 0 # how many you beat in this run
+var resting := false # the wave of a boss is over: nobody comes until you choose
+var rested := 0.0 # seconds since then
 var bolts: Array[Dictionary] = [] # {from, at, way, left, move, turn, big}
 var drops: Array[Dictionary] = [] # {at, item ("coin" or a thing), amount, time}
-var stairs: Variant = null # the way out, a Vector2 once the boss is beaten
 var goal: Variant = null # where a finger pointed
 var coins := 0 # picked up in here
 var found := {}
@@ -111,6 +134,7 @@ var _eggs := 0 # how many more there may be: one for everyone that can still hat
 var _first := false # nobody of yours beat this boss before
 var _used := {} # how many times you used each attack
 var _came := 0
+var _boss_due := false
 var _next_in := CALM
 var _next_id := 0
 
@@ -121,7 +145,7 @@ static func types_of(dex: int) -> Array:
 
 ## What the menu says about one of yours. `g` is what growth.gd keeps of it.
 static func about(dex: int, g: Dictionary) -> String:
-	return "%s. %s." % [" and ".join(types_of(dex)).capitalize().replace(" And ", " and "), ", ".join(MOVES.known(dex, g).map(MOVES.name_of))]
+	return "%s. %s." % [" and ".join(types_of(FORMS.of(dex))).capitalize().replace(" And ", " and "), ", ".join(MOVES.known(dex, g).map(MOVES.name_of))]
 
 
 ## Its stats at a level, as the games work them out: [hp, attack, defence, special attack, special defence, speed].
@@ -181,7 +205,8 @@ func begin(dex: int, name: String, growth: GROWTH, plus := {}, eggs := 0, first 
 	_plus = plus
 	_eggs = eggs
 	_first = first
-	you = _someone(dex, name, growth.of(dex).level)
+	you = _someone(FORMS.of(dex), name, growth.of(dex).level)
+	you.who = dex
 	you.moves = MOVES.known(dex, growth.of(dex))
 	keys = MOVES.keyed(dex, growth.of(dex))
 	you.merge({"moving": false, "next": 0.0})
@@ -207,6 +232,9 @@ func _your_most() -> float:
 func next_wave() -> void:
 	wave += 1
 	beaten = 0
+	boss = {}
+	resting = false
+	_boss_due = BOSSES.has(wave)
 	_came = 0
 	_next_in = CALM
 	pause = 0.0
@@ -218,15 +246,33 @@ func left_to_beat() -> int:
 	return to_beat(wave) - beaten
 
 
-func on_stairs() -> bool:
-	return stairs != null and you.at.distance_to(stairs) < 30
+func boss_here() -> bool:
+	return not boss.is_empty() and boss.hp > 0
+
+
+## Every wave is beaten.
+func all_done() -> bool:
+	return resting and wave == WAVES
+
+
+## Whether you can choose now. Not at once: you may still be pressing the buttons of your attacks.
+func can_choose() -> bool:
+	return resting and rested > CHOOSE_AFTER and over == ""
+
+
+func go_on() -> bool:
+	if not can_choose() or all_done():
+		return false
+	_sweep()
+	next_wave()
+	return true
 
 
 func go_home() -> void:
 	if over == "":
-		if stairs != null:
+		if resting:
 			_sweep()
-		over = "won" if beat_boss() else "home"
+		over = "won" if all_done() else "home"
 
 
 ## What still flies towards you when you leave is yours.
@@ -245,6 +291,8 @@ func step(delta: float, stick: Vector2) -> void:
 	for i in rests.size():
 		rests[i] = maxf(rests[i] - delta, 0)
 	_walk(delta, stick)
+	if resting:
+		rested += delta
 	if pause > 0:
 		pause -= delta
 		if pause <= 0:
@@ -257,7 +305,7 @@ func step(delta: float, stick: Vector2) -> void:
 	_you_attack(delta)
 	_bolts_fly(delta)
 	_pick_up(delta)
-	_growth.of(you.dex).hp = clampf(you.hp / you.most, 0, 1)
+	_growth.of(you.who).hp = clampf(you.hp / you.most, 0, 1)
 
 
 static func speed_of(one: Dictionary) -> float:
@@ -284,25 +332,28 @@ static func _inside(at: Vector2) -> Vector2:
 
 
 func _send_foes(delta: float) -> void:
-	if stairs != null or pause > 0:
+	if resting or pause > 0:
 		return
 	_next_in -= delta
 	if _next_in > 0:
 		return
-	_next_in = COME_EVERY
-	if _came < to_beat(wave):
-		if foes.size() < AT_ONCE + AT_ONCE_MORE * (wave - 1):
-			_came += 1
-			var kinds: Array = IN_WAVE[wave]
-			_add_foe(kinds[dice.randi_range(0, kinds.size() - 1)], foe_level())
-	elif not boss.is_empty() and _came < to_beat(wave) + BOSS_FRIENDS and foes.size() < 6:
+	if _boss_due:
+		_boss_comes()
+		return
+	_next_in = COME_EVERY * pow(COME_FASTER, wave - 1)
+	if _came < to_beat(wave) and foes.size() < at_once():
 		_came += 1
-		_next_in = 2.5
-		_add_foe([13, 14][dice.randi_range(0, 1)], foe_level())
+		var kinds: Array = IN_WAVE[wave]
+		_add_foe(kinds[dice.randi_range(0, kinds.size() - 1)], foe_level())
+
+
+func at_once() -> int:
+	return AT_ONCE_BOSS if boss_here() else mini(AT_ONCE + AT_ONCE_MORE * (wave - 1), AT_ONCE_MOST)
 
 
 func foe_level() -> int:
-	return dice.randi_range(FOE_LEVEL[wave][0], FOE_LEVEL[wave][1])
+	var levels_now: Array = FOE_LEVEL.get(wave, [10, 10])
+	return dice.randi_range(levels_now[0], levels_now[1])
 
 
 ## From any side, just out of sight, and never through the wall.
@@ -332,13 +383,14 @@ static func _boost(foe: Dictionary, times: float) -> void:
 
 
 func _boss_comes() -> void:
-	boss = _add_foe(BOSS, BOSS_LEVEL)
+	_boss_due = false
+	boss = _add_foe(BOSSES[wave].dex, BOSS_LEVEL)
 	boss.boss = true
 	_boost(boss, BOSS_TIMES)
 	boss.most /= FOE_HP # there is only one of these
 	boss.hp = boss.most
-	_next_in = 4.0
-	events.append({"kind": "boss", "words": "A giant Beedrill dives out of the dark!"})
+	_next_in = 3.0
+	events.append({"kind": "boss", "words": BOSSES[wave].words})
 
 
 func _foes_go(delta: float) -> void:
@@ -405,7 +457,7 @@ func _foe_hits(foe: Dictionary, harder: float) -> void:
 	events.append({"kind": "hit", "by": foe.id, "on": you.id, "amount": maxi(roundi(much), 1), "type": FACTS.MOVES[move][1]})
 	if you.hp <= 0:
 		you.hp = 0.0
-		_growth.of(you.dex).hp = 0.0
+		_growth.of(you.who).hp = 0.0
 		over = "lost"
 		events.append({"kind": "faint", "who": you.id, "words": you.name + " can't go on."})
 
@@ -481,7 +533,7 @@ static func rest_of(move: String) -> float:
 ## throws them back; the others fly at the nearest one, or straight on, and hit everyone where they land.
 func strike(which: int) -> bool:
 	var move: String = keys[which]
-	if over != "" or move == "" or rests[which] > 0:
+	if over != "" or resting or move == "" or rests[which] > 0:
 		return false
 	for i in rests.size():
 		rests[i] = maxf(rests[i], STRIKE_PAUSE)
@@ -516,32 +568,37 @@ func _hit(foe: Dictionary, move: String, harder: float, push: Vector2, surely :=
 
 func _beat(foe: Dictionary) -> void:
 	foes.erase(foe)
-	beaten = mini(beaten + 1, to_beat(wave))
+	if not foe.boss:
+		beaten += 1
 	events.append({"kind": "faint", "who": foe.id, "words": ""})
 	_drop(foe)
 	_earn(EXP[foe.stage])
 	if foe.boss:
 		_boss_falls(foe)
-	elif beaten >= to_beat(wave) and boss.is_empty() and stairs == null and pause <= 0:
-		if wave == WAVES:
-			_boss_comes()
-		else:
-			pause = PAUSE
-			events.append({"kind": "calm", "words": "Wave %d is over. The next one is stronger." % wave})
+	if beaten < to_beat(wave) or boss_here() or _boss_due:
+		return
+	if BOSSES.has(wave):
+		resting = true
+		rested = 0.0
+		bolts = []
+		events.append({"kind": "rest", "words": "The Mossy Cave is quiet. You beat every wave!" if wave == WAVES else "Wave %d is over." % wave})
+	else:
+		pause = PAUSE
+		events.append({"kind": "calm", "words": "Wave %d is over. The next one is stronger." % wave})
 
 
 func _earn(amount: int) -> void:
 	var much := _more(amount, "up_exp")
 	points += much
-	var up := _growth.gain(you.dex, much)
+	var up := _growth.gain(you.who, much)
 	if up == 0:
 		return
 	levels += up
 	var was: float = you.hp / you.most
-	you.level = _growth.of(you.dex).level
+	you.level = _growth.of(you.who).level
 	you.stats = stats_of(you.dex, you.level)
-	you.moves = MOVES.known(you.dex, _growth.of(you.dex))
-	keys = MOVES.keyed(you.dex, _growth.of(you.dex))
+	you.moves = MOVES.known(you.who, _growth.of(you.who))
+	keys = MOVES.keyed(you.who, _growth.of(you.who))
 	you.most = _your_most()
 	you.hp = you.most * was
 	events.append({"kind": "level", "level": you.level})
@@ -581,25 +638,15 @@ func _lay_egg(at: Vector2) -> void:
 	_lay(at, KEY + "_egg", 1)
 
 
-## It leaves a chest, sometimes an egg and the first time always, and a way out. Who is still there runs away.
+## It leaves Memory Stones, a chest, and sometimes an egg: always the first time you ever beat one.
 func _boss_falls(foe: Dictionary) -> void:
-	for other in foes:
-		events.append({"kind": "faint", "who": other.id, "words": ""})
-	foes = []
+	bosses += 1
 	_lay(foe.at, KEY + "_chest", 1)
+	_lay(foe.at + Vector2(-26, 8), STONE, BOSSES[wave].stones)
 	if _first or _eggs > 0 and dice.randf() < BOSS_EGG * (1 + _plus_of("up_rare")):
+		_first = false
 		_lay_egg(foe.at + Vector2(26, 8))
-	_open_stairs(_inside(foe.at + Vector2(0, -90) if foe.at.y > 200 else foe.at + Vector2(0, 90)))
-
-
-func beat_boss() -> bool:
-	return stairs != null
-
-
-func _open_stairs(at: Vector2) -> void:
-	stairs = at
-	bolts = []
-	events.append({"kind": "stairs", "words": "The way out is open."})
+	events.append({"kind": "fell", "words": "%s is beaten!" % foe.name})
 
 
 ## Coins and things come to you when you are near, and all of them once the wave is done.
@@ -607,7 +654,7 @@ func _pick_up(delta: float) -> void:
 	for drop in drops.duplicate():
 		drop.time += delta
 		var far: float = drop.at.distance_to(you.at)
-		if drop.time < 0.35 or far > PULL and stairs == null and pause <= 0:
+		if drop.time < 0.35 or far > PULL and not resting and pause <= 0:
 			continue
 		drop.at = drop.at.move_toward(you.at, (260 if far < PULL else 520) * delta)
 		if far > 14:

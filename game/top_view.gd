@@ -5,6 +5,7 @@ const FOREST := preload("res://game/forest.gd")
 const KINDLE_VIEW := preload("res://game/kindle_view.gd")
 const CAVE_VIEW := preload("res://game/cave_view.gd")
 const DUNGEON_VIEW := preload("res://game/dungeon_view.gd")
+const EVOLVE_VIEW := preload("res://game/evolve_view.gd")
 const SHEET := preload("res://game/sheet.gd")
 const FONT := preload("res://fonts/grenze-latin-400-normal.woff2")
 const BOLD := preload("res://fonts/grenze-latin-700-normal.woff2")
@@ -18,6 +19,7 @@ var _forest := FOREST.new()
 var _hollow := KINDLE_VIEW.new()
 var _cave := CAVE_VIEW.new()
 var _dungeon := DUNGEON_VIEW.new()
+var _evolve := EVOLVE_VIEW.new()
 var _shade := ColorRect.new()
 var _caption := Label.new()
 var _logo := TextureRect.new()
@@ -35,6 +37,8 @@ func _ready() -> void:
 	_cave.visible = false
 	_dungeon.visible = false
 	add_child(_dungeon)
+	_evolve.visible = false
+	add_child(_evolve)
 	_shade.set_anchors_preset(PRESET_FULL_RECT)
 	_shade.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_shade)
@@ -129,7 +133,8 @@ func step(delta: float) -> void:
 	_hollow.scene = game.cave if breaking else null
 	_cave.visible = m == game.Mode.CAVE and not breaking
 	_dungeon.visible = delving_now
-	_forest.visible = not _hollow.visible and not _cave.visible and not testing and not delving_now
+	_evolve.visible = m == game.Mode.EVOLVE
+	_forest.visible = not _hollow.visible and not _cave.visible and not testing and not delving_now and not _evolve.visible
 	_logo.visible = m == game.Mode.TITLE
 	_version.visible = _logo.visible
 	_version.text = game.version_words()
@@ -142,6 +147,8 @@ func step(delta: float) -> void:
 	elif delving_now:
 		_dungeon.game = game
 		_dungeon.step(delta, game.now)
+	elif _evolve.visible:
+		_evolve.show_moment(game.evolving, game.now, delta)
 	elif _cave.visible:
 		_cave.show_moment(game.cave.t, game.now, game.cave.key())
 	else:
@@ -157,7 +164,7 @@ func step(delta: float) -> void:
 		var dungeon: RefCounted = game.dungeon
 		if dungeon.pause <= 0 and dungeon.time < 1.6: # each wave is announced
 			_place.text = "%s, wave %d" % [game.DUNGEON.NAME, dungeon.wave]
-		named = dungeon.time < 1.4 and dungeon.boss.is_empty()
+		named = dungeon.time < 1.4 and dungeon.boss.is_empty() and not dungeon.resting
 	elif named:
 		_place.text = "Kindle Hollow"
 	_place.modulate.a = move_toward(_place.modulate.a, 1.0 if named else 0.0, delta / 1.2)

@@ -2,6 +2,7 @@ extends RefCounted
 ## The notice board by the fire. Every morning two or three of your Pokémon ask for something on it. Each pays in seeds
 ## or experience, and likes you a little more: a heart, and with every heart it works a bit faster. No drawing.
 
+const FORMS := preload("res://game/forms.gd")
 const KINDLE := preload("res://game/kindle.gd")
 const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
@@ -189,4 +190,4 @@ func hand_in(i: int, camp: CAMP, torches: Array) -> Array:
 	if n.pay in SEEDS:
 		camp.add(n.pay, n.much)
 	hearts[n.dex] = mini(hearts.get(n.dex, 0) + 1, HEARTS)
-	return [true, "You get %s.\n%s has %d of %d hearts." % [pay_words(n), LURE.NAMES[n.dex], hearts[n.dex], HEARTS]]
+	return [true, "You get %s.\n%s has %d of %d hearts." % [pay_words(n), FORMS.name_of(n.dex), hearts[n.dex], HEARTS]]

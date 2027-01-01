@@ -3,6 +3,7 @@ extends RefCounted
 ## don't have yet a hint how to get them. The hints come from the same lists as the rules, so they are never wrong. No
 ## drawing.
 
+const FORMS := preload("res://game/forms.gd")
 const LURE := preload("res://game/lure.gd")
 const WILD := preload("res://game/wild.gd")
 const FRIEND := preload("res://game/friend.gd")
@@ -25,12 +26,14 @@ const HINTS := {
 }
 
 static var _all: Array = []
+static var _family := {} # those that something evolves into: see family() in forms.gd
 
 
-## Every number, in order.
+## Every number, in order, with what they can become.
 static func all() -> Array:
 	if _all.is_empty():
-		_all = LURE.NAMES.keys().filter(func(dex: int) -> bool: return dex <= LURE.LAST)
+		_family = FORMS.family()
+		_all = LURE.NAMES.keys().filter(func(dex: int) -> bool: return dex <= LURE.LAST) + _family.keys()
 		_all.sort()
 	return _all
 
@@ -52,8 +55,19 @@ static func way(dex: int) -> String:
 
 
 static func hint(dex: int) -> String:
+	if all().has(dex) and _family.has(dex):
+		return "%s can evolve into it at the shrine." % FORMS.called(_family[dex][0])
 	return HINTS.get(way(dex), "")
 
 
+## Who of yours is, or has been, this one: the number it came with, or 0.
+static func whose(dex: int, owned: Array) -> int:
+	for one: int in owned:
+		if dex in FORMS.line(one, FORMS.of(one)):
+			return one
+	return 0
+
+
 static func how_many(owned: Array) -> int:
-	return all().filter(func(dex: int) -> bool: return dex in owned).size()
+	var seen := FORMS.seen(owned)
+	return all().filter(func(dex: int) -> bool: return dex in seen).size()

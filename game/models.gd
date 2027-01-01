@@ -451,6 +451,65 @@ static func spinda(c: PEN) -> void:
 	F.foot(c, 36, 2, 8)
 
 
+# --- The shrine ---
+
+## Two steps of stone and a round arch with a moon in it. The Memory Stone goes on top. evolve_view.gd shows it close by.
+static func shrine(c: PEN) -> void:
+	c.ellipse(2, 4, 52, 14, SHADE)
+	var r := RAND.new(9)
+	var pale := Color("8fa3a6")
+	for step: Array in [[48.0, 13.0, 3.0, 7.0, pale.darkened(0.25)], [37.0, 9.6, -5.0, 6.0, pale.darkened(0.08)]]: # [half, deep, y, high, colour]
+		c.ellipse(0, step[2] + step[3] * 0.5, step[0] + 1.4, step[1] + 1.4, INK)
+		c.rect(-step[0] - 1.4, step[2] - step[3] * 0.5, step[0] * 2 + 2.8, step[3], INK)
+		c.ellipse(0, step[2] + step[3] * 0.5, step[0], step[1], step[4].darkened(0.35))
+		c.rect(-step[0], step[2] - step[3] * 0.5, step[0] * 2, step[3], step[4].darkened(0.35))
+		for i in 11: # joints between the stones
+			var a := PI * (i + 0.5) / 11
+			var x := cos(a) * float(step[0])
+			var y := float(step[2]) + sin(a) * float(step[1])
+			c.line([[x, y - step[3] * 0.45], [x, y + step[3] * 0.45]], 0.9, Color(INK, 0.7))
+		c.ellipse(0, step[2] - step[3] * 0.5, step[0], step[1], step[4])
+		c.ellipse(-2, step[2] - step[3] * 0.5 - 0.6, step[0] * 0.93, step[1] * 0.86, step[4].lightened(0.13))
+	var hub := Vector2(0, -50)
+	c.ellipse(hub.x, hub.y, 27, 27, Color(0.56, 0.78, 0.9, 0.2)) # moonlight that hangs in the arch
+	c.ellipse(hub.x, hub.y, 20, 20, Color(0.7, 0.88, 0.97, 0.2))
+	c.ring(hub.x, hub.y, 33, 14.4, INK)
+	for i in 18:
+		c.save()
+		c.translate(hub.x, hub.y)
+		c.rotate(i / 18.0 * TAU)
+		var tone := pale.darkened(0.16 * r.next()).lightened(0.16 * maxf(-cos(i / 18.0 * TAU - 0.7), 0))
+		c.round_rect(Rect2(-5.4, -39.2, 10.8, 12.4), 2.4, tone.darkened(0.3))
+		c.round_rect(Rect2(-5.4, -39.2, 10.0, 11.2), 2.2, tone)
+		if i % 3 == 0: # signs that were cut long ago
+			c.line([[-2, -35.6], [0, -31], [2, -35.6]], 1.1, Color("bfe6ff"))
+		c.restore()
+	for side: float in [-1.0, 1.0]: # where the arch stands, and a light on each side
+		c.round_rect(Rect2(side * 25 - 8, -24, 16, 18), 2.6, INK)
+		F.stone(c, side * 25 - 7, -23, 14, 8, pale, r)
+		F.stone(c, side * 25 - 7, -15, 14, 8, pale.darkened(0.1), r)
+		c.ellipse(side * 41, -9, 5.4, 2.6, INK)
+		c.ellipse(side * 41, -9.4, 4.4, 1.8, Color("56625f"))
+		c.glow(side * 41, -14, 13, Color("9fd8ff"), 0.6)
+		F.sliver(c, Vector2(side * 41, -9), Vector2(side * 41 + 0.6, -20), 5, Color("9fd8ff"))
+		F.sliver(c, Vector2(side * 41, -9.6), Vector2(side * 41, -16), 2.4, Color("f2fbff"))
+	c.poly([[-9, -87], [-6, -80], [6, -80], [9, -87]], INK) # the bowl for the stone
+	c.poly([[-7.4, -86], [-5, -81], [5, -81], [7.4, -86]], pale.lightened(0.1))
+	_crystal(c, 0, -91, 6.4)
+	F.moss(c, -30, -24, 9)
+	F.moss(c, 27, -76, 7)
+	F.moss(c, 38, 1, 9)
+	F.ivy(c, [[-31, -22], [-37, -42], [-33, -62]], 6, 2.6)
+	F.foot(c, 46, 11, 12)
+
+
+static func _crystal(c: PEN, x: float, y: float, s: float) -> void:
+	c.glow(x, y, s * 2.6, Color("9fd8ff"), 0.55)
+	c.convex([[x, y - s * 1.3], [x + s, y - s * 0.1], [x, y + s * 1.2], [x - s, y - s * 0.1]], INK)
+	c.convex([[x, y - s * 1.05], [x + s * 0.8, y - s * 0.1], [x, y + s * 0.95], [x - s * 0.8, y - s * 0.1]], Color("6fb8ea"))
+	c.convex([[x, y - s * 1.05], [x, y + s * 0.95], [x - s * 0.8, y - s * 0.1]], Color("c9ecff"))
+
+
 # --- Places with room inside: the nursery and the loom ---
 
 static func _inside(c: PEN, style: String, color: Color, floor_of: Color, half := 49.0, high := 61.0, number := 4) -> void:

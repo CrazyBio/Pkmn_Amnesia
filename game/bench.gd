@@ -245,9 +245,9 @@ func _horde() -> void:
 	game.menu_box.close()
 	game.enter_dungeon(4)
 	await _watch("wave 1   ", 3.0)
-	game.dungeon.wave = 5
+	game.dungeon.wave = 14
 	_strikes()
-	await _watch("wave 5   ", 8.0)
+	await _watch("wave 14  ", 8.0)
 	await _watch("attacks  ", 8.0)
 	game.dungeon.over = "home"
 	await _watch("home     ", 1.5)

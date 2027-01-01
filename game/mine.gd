@@ -2,6 +2,7 @@ extends RefCounted
 ## The rock face at the top of the hollow. Ape Pokémon mine it for stones, each for itself, until it cracks and a cave
 ## opens behind it. No drawing.
 
+const FORMS := preload("res://game/forms.gd")
 const KINDLE := preload("res://game/kindle.gd")
 const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
@@ -70,13 +71,13 @@ static func eligible(party: Array) -> Array:
 func assign(which: int, party: Array) -> Array:
 	if which < hands.size():
 		party.append(hands[which].dex)
-		var name: String = LURE.NAMES[hands[which].dex]
+		var name: String = FORMS.name_of(hands[which].dex)
 		hands.remove_at(which)
 		return [true, name + " is back in your party."]
 	var dex: int = eligible(party)[which - hands.size()]
 	party.erase(dex)
 	hands.append({"dex": dex, "time": 0.0})
-	return [true, LURE.NAMES[dex] + " mines for you now."]
+	return [true, FORMS.name_of(dex) + " mines for you now."]
 
 
 func time() -> float:
@@ -99,7 +100,7 @@ func step(delta: float) -> String:
 		stones += amount
 		earned.append("stone")
 		strikes += 1
-		words = "%s mines %d stone%s." % [LURE.NAMES[h.dex], amount, "" if amount == 1 else "s"]
+		words = "%s mines %d stone%s." % [FORMS.name_of(h.dex), amount, "" if amount == 1 else "s"]
 		if strikes == CRACKS_AT and not open:
 			return "A loud crack rolls down from the mountain."
 	return words
