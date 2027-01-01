@@ -10,11 +10,18 @@ const SKY := preload("res://game/sky.gd")
 const LURE := preload("res://game/lure.gd")
 const BOARD := preload("res://game/board.gd")
 
+const MEOWTH := 52
+const HAPPINY := 440
+## `with` is who has to live with you before you can build it.
 const BUILDINGS := {
 	"board": {"name": "Notice board", "reach": 46.0, "label": "Read the board", "cost": {"plank": 6, "stick": 4},
 		"text": "Every morning your Pokémon ask for something on it.", "stands": "The notice board stands. Every morning there are new notes on it."},
 	"pot": {"name": "Cooking pot", "reach": 46.0, "label": "Cook", "cost": {"stone": 15, "stick": 6},
 		"text": "For meals from berries and wheat.", "stands": "The pot hangs over its embers. Cook something from berries and wheat."},
+	"market": {"name": "Meowth's Market", "reach": 56.0, "label": "Meowth's Market", "cost": {"plank": 12, "stick": 10}, "with": MEOWTH,
+		"text": "Meowth sells upgrades for PokéCoins.", "stands": "Meowth's Market is open. Spend your PokéCoins there."},
+	"nursery": {"name": "Nursery", "reach": 62.0, "label": "Nursery", "cost": {"plank": 20, "wheat": 6}, "with": HAPPINY,
+		"text": "For eggs and tired Pokémon. Gives everyone a heart.", "stands": "The nursery stands. Each of your Pokémon gets a heart."},
 }
 ## Better versions of what stands already. They need no place of their own.
 const WORKS := {
@@ -23,11 +30,11 @@ const WORKS := {
 	"ring": {"name": "Circle of stone", "cost": {"stone": 60},
 		"text": "Paves the circle round the fire. You walk as fast there as on stone.", "stands": "The whole circle round the fire is stone now."},
 	"station": {"name": "Cooking station", "cost": {"stone": 30, "plank": 12},
-		"text": "For your pot. With a chest and a fire Pokémon that cooks for you.", "stands": "A cooking station. Send a fire Pokémon there and fill its chest."},
+		"text": "For your pot. Cooks twice as fast, with a chest and a fire Pokémon to help.", "stands": "A cooking station. Send a fire Pokémon there and fill its chest."},
 }
 const BREAD_TIME := 24 * SKY.HOUR # seconds that one loaf lasts
 const HURRY := 1.5 # how fast they work on it
-const COOK_TIME := 20.0 # seconds for one meal at the station
+const COOK_TIME := CAMP.TIMES["cook"] / 2 # seconds for one meal at the station: half of what the pot takes (owner, 0.17.0)
 const MOST_MEALS := 50 # in one go
 const PANTRY := CAMP.BERRIES + ["wheat", "stew", "bread", "ration"] # what goes in the station's chest
 
@@ -53,7 +60,7 @@ func load_from(save: Dictionary) -> void:
 			pantry[id] = int(t.pantry[id])
 	cook = int(t.get("cook", 0))
 	recipe = t.get("recipe", "stew") if CAMP.MEALS.has(t.get("recipe", "stew")) else "stew"
-	team = Array(t.get("team", [])).map(func(dex: float) -> int: return int(dex)).filter(func(dex: int) -> bool: return LURE.NAMES.has(dex)).slice(0, TEAM)
+	went = int(t.get("went", 0))
 	wins = maxi(int(t.get("wins", 0)), 0)
 	amount = clampi(int(t.get("amount", 1)), 1, MOST_MEALS)
 	left = clampi(int(t.get("left", 0)), 0, MOST_MEALS) if cook > 0 else 0
@@ -62,12 +69,12 @@ func load_from(save: Dictionary) -> void:
 
 
 func store_in(save: Dictionary) -> void:
-	save.town = {"built": built.duplicate(), "works": works.duplicate(), "bread": snappedf(bread_left, 0.1), "pantry": pantry.duplicate(), "team": team.duplicate(), "wins": wins,
+	save.town = {"built": built.duplicate(), "works": works.duplicate(), "bread": snappedf(bread_left, 0.1), "pantry": pantry.duplicate(), "went": went, "wins": wins,
 		"cook": cook, "recipe": recipe, "amount": amount, "left": left, "cook_time": snappedf(cook_time, 0.1)}
 
 
-func to_build() -> Array:
-	return BUILDINGS.keys().filter(func(id: String) -> bool: return id not in built)
+func to_build(owned: Array) -> Array:
+	return BUILDINGS.keys().filter(func(id: String) -> bool: return id not in built and (not BUILDINGS[id].has("with") or BUILDINGS[id].with in owned))
 
 
 ## What can be made better now. The circle only after the trimming, the station only when there is a pot.
@@ -115,27 +122,8 @@ func actions(player: Vector2) -> Array:
 
 # --- Who comes along into the dungeon ---
 
-const TEAM := 3
-
-var team: Array = []
-var wins := 0 # times you came through
-
-
-## Keeps who you took last time, as far as they are in the party. The first time, the first ones come.
-func choose_team(party: Array) -> void:
-	team = team.filter(func(dex: int) -> bool: return dex in party)
-	if team.is_empty():
-		team = party.slice(0, TEAM)
-
-
-func take_along(dex: int) -> Array:
-	if dex in team:
-		team.erase(dex)
-		return [true, LURE.NAMES[dex] + " stays here."]
-	if team.size() >= TEAM:
-		return [false, "%d can come along. Leave someone here first." % TEAM]
-	team.append(dex)
-	return [true, LURE.NAMES[dex] + " comes along."]
+var went := 0 # who went in last time
+var wins := 0 # times that you beat the boss
 
 
 # --- The cooking station ---
@@ -150,7 +138,7 @@ func cooks() -> Array:
 
 
 static func eligible(party: Array) -> Array:
-	return party.filter(func(dex: int) -> bool: return dex in LURE.COMERS.cheri)
+	return party.filter(func(dex: int) -> bool: return dex in LURE.FIRE)
 
 
 ## Sends a fire Pokémon to the station, or back. `which` counts the one that cooks first. There is room for one, so a

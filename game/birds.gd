@@ -47,7 +47,7 @@ func build(camp: CAMP) -> void:
 
 
 static func is_bird(dex: int) -> bool:
-	return dex in LURE.COMERS.wheat
+	return dex in LURE.BIRDS
 
 
 ## One moment for every bird in the party. Returns what to tell the player, if anything.

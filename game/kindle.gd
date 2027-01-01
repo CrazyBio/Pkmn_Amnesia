@@ -22,14 +22,16 @@ const SPOTS := {
 	"stones": Vector2(806, 188), # what is mined goes in here
 	"house": Vector2(1125, 658), # the farmhouse
 	"crate": Vector2(1176, 686),
+	"market": Vector2(560, 700), # never stood there by itself: you place these two
+	"nursery": Vector2(500, 480),
 }
 ## What you can't walk through: [how far its middle is above its foot, radius].
 const SOLID := {
 	"bag": [0, 19], "birdhouse": [0, 9], "board": [0, 25], "pot": [0, 22], "home": [14, 52], "table": [0, 21], "chest": [0, 15],
-	"stones": [0, 15], "house": [12, 52], "crate": [0, 15],
+	"stones": [0, 15], "house": [12, 52], "crate": [0, 15], "market": [4, 30], "nursery": [14, 44],
 }
 ## How much bigger than first drawn these are. designs.gd, the room they take and what you bump into all use it.
-const BIG := {"home": 1.25, "house": 1.25, "table": 1.2, "chest": 1.2, "crate": 1.2, "stones": 1.2, "pot": 1.2, "board": 1.2, "birdhouse": 1.2, "bowl": 1.2}
+const BIG := {"home": 1.25, "house": 1.25, "table": 1.2, "chest": 1.2, "crate": 1.2, "stones": 1.2, "pot": 1.2, "board": 1.2, "birdhouse": 1.2, "bowl": 1.2, "market": 1.2, "nursery": 1.2}
 const YARD := Rect2(1164, 356, 210, 176) # nothing grows there
 const MINE_X := 700.0 # the rock face
 const QUARRY := Rect2(MINE_X - 140, 100, 280, 130) # nor there

@@ -225,7 +225,7 @@ func readme() -> void:
 
 func opening() -> void:
 	await shot("0-title")
-	check(main.top._version.text == "v0.16" and main.top._version.visible, "the version is on the title: " + main.top._version.text)
+	check(main.top._version.text == "v0.17" and main.top._version.visible, "the version is on the title: " + main.top._version.text)
 	check(main.menu_items()[-1].label == "GitHub" and main.GITHUB == "https://github.com/CrazyBio/Pkmn_Amnesia", "and a button to GitHub")
 	await press(JOY_BUTTON_A)
 	check(main.state == main.Mode.PLAY, "A on the title starts the cutscene")
@@ -314,13 +314,17 @@ func opening() -> void:
 	finished += 1
 
 
-## Waits until the dungeon has shown the last turn.
-func shown() -> void:
-	for i in 600:
-		await frames(1)
-		if not main.top.delving() and main._dive < 0:
-			return
-	check(false, "the turn ends")
+func push_stick(way: Vector2) -> void:
+	for axis: Array in [[JOY_AXIS_LEFT_X, way.x], [JOY_AXIS_LEFT_Y, way.y]]:
+		var stick := InputEventJoypadMotion.new()
+		stick.axis = axis[0]
+		stick.axis_value = axis[1]
+		Input.parse_input_event(stick)
+	await frames(2)
+
+
+func wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
 
 
 func dungeon() -> void:
@@ -328,129 +332,242 @@ func dungeon() -> void:
 	const DUNGEON := preload("res://game/dungeon.gd")
 	main.mine.open = true
 	main.save.friends = [7, 4, 1]
+	main.growth.of(7).level = 12
+	main.growth.of(1).hp = 0.1
+	main.board.hearts[4] = 3
 	main.mode_time = 5.0
 	main.top._hollow.here_for = 9.0
 	main.camp.bag = {"stone": 20, "oran": 6, "ration": 1}
-	check(main.mine.open, "the cave is open")
 	await stand(Vector2(KINDLE.MINE_X, KINDLE.cliff(KINDLE.MINE_X) + 30))
 	check(main.doings()[0].label == "Enter the dungeon", "at the cave you can go in, got %s" % main.doings()[0].label)
 	await press(JOY_BUTTON_A)
-	check(main.menu_box.open == "team", "first you choose who comes along")
+	check(main.menu_box.open == "team", "first you choose who goes in")
 	await shot("90-go-in")
-	main.menu_box.tab = 1
-	main.menu_box.on_tabs = false
-	await shot("91-team")
-	check(main.town.team.size() == 3, "three are chosen already: %s" % [main.town.team])
-	main.menu_box.tab = 0
-	main.menu_box.cursor = 0
-	await frames(2)
+	main.menu_box.cursor = 2
 	await press(JOY_BUTTON_A)
-	check(main.state == main.Mode.DUNGEON and main.dungeon.team.size() == 4, "in you go, four of you")
+	check(main.state == main.Mode.HOLLOW and main.menu_box.note.contains("too tired"), "one that is worn out stays: " + main.menu_box.note)
+	main.menu_box.cursor = 0
+	await press(JOY_BUTTON_A)
+	check(main.state == main.Mode.DUNGEON and main.dungeon.you.dex == 7, "one goes in, and you stay outside")
 	var d: RefCounted = main.dungeon
 	d.dice.seed = 5
-	await get_tree().create_timer(1.2).timeout
-	await shot("92-floor-1")
-	# The stick walks a cell each time.
-	var turn: int = d.turns
-	for way: Vector2i in DUNGEON.WAYS:
-		if d.is_open(d.you().at + way):
-			var stick := InputEventJoypadMotion.new()
-			stick.axis = JOY_AXIS_LEFT_X if way.x != 0 else JOY_AXIS_LEFT_Y
-			stick.axis_value = way.x + way.y
-			Input.parse_input_event(stick)
-			await get_tree().create_timer(0.3).timeout
-			stick = stick.duplicate()
-			stick.axis_value = 0.0
-			Input.parse_input_event(stick)
-			await shown()
-			break
-	check(d.turns > turn and d.turns < turn + 5, "the stick walks: %d turns" % (d.turns - turn))
-	# A fight.
-	for i in 12: # until there is room to throw
-		for way: Vector2i in DUNGEON.WAYS:
-			if range(1, 4).all(func(k: int) -> bool: return d.is_open(d.you().at + way * k)) and d.is_free(d.you().at + way * 2) and d.is_free(d.you().at + way * 3):
-				d.you().way = way
-				var foe: Dictionary = d._someone(74, "Geodude", "rock", 14, 3)
-				foe.merge({"at": d.you().at + way * 3, "awake": true, "goal": DUNGEON.NOWHERE, "guard": false}, true)
-				d.foes.append(foe)
-				break
-		if not d.in_line().is_empty():
-			break
-		await press(JOY_BUTTON_A)
-		await shown()
-	d.version += 1
-	await frames(4)
-	var stones: int = d.stock("stone", main.camp)
-	await shot("93-foe")
-	await press(JOY_BUTTON_X)
-	await shot("94-throw")
-	await shown()
-	check(d.stock("stone", main.camp) == stones - 1, "X throws a stone")
-	for i in 14:
-		if d.foe_ahead().is_empty() and i > 3:
-			break
-		await touch(main.bottom.delve.box(0, 4).get_center())
-		if i < 4:
-			await frames(9)
-			await shot("95-fight-%d" % i)
-		await shown()
-	d.team[2].hp = 4
-	await touch(main.bottom.delve.box(2, 4).get_center())
-	await shown()
-	check(d.team[2].hp > 10, "Y gives a berry")
-	for floor_no in [2, 3]:
-		d.foes.clear()
-		d.you().at = d.stairs
-		d._look_round()
-		d.version += 1
-		await shown()
-		await shot("96-stairs-%d" % floor_no)
-		await press(JOY_BUTTON_A)
-		await shown()
-		check(d.floor_no == floor_no, "A goes down to floor %d" % floor_no)
-		await get_tree().create_timer(0.4).timeout
-		await shot("97-floor-%d" % floor_no)
-	d._look_round()
-	d.you().at = Vector2i(15, 8)
-	d.team[1].at = Vector2i(14, 8)
-	d.team[2].at = Vector2i(16, 8)
-	d.team[3].at = Vector2i(15, 9)
-	d.you().way = Vector2i.UP
-	d.version += 1
-	await shown()
+	await wait(1.0)
+	await shot("91-floor-1")
+	var from: Vector2 = d.you.at
+	await push_stick(Vector2(1, 0))
+	await wait(0.6)
+	check(d.you.at.x > from.x + 30 and absf(d.you.at.y - from.y) < 2, "the stick walks: %s" % (d.you.at - from))
+	await push_stick(Vector2.ZERO)
+	for i in 6:
+		await wait(0.9)
+		d.you.hp = maxf(d.you.hp, d.you.most * 0.6)
+		await shot("92-fight-%d" % i)
+	check(d.beaten > 2, "it fights by itself: %d beaten" % d.beaten)
+	for i in 5:
+		d._add_foe([10, 13, 43, 69, 165][i], 2).at = d.you.at + Vector2.from_angle(i * 1.25) * 70
+	var before: int = d.beaten
 	await press(JOY_BUTTON_A)
-	await frames(30)
-	await shot("98-onix")
-	await shown()
-	main.mode_time = 5.0
-	for i in 4:
+	await shot("93-burst")
+	check(d.burst_in > 0 and d.beaten > before, "A is the burst")
+	d.you.hp = d.you.most * 0.5
+	var berries: int = d.stock("oran", main.camp)
+	await press(JOY_BUTTON_Y)
+	check(d.stock("oran", main.camp) == berries - 1, "Y eats a berry")
+	d.you.hp = d.you.most * 0.4
+	await touch(main.bottom.delve.box(2, 4).get_center())
+	check(d.stock("ration", main.camp) == 0 and d.you.hp > d.you.most * 0.9, "and the third button the Trail Bundle")
+	await touch(Vector2(100, 60))
+	check(d.goal != null and d.goal.y < 200, "the map sends you somewhere")
+	d.goal = null
+	for floor_no in [2, 3, 4]:
+		d.foes.clear()
+		d.you.hp = d.you.most
+		d._came = DUNGEON.to_beat(d.floor_no)
+		d.beaten = d._came - 1
+		for i in 4:
+			d._lay(d.you.at + Vector2(90 + i * 8, i * 20), ["coin", "coin", "lum_seed", "oran"][i], [7, 9, 1, 1][i])
+		d._beat(d._add_foe(13, 2))
+		check(d.stairs != null, "the stairs open")
+		await wait(0.9)
+		if floor_no == 2:
+			await shot("94-stairs")
+			check(d.coins >= 16 and d.found.get("lum_seed", 0) > 0, "what lies there comes to you")
+			var away := InputEventScreenTouch.new()
+			away.position = main.top._dungeon._world.position + d.stairs
+			away.pressed = true
+			main.top_viewport.push_input(away, true)
+			await frames(2)
+			check(d.goal.distance_to(d.stairs) < 1 or d.goal.distance_to(d.stairs) < 400, "a finger on the floor shows the way")
+		d.you.at = d.stairs
+		d.goal = null
+		await frames(4)
+		if floor_no == 2:
+			await shot("94b-on-stairs")
 		await press(JOY_BUTTON_A)
-		await frames(6)
-		if i == 2:
-			await shot("98b-onix")
-		await shown()
+		await wait(0.8)
+		check(d.floor_no == floor_no, "A goes down to floor %d" % floor_no)
+		for i in 9:
+			d._add_foe(DUNGEON.ON_FLOOR[floor_no][i], 9).at = d.you.at + Vector2.from_angle(i * 0.7) * (130 + i % 3 * 30)
+		await wait(0.5)
+		d.you.hp = d.you.most
+		await shot("95-floor-%d" % floor_no)
+		if floor_no == 3:
+			d.you.at = Vector2(80, 90)
+			await wait(0.4)
+			await shot("95b-corner")
+			d.you.at = Vector2(930, 950)
+			await wait(0.4)
+			await shot("95c-corner")
+			d.you.at = Vector2(500, 500)
+			check(d.over == "", "still on its feet")
+	# The boss.
 	d.foes.clear()
-	d.you().at = d.chest + Vector2i.DOWN
-	d.version += 1
-	await shown()
-	d.walk(Vector2i.UP)
+	d.you.hp = d.you.most
+	d._came = 80
+	d.beaten = 79
+	d._beat(d._add_foe(13, 2))
+	check(not d.boss.is_empty(), "the boss comes")
+	d.boss.at = d.you.at + Vector2(130, -50)
+	d.boss.aim = 1.3
+	d.boss.way = Vector2.LEFT
+	await frames(8)
+	await shot("96-boss")
+	check(is_equal_approx(main.top._dungeon._figures[d.boss.id].sprite.scale.x, main.top._dungeon.PIXEL * 2), "twice as big as the others")
+	d._eggs = 1
+	d.dice.seed = 1
+	d.boss.hp = 0.0
+	d.you.hp = d.you.most
+	d._lay_egg(d.boss.at)
+	d._beat(d.boss)
+	await frames(14)
+	await shot("97-beaten")
+	await wait(1.2)
+	await shot("97b-loot")
+	check(d.found.get("mossy_chest", 0) == 1 and d.found.get("mossy_egg", 0) == 1, "a chest and an egg: %s" % d.found)
+	d.you.at = d.stairs
+	d.you.hp = d.you.most * 0.3
 	await frames(4)
-	await get_tree().create_timer(0.6).timeout
-	check(main.state == main.Mode.HOLLOW and main.town.wins == 1 and main.camp.count("stone") >= 40, "the chest takes you home with the treasure")
+	await press(JOY_BUTTON_A)
+	await wait(0.9)
+	check(main.state == main.Mode.HOLLOW and main.town.wins == 1 and main.market.coins >= 16 and main.camp.count("mossy_egg") == 1, "the stairs take you home with everything")
+	check(main.growth.of(7).level >= 12 and main.growth.of(7).hp < 0.5, "and it is as tired as it was: %s" % main.growth.of(7))
 	main.mode_time = 5.0
 	main.top._hollow.here_for = 9.0
-	await frames(10)
-	await shot("99-home")
-	# Falling: what you found is gone, the bag is not.
-	main.enter_dungeon()
-	await shown()
-	main.dungeon.found = {"lum": 9}
-	var lum: int = main.camp.count("lum")
-	main.dungeon.over = "lost"
+	await frames(30)
+	await shot("98-home")
+	# Going home asks twice. Falling costs nothing but health.
+	main.enter_dungeon(4)
+	await wait(0.3)
+	await press(JOY_BUTTON_B)
+	check(main.state == main.Mode.DUNGEON and main.leaving(), "B asks first")
+	await press(JOY_BUTTON_B)
 	await frames(4)
-	check(main.state == main.Mode.HOLLOW and main.camp.count("lum") == lum and main.town.wins == 1, "when you fall you wake at the cave without it")
+	check(main.state == main.Mode.HOLLOW, "and then goes")
+	main.enter_dungeon(4)
+	await wait(0.2)
+	main.dungeon.found = {"lum": 9}
+	main.dungeon.coins = 30
+	var coins: int = main.market.coins
+	var lum: int = main.camp.count("lum")
+	main.dungeon.you.hp = 0.1
+	main.dungeon.you.at = Vector2(500, 500)
+	var foe: Dictionary = main.dungeon._add_foe(13, 40)
+	foe.at = main.dungeon.you.at + Vector2(20, 0)
+	foe.next = 0.0
+	await wait(1.2)
+	await shot("99-falls")
+	await wait(3.5)
+	check(main.state == main.Mode.HOLLOW and main.camp.count("lum") == lum + 9 and main.market.coins == coins + 30 and main.growth.of(4).hp < 0.05 and main.town.wins == 1, "when it falls you keep what it found")
+	await market_and_nursery()
 	finished += 1
 
+
+## The same place at different hours: the shadows turn.
+func sun_pictures() -> void:
+	const KINDLE := preload("res://game/kindle.gd")
+	var hours: float = main.sky.hours
+	await stand(KINDLE.CENTRE + Vector2(40, 74))
+	for h: float in [7.5, 9.5, 13.0, 17.0, 18.5, 20.5, 23.0]:
+		main.sky.hours = 48 + h
+		say_over()
+		await wait(0.5)
+		say_over()
+		await shot("120-sun-%s" % h)
+		check(main.top._hollow._shadows.visible == (h > 6 and h < 20), "the sun makes shadows at %s: %s" % [h, main.top._hollow._shadows.visible])
+	main.sky.hours = hours
+
+
+func market_and_nursery() -> void:
+	const KINDLE := preload("res://game/kindle.gd")
+	check("market" not in main.town.to_build(main.everyone()) and "nursery" not in main.town.to_build(main.everyone()), "no market without Meowth")
+	main._joins(52)
+	main._joins(440)
+	main.camp.bag = {"plank": 40, "stick": 20, "wheat": 9, "mossy_egg": 1, "river_egg": 2, "mossy_chest": 1, "log": 3}
+	main.sky.hours = 24 + 9.5
+	main.camp.book = true
+	await stand(KINDLE.CENTRE + Vector2(20, 60))
+	await build("market")
+	check(main.tool == "place", "you choose where the market goes")
+	await put(Vector2(560, 715))
+	await build("nursery")
+	await put(Vector2(740, 735))
+	check("market" in main.town.built and "nursery" in main.town.built, "both stand")
+	check(main.board.hearts == {4: 4, 7: 1, 1: 1, 52: 1, 440: 1}, "and everyone has a heart more: %s" % main.board.hearts)
+	main.growth.of(1).hp = 0.2
+	await stand(KINDLE.spot("market") + Vector2(6, 30))
+	await wait(1.2)
+	say_over()
+	await shot("100-market")
+	await sun_pictures()
+	await stand(KINDLE.spot("market") + Vector2(6, 30))
+	check(main.doings()[0].label == "Meowth's Market", "Meowth is at work, got %s" % main.doings()[0].label)
+	main.market.coins = 180
+	await press(JOY_BUTTON_A)
+	await shot("101-buy")
+	await press(JOY_BUTTON_A)
+	check(main.market.has("up_hp") == 1 and main.market.coins == 130, "A buys one")
+	main.menu_box.cursor = 6
+	await shot("102-bought")
+	main.menu_box.close()
+	await stand(KINDLE.spot("nursery") + Vector2(0, 40))
+	await frames(6)
+	check(main.doings()[0].label == "Nursery", "got %s" % main.doings()[0].label)
+	await press(JOY_BUTTON_A)
+	await shot("103-eggs")
+	await press(JOY_BUTTON_A)
+	check(main.nursery.eggs.size() == 1 and main.camp.count("mossy_egg") == 0, "the egg lies on the desk")
+	main.menu_box.cursor = 1
+	await press(JOY_BUTTON_A)
+	main.menu_box.turn(2)
+	await press(JOY_BUTTON_A) # Happiny
+	main.menu_box.cursor = 1
+	await press(JOY_BUTTON_A) # Charmander
+	check(main.nursery.helpers() == [440, 4], "Happiny and a fire Pokémon at work: %s" % [main.nursery.helpers()])
+	await shot("104-helpers")
+	main.menu_box.turn(1)
+	await shot("105-eggs")
+	main.menu_box.turn(1)
+	await shot("106-beds")
+	main.menu_box.close()
+	await wait(0.8)
+	say_over()
+	await shot("107-nursery")
+	check(1 in main.nursery.resting, "the tired one lies in the straw")
+	var before: int = main.party().size()
+	main.nursery.eggs[0].left = 0.5
+	await wait(0.6)
+	await shot("108-hatched")
+	check(main.party().size() == before + 1 and main.party()[-1] in main.NURSERY.EGGS.mossy_egg.brings, "someone hatches: %s" % main.party()[-1])
+	main.keep()
+	main.settle()
+	var saved: Dictionary = main.SAVE.read(main.save_path)
+	check(saved.nursery.carer == 440 and saved.market.coins == 130 and saved.growth.has("7"), "it is all in the save")
+	for what: Array in [["109-party", main.open_party], ["110-bag", main.open_bag], ["111-dex", main.open_dex]]:
+		what[1].call()
+		if what[0] == "110-bag":
+			main.menu_box.turn(2)
+		await shot(what[0])
+		main.menu_box.close()
 
 ## Runs the rules on by a number of seconds without waiting for them.
 func let_pass(seconds: float) -> void:
@@ -534,7 +651,7 @@ func world() -> void:
 			for x in range(0, picture.get_width(), 4):
 				sum += picture.get_pixel(x, y).get_luminance()
 		light.append(sum)
-	check(view._dark.material.get_shader_parameter("brightness") == view.BRIGHTNESS, "the night is half as bright as in 0.8.0")
+	check(view._dark.material.get_shader_parameter("brightness") == 0.5 * 0.75, "the night is a quarter darker than half of 0.8.0")
 	main.sky.hours = hours_were
 	print("the night has %.0f%% of the brightness of the day" % (light[1] / light[0] * 100))
 	check(light[1] / light[0] < 0.4 and light[1] / light[0] > 0.05, "a clear difference")
@@ -662,8 +779,8 @@ func world() -> void:
 	# Two bowls, two visitors.
 	KINDLE.spots.bowl1 = KINDLE.SPOTS.bowl1
 	camp.bowls = [{"food": "oran", "meal": 3}, {"food": "lum", "meal": 2}] as Array[Dictionary]
-	main.lures[0]._appear(515)
-	main.lures[1]._appear(511)
+	main.lures[0]._appear(393)
+	main.lures[1]._appear(252)
 	while main.lures[0].phase != main.LURE.Phase.EATING or main.lures[1].phase != main.LURE.Phase.EATING:
 		let_pass(0.1)
 		if main.lures[0].phase == main.LURE.Phase.EATING:

@@ -109,6 +109,42 @@ static func filling(c: PEN, food: String, amount: int) -> void:
 			berry(c, food, b[0], b[1], 3.6)
 
 
+## An egg that stands at x, y. Tones: the shell, its spots and the light on it.
+static func egg(c: PEN, x: float, y: float, s: float, tones: Array) -> void:
+	c.save()
+	c.translate(x, y)
+	c.scale(s, s)
+	for edge: Array in [[1.2, INK], [0.0, tones[0]]]:
+		c.move(0, edge[0])
+		c.cubic(Vector2(-13 - edge[0], edge[0]), Vector2(-11 - edge[0], -24 - edge[0]), Vector2(0, -26 - edge[0]), 14)
+		c.cubic(Vector2(11 + edge[0], -24 - edge[0]), Vector2(13 + edge[0], edge[0]), Vector2(0, edge[0]), 14)
+		c.fill(edge[1])
+	for spot: Array in [[-4.6, -6, 2.6], [4.4, -10, 3.1], [-2.6, -16, 2.2], [2, -3.4, 1.7], [3, -19, 1.5]]:
+		c.ellipse(spot[0], spot[1], spot[2], spot[2] * 1.06, tones[1])
+	c.ellipse(-4, -18.5, 1.9, 3, tones[2])
+	c.restore()
+
+
+## A locked chest with moss on it.
+static func chest(c: PEN, x: float, y: float) -> void:
+	c.save()
+	c.translate(x, y)
+	c.rect(-16, -16, 32, 17, INK)
+	c.rect(-14.6, -14.6, 29.2, 14, Color("8a5f38"))
+	c.rect(-14.6, -7.6, 29.2, 1.8, Color("5f3f24"))
+	c.round_rect(Rect2(-17, -27, 34, 13), 5.6, INK)
+	c.round_rect(Rect2(-15.6, -25.6, 31.2, 10), 4.6, Color("a5744a"))
+	for side: float in [-11.0, 8.0]:
+		c.rect(side, -25, 3, 24.4, Color("93a39a"))
+	for m: Array in [[-9, -26, 7.0], [7, -25.6, 5.4], [-14, -2, 4.4], [13, -1, 3.6]]:
+		c.ellipse(m[0], m[1], m[2], m[2] * 0.42, Color("3b6b3f"))
+		c.ellipse(m[0] - 0.6, m[1] - 0.6, m[2] * 0.72, m[2] * 0.26, Color("6fa655"))
+	c.rect(-4, -18, 8, 9, INK)
+	c.rect(-2.8, -16.8, 5.6, 6.6, Color("e0b455"))
+	c.ellipse(0, -14, 1.2, 1.4, INK)
+	c.restore()
+
+
 static func stick(c: PEN, x: float, y: float, dx: float, dy: float, w := 2.6) -> void:
 	c.line([[x - dx, y - dy], [x + dx, y + dy]], w + 1.4, INK)
 	c.line([[x - dx, y - dy], [x + dx, y + dy]], w, Color("8a6a48"))
@@ -394,6 +430,77 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 				c.quad(1, 2, 1 - f[0], -2, 5)
 				c.fill(f[2])
 
+		"coin":
+			c.ellipse(0, 0, 9, 9, INK)
+			c.ellipse(0, 0, 7.8, 7.8, Color("c9973e"))
+			c.ellipse(-0.6, -0.6, 6.4, 6.4, Color("f2cf5c"))
+			c.line([[-6, 0.4], [6, 0.4]], 1.6, Color("a5742c")) # a Poké Ball on it
+			c.ellipse(0, 0.4, 2.8, 2.8, Color("a5742c"))
+			c.ellipse(0, 0.4, 1.5, 1.5, Color("fff2c0"))
+		"mossy_egg", "forest_egg", "river_egg":
+			var tones: Array = {"mossy_egg": [Color("8fb870"), Color("4f8a4a"), Color("d5e6a8")], "forest_egg": [Color("e6c9a0"), Color("b5703f"), Color("f8e9cc")], "river_egg": [Color("9fd0e6"), Color("4684b0"), Color("e0f4ff")]}[id]
+			egg(c, 0, 14, 1.0, tones)
+		"mossy_chest":
+			chest(c, 0, 13)
+		"up_hp":
+			heart(c, 0, 1, 15, INK)
+			heart(c, 0, 1, 13, Color("e0524a"))
+			c.line([[0, -6], [0, 8]], 4, Color("fff2e6"))
+			c.line([[-7, 1], [7, 1]], 4, Color("fff2e6"))
+		"up_damage":
+			for side: float in [-1.0, 1.0]:
+				c.line([[side * 11, 11], [side * -9, -12]], 6, INK)
+				c.line([[side * 11, 11], [side * -9, -12]], 3.6, Color("c3cec3"))
+				c.line([[side * 3, 10], [side * 12, 3]], 5, INK)
+				c.line([[side * 3, 10], [side * 12, 3]], 2.8, Color("c98a4b"))
+		"up_defense":
+			for s: Array in [[1.0, INK], [0.86, Color("4a7fa5")], [0.56, Color("9fc6e8")]]:
+				var k: float = s[0]
+				c.move(-13 * k, -12 * k)
+				c.quad(0, -17 * k, 13 * k, -12 * k)
+				c.quad(14 * k, 6 * k, 0, 16 * k)
+				c.quad(-14 * k, 6 * k, -13 * k, -12 * k)
+				c.fill(s[1])
+		"up_regen":
+			heart(c, -3, 2, 12, INK)
+			heart(c, -3, 2, 10, Color("7fdc6a"))
+			for at: Array in [[12, 2, 4.6], [6, 12, 3.2]]:
+				c.line([[at[0], at[1] - at[2]], [at[0], at[1] + at[2]]], 2.6, Color("d5f6b0"))
+				c.line([[at[0] - at[2], at[1]], [at[0] + at[2], at[1]]], 2.6, Color("d5f6b0"))
+		"up_exp":
+			for s: Array in [[16.0, INK], [13.6, Color("6fc4ee")], [8.0, Color("d5f1ff")]]:
+				var star := []
+				for i in 10:
+					star.append(Vector2.from_angle(-PI / 2 + i * PI / 5) * s[0] * (1.0 if i % 2 == 0 else 0.46) + Vector2(0, 1))
+				c.poly(star, s[1])
+		"up_coins":
+			for at: Array in [[-6, 8], [6, 8], [-6, 3], [6, 3], [0, -6]]:
+				c.ellipse(at[0], at[1], 8.6, 5.4, INK)
+				c.ellipse(at[0], at[1] - 0.6, 7.4, 4.2, Color("c9973e"))
+				c.ellipse(at[0], at[1] - 1.4, 6.6, 3.2, Color("f2cf5c"))
+		"up_rare":
+			c.poly([[-13, -4], [-7, -12], [7, -12], [13, -4], [0, 14]], INK)
+			c.poly([[-11, -4], [-6, -10.4], [6, -10.4], [11, -4], [0, 11.6]], Color("9a86d0"))
+			c.poly([[-11, -4], [-6, -10.4], [-3, -4]], Color("c8baf0"))
+			c.poly([[-3, -4], [3, -4], [0, 11.6]], Color("c8baf0"))
+			c.poly([[-6, -10.4], [6, -10.4], [3, -4], [-3, -4]], Color("e6dcff"))
+		"market":
+			c.rect(-13, 2, 26, 12, INK)
+			c.rect(-11.8, 3.2, 23.6, 9.6, Color("a5805a"))
+			for side: float in [-12.0, 12.0]:
+				c.line([[side, 3], [side, -8]], 2.6, INK)
+			c.rect(-16, -14, 32, 9, INK)
+			for k in 5:
+				c.rect(-15 + k * 6, -13, 6, 7, Color("c8372f") if k % 2 == 0 else Color("efe3cc"))
+			c.ellipse(0, 8, 4.4, 4.4, INK)
+			c.ellipse(0, 8, 3.4, 3.4, Color("f2cf5c"))
+		"nursery":
+			c.poly([[-18, -1], [-10, -15], [10, -15], [18, -1]], INK)
+			c.poly([[-16, -2], [-9.4, -13.8], [9.4, -13.8], [16, -2]], Color("d97b9a"))
+			c.rect(-13, -2, 26, 15, INK)
+			c.rect(-11.8, -2, 23.6, 13.8, Color("6a4d36"))
+			c.ellipse(0, 11, 10, 4, Color("e2b750"))
+			egg(c, 0, 11, 0.62, [Color("f4e0c0"), Color("e88aa8"), Color.WHITE])
 		"house":
 			c.rect(-12, -3, 24, 16, INK)
 			c.rect(-11, -2, 22, 14, Color("98744e"))

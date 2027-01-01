@@ -7,7 +7,7 @@ const CAMP := preload("res://game/camp.gd")
 const LURE := preload("res://game/lure.gd")
 const BOARD := preload("res://game/board.gd")
 
-const MINERS := [190, 511, 513, 515, 390] # Aipom, Pansage, Pansear, Panpour and Chimchar
+const MINERS := [190, 390, 511, 513, 515] # Aipom and Chimchar, and the apes of generation 5 in older saves
 const TIME := 60.0
 const CRACKS_AT := 100 # successful tries, of all of them together
 const WIDE := 135.0 # how far from the middle you can still use the rock face

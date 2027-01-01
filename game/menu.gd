@@ -17,7 +17,7 @@ const ROWS := 2
 const DEX_COLUMNS := 7 # the Pokédex has smaller pictures
 const DEX_ROWS := 3
 
-var open := "" # "", "bag", "party", "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "dex" or "book"
+var open := "" # "", "bag", "party", "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "market", "nursery", "team" (who goes into the dungeon), "dex" or "book"
 var plot := -1 # the bed or tree hole you are choosing a seed for
 var bowl := -1 # the bowl you are choosing food for
 var at_camp := false # opened at the bag by the fire, where you can craft
@@ -51,12 +51,13 @@ func tabs() -> Array:
 	if plot >= 0 or bowl >= 0:
 		return [] # only what can go in there
 	match open:
-		"party", "mine", "board", "pot", "dex":
+		"party", "mine", "board", "pot", "dex", "market", "team":
 			return []
+		"nursery":
+			return ["Eggs", "Beds", "Helpers"]
 		"station":
 			return ["Cook", "Chest", "Bag", "Helper"]
-		"team":
-			return ["Go in", "Team"]
+
 		"build":
 			return ["Build", "Roads"]
 		"book":
@@ -85,10 +86,8 @@ func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = nul
 			return TOWN.PANTRY.filter(func(id: String) -> bool: return inside.get(id, 0) > 0)
 		"dex":
 			return DEX.all()
-		"party":
+		"party", "team":
 			return party
-		"team":
-			return ["enter"] if tab == 0 else party
 		"pot":
 			return CAMP.MEALS.keys().map(func(id: String) -> String: return "make_" + id)
 		"skills", "book":

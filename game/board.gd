@@ -101,10 +101,10 @@ func _wish(dex: int, has: Dictionary, asked: Array) -> String:
 
 
 static func _likes(dex: int) -> Array:
-	for berry: String in CAMP.BERRIES:
-		if dex in LURE.COMERS[berry]:
-			return [berry]
-	return ["wheat", "stick"] if dex in LURE.COMERS.wheat else CAMP.BERRIES
+	for one: Array in [["oran", LURE.WATER], ["cheri", LURE.FIRE], ["lum", LURE.GRASS]]:
+		if dex in one[1]:
+			return [one[0]]
+	return ["wheat", "stick"] if dex in LURE.BIRDS else CAMP.BERRIES
 
 
 ## The places without a torch.
@@ -143,6 +143,12 @@ func _note(dex: int, what: String, has: Dictionary) -> Dictionary:
 	if what in MEALS:
 		out.much *= MEAL_PAYS
 	return out
+
+
+## A heart more for each of these.
+func like_all(who: Array) -> void:
+	for dex: int in who:
+		hearts[dex] = mini(hearts.get(dex, 0) + 1, HEARTS)
 
 
 func open_notes() -> int:

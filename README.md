@@ -8,7 +8,7 @@ You wake in a dark forest with no memory and no one beside you. You gather wood,
 
 ![The title screen on both screens, with the logo](screenshots/title.png)
 
-**Status:** an early test version (v0.16). The intro, the campfire, the farm, your own house and the mine are playable. The cave under the mountain leads to a first test dungeon with battles.
+**Status:** an early test version (v0.17). The intro, the campfire, the farm, your own house and the mine are playable. The cave under the mountain leads to the first dungeon, the Mossy Cave.
 
 ## Install it on your Thor
 
@@ -46,17 +46,17 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 
 | Food in the bowl | Who comes |
 | --- | --- |
-| Oran Berries | Squirtle, Totodile, Mudkip, Piplup, Oshawott, Panpour |
-| Cheri Berries | Charmander, Cyndaquil, Torchic, Chimchar, Tepig, Pansear |
-| Lum Berries | Bulbasaur, Chikorita, Treecko, Turtwig, Snivy, Pansage |
-| Wheat | Pidgey, Spearow, Hoothoot, Taillow, Starly, Pidove |
-| Forest Stew (from the cooking pot) | Dratini, Togepi, Larvitar, Ralts, Riolu, Zorua |
+| Oran Berries | Squirtle, Totodile, Mudkip, Piplup |
+| Cheri Berries | Charmander, Cyndaquil, Torchic, Chimchar |
+| Lum Berries | Bulbasaur, Chikorita, Treecko, Turtwig |
+| Wheat | Pidgey, Spearow, Hoothoot, Taillow, Starly |
+| Forest Stew (from the cooking pot) | Dratini, Togepi, Larvitar, Ralts, Riolu |
 
 - **Build the town your way.** You choose the place for everything you build, and for many things also one of two or three designs (X shows the next one). "Move things" in the Build menu puts something somewhere else for free, and "Change design" gives it another look for half of what it took to build.
 - **Draw your own roads.** Choose "Design roads" in the Build menu and draw on the top screen with your finger, or hold A and steer. Cut the trees in the way, then build the road with a fire Pokémon, or choose "Cancel roadplan". Roads and channels snap to each other, and R1 shows how your plan will look.
 - **Remove things** in the Build menu takes away fields, berry plots, flower beds, channels and roads.
 - **Build a notice board** (6 planks, 4 sticks). Every morning at 07:00 your Pokémon ask for two or three things on it. They pay in seeds or experience, and each one you help gains a heart: with more hearts it works faster.
-- **Build a cooking pot** (15 stones, 6 sticks). Cook Forest Stew for the bowl, Berry Bread that makes your workers faster for a day, or a Trail Bundle that heals your whole team in the dungeon. With 30 more stones and 12 planks it becomes a cooking station: fill its chest, give it a fire Pokémon, and choose what to cook and how much.
+- **Build a cooking pot** (15 stones, 6 sticks). Cook Forest Stew for the bowl, Berry Bread that makes your workers faster for a day, or a Trail Bundle that heals your Pokémon completely in the dungeon. With 30 more stones and 12 planks it becomes a cooking station, which cooks twice as fast: fill its chest, give it a fire Pokémon, and choose what to cook and how much.
 - **Build a farm.** A grass Pokémon lets you cut trees, and Treecko or Chimchar helps you build the farmhouse. Then place up to 8 crop fields, 9 berry plots and as many flower beds as you like (the first ten help), and draw a water channel from the river. Every step of growing takes two and a half minutes after watering. Wheat always gives a seed back, sometimes two. Berry trees grow from seeds and fruit again 5 times.
 - **Berry bushes** grow back 10 times and are then gone. The last harvest of a bush or a berry tree always gives a seed.
 - **Trees** give logs and sticks when you cut them, and grow back after a day where you built nothing. One log breaks into 20 sticks.
@@ -65,9 +65,12 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 - **Build your own house:** a tent of 40 sticks first, then wood, then stone. Sleep there to skip to the morning or the evening.
 - **Place torches** where you like: craft one, use it from the bag and point at the spot.
 - **Find the Pokédex** in the cave under the mountain. It shows who lives with you, and gives a hint for everyone else.
-- **Mine the mountain** in the north. Let Aipom, Chimchar, Pansage, Pansear or Panpour mine for stones, which go into the crate beside the rock. After 100 finds something happens to the wall.
+- **Mine the mountain** in the north. Let Aipom or Chimchar mine for stones, which go into the crate beside the rock. After 100 finds something happens to the wall.
 - **Watch for wild Pokémon.** Bug types come to berry trees, normal types to crops, Combee to flowers. Walk up to one and feed it.
-- **Enter the test dungeon** once the cave is open. Three random floors, and something big at the end guards a chest. Take up to three Pokémon: they follow you and fight by themselves. Everyone moves one step when you do. A strikes or waits, X throws a stone, Y eats a berry, and Start opens a Trail Bundle. On the stairs you choose to go deeper or go home with what you found. If you fall, you lose what you found there.
+- **Enter the Mossy Cave** once the mountain is open. You send in one Pokémon and stay outside. Steer it with the stick, or point where it should go. It attacks whoever is near by itself, with its real stats, types and attacks. A is a burst that hits everything around it, Y eats a berry, and Start opens a Trail Bundle. Grass and bug Pokémon come from all sides. Beat 50 of them and the stairs open, and each floor asks for 10 more. Under it all waits a giant Beedrill with a chest.
+- **Level up your Pokémon.** They all start at level 1 and get experience for everyone they beat. Hurt Pokémon stay hurt when they come home and get better slowly, or much faster in a nursery bed.
+- **Build Meowth's Market** once Meowth lives with you (12 planks, 10 sticks). Spend the PokéCoins from the dungeon on more health, damage, defense, regeneration, experience, coins and rare items.
+- **Build a nursery** once Happiny lives with you (20 planks, 6 wheat). Every Pokémon gets a heart. Weak ones go to bed there by themselves, and Happiny hatches the eggs you find at the river, in the woods and in the dungeon. That takes a day, or half a day with a fire Pokémon to help.
 - **Start again:** "Wake up" on the title screen begins a new save. Your old one is replaced once you have entered your name.
 - **Level up** harvesting and mining for faster searches and double finds. What your Pokémon do counts too.
 - **Build a birdhouse** (8 planks, 4 sticks, and Treecko or Chimchar in your party). Birds in your party then fly into the forest and bring back sticks and seeds.
@@ -88,9 +91,9 @@ Everything on the bottom screen also works by touch. In the intro, A goes to the
 | --- | --- |
 | ![The stone house with a crafting table and a chest](screenshots/house.png) | ![The cave under the mountain, with glowing crystals](screenshots/cave.png) |
 
-| The test dungeon |
-| --- |
-| ![Squirtle and Bulbasaur fight an Onix](screenshots/dungeon.png) |
+| The Mossy Cave | Meowth's Market and the nursery |
+| --- | --- |
+| ![Squirtle fights a giant Beedrill and its horde](screenshots/dungeon.png) | ![Meowth behind its stand, and Pokémon asleep in the nursery](screenshots/nursery.png) |
 
 ## Found a bug?
 

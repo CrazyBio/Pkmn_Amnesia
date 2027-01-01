@@ -35,7 +35,7 @@ const SCARECROW_BACK := {"stick": 5, "plank": 2} # what it was made of
 static func fresh() -> Dictionary:
 	return {"version": VERSION, "name": "", "friends": [], "bag": {}, "sticks": 0, "stick_time": 0.0, "bowls": [], "farm": {}, "birdhouse": false, "book": false,
 		"spots": {"bag": _flat(KINDLE.SPOTS.bag), "stones": _flat(KINDLE.SPOTS.stones)},
-		"skills": {}, "home": {}, "mine": {}, "town": {}, "board": {}, "hours": SKY.START}
+		"skills": {}, "home": {}, "mine": {}, "town": {}, "board": {}, "growth": {}, "market": {}, "nursery": {}, "hours": SKY.START}
 
 
 static func read(path := FILE) -> Dictionary:

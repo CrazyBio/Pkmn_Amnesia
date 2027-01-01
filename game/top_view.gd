@@ -114,9 +114,9 @@ func within(at: Vector2) -> Vector2:
 	return _hollow.within(at)
 
 
-## Whether the dungeon still shows the last turn.
-func delving() -> bool:
-	return _dungeon.busy()
+## The place on the dungeon floor under a finger.
+func to_cave(at: Vector2) -> Vector2:
+	return _dungeon.to_cave(at)
 
 
 func step(delta: float) -> void:
@@ -154,8 +154,8 @@ func step(delta: float) -> void:
 	_caption.modulate.a = move_toward(_caption.modulate.a, 1.0 if line != "" else 0.0, delta * 2)
 	var named: bool = in_hollow and _hollow.here_for > 2.4 and _hollow.here_for < 7
 	if delving_now:
-		_place.text = "Floor %d" % game.dungeon.floor_no
-		named = game.mode_time > 0.3 and game.mode_time < 2.4
+		_place.text = "%s, floor %d" % [game.DUNGEON.NAME, game.dungeon.floor_no]
+		named = game.mode_time > 0.2 and game.mode_time < 1.4
 	elif named:
 		_place.text = "Kindle Hollow"
 	_place.modulate.a = move_toward(_place.modulate.a, 1.0 if named else 0.0, delta / 1.2)

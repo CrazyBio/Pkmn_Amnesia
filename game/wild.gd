@@ -10,9 +10,9 @@ const EVERY := 15.0
 const CHANCE := 0.05
 const PER_FLOWER := 0.01 # for the bee, instead of CHANCE. Ten flowers count, so 10% at most
 const KINDS := {
-	"bug": [10, 13, 165, 265, 543],
-	"normal": [52, 440, 190, 327, 531],
-	"rock": [74, 95, 207, 299, 524],
+	"bug": [10, 13, 165, 265],
+	"normal": [52, 440, 190, 327],
+	"rock": [74, 95, 207, 299],
 	"bee": [FARM.COMBEE],
 }
 const WORDS := {"bug": "Something rustles in the berry trees.", "normal": "Something walks between the crops.", "rock": "Something heavy moves through the hollow.", "bee": "Something hums between the flowers."}

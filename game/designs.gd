@@ -56,6 +56,10 @@ static func _thing(c: PEN, id: String, state: Variant, look: int) -> void:
 			LAND.pot(c)
 		"station":
 			_station(c, state == true)
+		"market":
+			_market(c)
+		"nursery":
+			_nursery(c, state if state != null else [])
 		"torch":
 			_branch_torch(c)
 		"bed":
@@ -622,6 +626,90 @@ static func _station(c: PEN, busy: bool) -> void:
 	c.ellipse(-17, -40.4, 2.4, 1.1, Color("d08a4a"))
 	c.line([[-9, -40], [-2, -53]], 3, INK)
 	c.line([[-9, -40], [-2, -53]], 1.7, Color("c69c6b"))
+
+
+## Meowth's stall: a counter under a striped awning. Meowth itself stands behind it, see kindle_view.gd.
+static func _market(c: PEN) -> void:
+	c.ellipse(2, 1, 38, 8, SHADE)
+	for x: float in [-31.0, 31.0]:
+		c.line([[x, 0], [x, -60]], 5, INK)
+		c.line([[x, 0], [x, -60]], 3.4, Color("7a5c3e"))
+	# The counter
+	c.rect(-33, -20, 66, 22, INK)
+	c.rect(-31.6, -16, 63.2, 16.6, Color("8a6a48"))
+	for k in 7:
+		c.line([[-27 + k * 9, -15], [-27 + k * 9, 0]], 0.9, Color("5f452d"))
+	c.rect(-35.4, -22.4, 70.8, 6.4, INK)
+	c.rect(-34.2, -21.4, 68.4, 4.2, Color("c69c6b"))
+	c.ellipse(0, -7.4, 8, 8, INK) # the sign: a coin
+	c.ellipse(0, -7.4, 6.8, 6.8, Color("c9973e"))
+	c.ellipse(-0.4, -7.8, 5.6, 5.6, Color("f2cf5c"))
+	c.line([[-5, -7.2], [5, -7.2]], 1.4, Color("a5742c"))
+	c.ellipse(0, -7.2, 2.3, 2.3, Color("a5742c"))
+	c.ellipse(0, -7.2, 1.2, 1.2, Color("fff2c0"))
+	# What is for sale
+	for jar: Array in [[-27, Color("e0524a")], [-19.6, Color("6fc4ee")]]:
+		c.round_rect(Rect2(jar[0] - 3.4, -31, 6.8, 9.6), 2, INK)
+		c.round_rect(Rect2(jar[0] - 2.4, -28.4, 4.8, 6), 1.4, jar[1])
+		c.rect(jar[0] - 2.6, -31.6, 5.2, 2, Color("c98a4b"))
+	for k in 3:
+		c.ellipse(24, -23 - k * 2.6, 5.4, 2.4, INK)
+		c.ellipse(24, -23.4 - k * 2.6, 4.5, 1.7, Color("f2cf5c"))
+	# The awning
+	c.poly([[-37, -50], [-31, -70], [31, -70], [37, -50]], INK)
+	for k in 6:
+		var a := k / 6.0
+		var b := (k + 1) / 6.0
+		var color := Color("c8372f") if k % 2 == 0 else Color("efe3cc")
+		c.poly([[lerpf(-35.6, 35.6, a), -51], [lerpf(-30, 30, a), -68.8], [lerpf(-30, 30, b), -68.8], [lerpf(-35.6, 35.6, b), -51]], color)
+		var x := lerpf(-35.6, 35.6, (a + b) / 2)
+		c.ellipse(x, -50, 6.6, 5.4, INK)
+		c.ellipse(x, -50.4, 5.6, 4.4, color.darkened(0.12))
+
+
+## A roof on posts, a desk with the eggs on it and two beds of straw. `eggs` are the kinds that lie there.
+static func _nursery(c: PEN, eggs: Array) -> void:
+	c.ellipse(3, 4, 60, 14, SHADE)
+	c.rect(-50, -62, 100, 62, INK) # the back wall
+	c.rect(-48.6, -60, 97.2, 58, Color("7a5c3e"))
+	for k in 10:
+		c.line([[-43 + k * 9.6, -58], [-43 + k * 9.6, -14]], 1, Color("5f452d"))
+	c.rect(-48.6, -24, 97.2, 30, Color("a5805a")) # the floor
+	for k in 4:
+		c.line([[-48, -18 + k * 7], [48, -18 + k * 7]], 0.9, Color("86643f"))
+	_window(c, -30, -46, 6.4)
+	_window(c, 30, -46, 6.4)
+	# The desk
+	c.ellipse(0, -14, 22, 4, SHADE)
+	for x: float in [-16.0, 16.0]:
+		c.line([[x, -28], [x, -15]], 4.4, INK)
+		c.line([[x, -28], [x, -15]], 2.8, Color("8a6a48"))
+	c.rect(-21, -33, 42, 7, INK)
+	c.rect(-19.8, -31.8, 39.6, 4.6, Color("dfbd8b"))
+	for i in 3: # three nests on it
+		var x := -12.6 + i * 12.6
+		c.ellipse(x, -32.6, 5.8, 2.4, Color("8a6420"))
+		if i < eggs.size():
+			ART.egg(c, x, -32, 0.44, {"mossy_egg": [Color("8fb870"), Color("4f8a4a"), Color("d5e6a8")], "forest_egg": [Color("e6c9a0"), Color("b5703f"), Color("f8e9cc")], "river_egg": [Color("9fd0e6"), Color("4684b0"), Color("e0f4ff")]}[eggs[i]])
+		c.ellipse(x, -31.6, 5.2, 1.5, Color("e2b750"))
+	# The beds
+	for side: float in [-1.0, 1.0]:
+		var x := side * 33
+		c.round_rect(Rect2(x - 15.4, -11, 30.8, 16), 4, INK)
+		c.round_rect(Rect2(x - 14, -9.6, 28, 13.2), 3, Color("8a6a48"))
+		c.ellipse(x, -4, 12.6, 5.6, Color("b98f3a"))
+		c.ellipse(x, -4.8, 11.4, 4.4, Color("e2b750"))
+		for k in 9:
+			var a := k * 2.4
+			var p := Vector2(x + cos(a) * 9, -4.6 + sin(a) * 3.2)
+			c.line([p, p + Vector2(cos(a * 3) * 5, sin(a * 5) * 2)], 1, Color("f4d98a") if k % 2 else Color("a97b2c"))
+	# The posts and the roof
+	for x: float in [-50.0, 50.0]:
+		c.line([[x, 5], [x, -62]], 6, INK)
+		c.line([[x, 5], [x, -62]], 4.2, Color("98744e"))
+	_thatch(c, [[-60, -56], [-42, -88], [42, -88], [60, -56]], [Color("f0b9c9"), Color("d97b9a"), Color("a9536f")], 23)
+	ART.heart(c, 0, -71, 8.4, INK)
+	ART.heart(c, 0, -71, 7, Color("fff2e6"))
 
 
 static func _barrel(c: PEN, berries: Array) -> void:

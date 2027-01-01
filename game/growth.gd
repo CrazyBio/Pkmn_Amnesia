@@ -1,0 +1,77 @@
+extends RefCounted
+## The level of each of your Pokémon, and how well it feels. Everyone starts at level 1; fighting in dungeons gives
+## experience. What it loses there it gets back slowly at home, and quickly in the nursery. No drawing.
+
+const SKY := preload("res://game/sky.gd")
+
+const MOST := 100
+const SLOW := 24 * SKY.HOUR # seconds from nothing to completely well, at home
+const LEAST := 0.2 # it has to feel at least this well to go into a dungeon
+
+var all := {} # Pokémon -> {level, points (since the last level), hp (0 to 1)}
+
+
+func load_from(save: Dictionary) -> void:
+	all = {}
+	for dex: String in save.growth:
+		var g: Dictionary = save.growth[dex]
+		all[int(dex)] = {"level": clampi(int(g.get("level", 1)), 1, MOST), "points": maxi(int(g.get("points", 0)), 0), "hp": clampf(float(g.get("hp", 1)), 0, 1)}
+
+
+func store_in(save: Dictionary) -> void:
+	save.growth = {}
+	for dex: int in all:
+		save.growth[str(dex)] = {"level": all[dex].level, "points": all[dex].points, "hp": snappedf(all[dex].hp, 0.001)}
+
+
+func of(dex: int) -> Dictionary:
+	if not all.has(dex):
+		all[dex] = {"level": 1, "points": 0, "hp": 1.0}
+	return all[dex]
+
+
+## What it takes to get to a level from the one before.
+static func needed(target: int) -> int:
+	return target * target
+
+
+## Adds experience. Returns how many levels it went up.
+func gain(dex: int, amount: int) -> int:
+	var g := of(dex)
+	var was: int = g.level
+	if was >= MOST:
+		return 0
+	g.points += amount
+	while g.level < MOST and g.points >= needed(g.level + 1):
+		g.level += 1
+		g.points -= needed(g.level)
+	if g.level == MOST:
+		g.points = 0
+	return g.level - was
+
+
+## How far it is on the way to the next level, 0 to 1.
+func progress(dex: int) -> float:
+	var g := of(dex)
+	return 1.0 if g.level >= MOST else float(g.points) / needed(g.level + 1)
+
+
+func can_go(dex: int) -> bool:
+	return of(dex).hp >= LEAST
+
+
+## Everyone feels a little better.
+func rest(delta: float) -> void:
+	for dex: int in all:
+		heal(dex, delta / SLOW)
+
+
+func heal(dex: int, part: float) -> void:
+	var g := of(dex)
+	g.hp = minf(g.hp + part, 1.0)
+
+
+## In words, for the menus.
+func words(dex: int) -> String:
+	var g := of(dex)
+	return "Level %d%s, health %d%%." % [g.level, "" if g.level >= MOST else ", %d of %d exp" % [g.points, needed(g.level + 1)], roundi(g.hp * 100)]

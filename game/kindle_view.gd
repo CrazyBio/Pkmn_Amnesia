@@ -29,6 +29,7 @@ const GRASS := preload("res://game/grass.gdshader")
 const TREE := preload("res://game/tree.gdshader")
 const WATER := preload("res://game/water.gdshader")
 const WALKER := preload("res://game/walker.gd")
+const SHADOWS := preload("res://game/shadows.gd")
 
 const SCREEN := Vector2(640, 360)
 const ZOOM := 1.12
@@ -36,12 +37,12 @@ const TORCH := preload("res://game/torch.gdshader")
 const TORCH_REACH := 105.0
 const LIGHT_CELL := 6.0 # units of land per pixel in the picture of the torchlight
 const WATER_ROUND := 28900.0
-const BRIGHTNESS := 0.5 # at night, see sky.gd for the day; owner's wish: half of what it was in 0.8.0
+const BRIGHTNESS := 0.5 # of the glow round the fire; how bright the land is at every hour is in sky.gd
 const YOU := 0.95 # your size
 const PIXEL := 5 / 3.0 # base pixels per sprite pixel: five of the Thor's, so they stay square
 const TUFT := Vector2(9, 8) # room per tuft of grass
 const PATCH := 6.0 # grass is cleared in squares of this size
-const TALL := {"home": [72.0, 125.0], "house": [72.0, 131.0], "board": [36.0, 79.0], "pot": [38.0, 66.0]} # see-through while you are behind it: [half the width, height]
+const TALL := {"home": [72.0, 125.0], "house": [72.0, 131.0], "board": [36.0, 79.0], "pot": [38.0, 66.0], "market": [44.0, 84.0], "nursery": [72.0, 108.0]} # see-through while you are behind it: [half the width, height]
 const BAND := 12.0 # grass is sorted with the rest in strips this high
 const CHUNK := 360.0 # and this wide, so that what is off screen is skipped
 const TREE_KINDS := 6
@@ -98,11 +99,15 @@ var _bushes := {}
 var _hearth: Node2D
 var _paving: Node2D # the circle round the fire in stone
 var _cook: Dictionary # the fire Pokémon at the cooking station
+var _seller: Dictionary # Meowth behind its counter
+var _nest: Array[Dictionary] = [] # who is in the nursery: Happiny, the fire Pokémon and two that rest
 var _added: Node2D # the sticks you put round the fire
 var _warm: Node2D
 var _sticks_were := -1
 var _strips := [] # grass nodes by band and chunk
 var _farm := FARM_VIEW.new()
+var _shadows := SHADOWS.new()
+var _casts := {} # what stands there -> its shadow
 var _tufts := {} # square of land -> [[grass, number of the tuft, where it stands]]
 var _bare := {} # square of land -> how many things lie on it
 var _covered := {} # thing -> the squares it covers
@@ -154,6 +159,7 @@ func _ready() -> void:
 	_rock = SHEET.make(func(c: PEN) -> void: LAND.face(c, maxi(_rock_was, 0)))
 	_rock.position = Vector2(KINDLE.MINE_X, KINDLE.cliff(KINDLE.MINE_X))
 	_world.add_child(_rock)
+	_world.add_child(_shadows)
 	_sorted.y_sort_enabled = true
 	_world.add_child(_sorted)
 	_sow()
@@ -163,6 +169,8 @@ func _ready() -> void:
 	_added = _place(KINDLE.CENTRE + Vector2(0, 8.1), _sticks)
 	for id: String in KINDLE.SPOTS:
 		_things[id] = _place(KINDLE.SPOTS[id], func(c: PEN) -> void: _picture(c, id))
+		_casts[id] = _shadows.of_thing(func(c: PEN) -> void: _picture(c, id))
+		_casts[id].visible = false # until we know that it is there
 	_steam = _place(KINDLE.SPOTS.pot, _draw_steam, true)
 	_book = _place(KINDLE.BOOK, func(c: PEN) -> void: DESIGNS.thing(c, "book"))
 	_ghost = _place(Vector2.ZERO, func(c: PEN) -> void:
@@ -171,11 +179,18 @@ func _ready() -> void:
 	_ghost.modulate.a = 0.8
 	for b: Dictionary in KINDLE.BUSHES:
 		_bushes[b.id] = _place(b.at, func(c: PEN) -> void: _bush(c, b.id))
+		_casts[b.id] = _shadows.of_thing(func(c: PEN) -> void:
+			c.ellipse(0, -14, 33, 19, Color.WHITE)
+			c.ellipse(2, -25, 23, 13, Color.WHITE))
+		_casts[b.id].position = b.at
 	_farm.build(self)
 	_player = _place(Vector2.ZERO, _draw_player, true)
 	_berries = _place(Vector2.ZERO, _draw_berries, true)
 	_friend = _animal(FRIEND.EEVEE)
 	_cook = _animal(LURE.COMERS.cheri[0])
+	_seller = _animal(TOWN.MEOWTH)
+	for i in 4:
+		_nest.append(_animal(TOWN.HAPPINY))
 	for i in CAMP.MOST_BOWLS:
 		_visitors.append(_animal(FRIEND.EEVEE))
 	for dex: int in LURE.COMERS.wheat:
@@ -240,6 +255,7 @@ func enter() -> void:
 	_rising.clear()
 	_thin = []
 	_woods_were = farm.woods
+	_shadows.count_trees()
 	for k: int in _trees:
 		_trees[k].node.scale = Vector2.ONE * _trees[k].tree.size
 		_trees[k].node.visible = not KINDLE.is_felled(_trees[k].tree)
@@ -315,6 +331,7 @@ func step(delta: float, clock: float) -> void:
 		var there := KINDLE.bushes.any(func(b: Dictionary) -> bool: return b.id == id)
 		_bushes[id].modulate.a = move_toward(_bushes[id].modulate.a, float(there), delta * 1.5)
 		_bushes[id].visible = _bushes[id].modulate.a > 0
+		_casts[id].visible = there
 	for tree: Dictionary in KINDLE.trees_near(hollow.at + Vector2(0, 60)): # see-through while you are behind it
 		if is_behind(tree.at, 40 * tree.size, 118 * tree.size):
 			_faded[KINDLE.key(tree)] = true
@@ -334,6 +351,7 @@ func step(delta: float, clock: float) -> void:
 			_falling.erase(one)
 	if farm.woods != _woods_were:
 		_woods_were = farm.woods
+		_shadows.count_trees()
 		for k: int in _trees:
 			var node: Node2D = _trees[k].node
 			if not node.visible and not KINDLE.is_felled(_trees[k].tree):
@@ -362,6 +380,7 @@ func step(delta: float, clock: float) -> void:
 		var hop := absf(sin(now * 5)) * 3 if town.cooking() else 0.0
 		_pose(_cook, KINDLE.spots.pot + Vector2(-50, 4), Vector2(1, -0.4) if town.cooking() else Vector2.DOWN, "Idle", 1.0, delta)
 		_cook.sprite.position.y = -hop
+	_at_market_and_nursery(delta)
 	_farm.step(delta)
 	_clear_grass()
 	if _torch_version != farm.version:
@@ -381,14 +400,42 @@ func step(delta: float, clock: float) -> void:
 	_look(delta)
 
 
+## Everyone who stands in a building: a little in front of it for the sorting, and then lifted to its place.
+func _inside(animal: Dictionary, dex: int, at: Vector2, lifted: float, heading: Vector2, delta: float) -> void:
+	animal.node.visible = dex > 0
+	if dex <= 0:
+		return
+	if animal.sprite.id != dex:
+		animal.sprite.become(dex)
+	_pose(animal, at, heading, "Idle", 1.0, delta)
+	animal.sprite.position.y = -lifted
+	animal.shadow.position.y = -lifted
+
+
+func _at_market_and_nursery(delta: float) -> void:
+	var sells: bool = KINDLE.spots.has("market") and TOWN.MEOWTH in game.everyone()
+	_seller.node.visible = sells
+	if sells: # behind the counter, under the awning
+		_inside(_seller, TOWN.MEOWTH, KINDLE.spots.market - Vector2(0, 1), 22.0 + absf(sin(now * 2.2)) * 1.5, Vector2.DOWN, delta)
+	var open := KINDLE.spots.has("nursery")
+	var who: Array = [game.nursery.carer, game.nursery.warmer, 0, 0]
+	for i in game.nursery.resting.size():
+		who[2 + i] = game.nursery.resting[i]
+	for i in 4:
+		var at: Vector2 = KINDLE.spots.get("nursery", Vector2.ZERO) + [Vector2(-25, 1), Vector2(25, 1), Vector2(-39, 1.5), Vector2(39, 1.5)][i]
+		_inside(_nest[i], who[i] if open else 0, at, [27.0, 27.0, 6.0, 6.0][i], [Vector2(1, 0.6), Vector2(-1, 0.6), Vector2.DOWN, Vector2.DOWN][i], delta * (1.0 if i < 2 else 0.3))
+
+
 ## What you built: where it stands, and how it looks now. Only what changed is drawn again.
 func _show_things(delta: float) -> void:
 	if _spots_were != farm.version:
 		_spots_were = farm.version
 		for id: String in _things:
 			_things[id].visible = KINDLE.spots.has(id)
+			_casts[id].visible = _things[id].visible
 			if KINDLE.spots.has(id):
 				_things[id].position = KINDLE.spots[id]
+				_casts[id].position = KINDLE.spots[id]
 		_steam.position = KINDLE.spot("pot") + Vector2(-17 if town.has_station() else 0, 1)
 		_paving.visible = KINDLE.ring_stone
 		var trimmed := "trim" in town.works
@@ -404,6 +451,7 @@ func _show_things(delta: float) -> void:
 		if not _looked.has(id) or _looked[id] != like:
 			_looked[id] = like
 			_things[id].queue_redraw()
+			_casts[id].queue_redraw()
 	var held: String = game.ghost.key if game.tool == "place" else ""
 	for id: String in TALL:
 		if _things[id].visible:
@@ -428,6 +476,8 @@ func _state(id: String) -> Variant:
 			return ["oran", "cheri", "lum"].filter(func(berry: String) -> bool: return farm.crate.get(berry, 0) > 0)
 		"pot":
 			return town.cooking()
+		"nursery":
+			return game.nursery.eggs.map(func(egg: Dictionary) -> String: return egg.kind)
 		"bowl0", "bowl1":
 			var i := int(id.right(1))
 			return [camp.bowls[i].food, camp.bowls[i].meal] if camp.has_food(i) else ["", 0]
@@ -469,6 +519,8 @@ func _look(delta: float) -> void:
 	if scene != null:
 		_world.position += Vector2(sin(now * 61), sin(now * 47 + 1)) * scene.shaking() * 5
 	_switch_grass(Rect2(camera - half, half * 2))
+	var shaded := _shadows.step(sky.hour(), here_for, hollow.at, [_friend, _cook] + _visitors + _flock + _wild + _miners, _world.transform)
+	_grass.set_shader_parameter("shaded", shaded)
 	var flick := 1 + sin(now * 9) * 0.012 + sin(now * 15) * 0.01
 	var fire := to_screen(KINDLE.CENTRE)
 	_warm.position = to_screen(KINDLE.CENTRE - Vector2(0, 8))
@@ -749,6 +801,13 @@ func _sticks(c: PEN) -> void:
 func _over_the_dark(c: PEN) -> void:
 	if scene != null:
 		return
+	if KINDLE.spots.has("nursery"):
+		for i: int in game.nursery.resting.size(): # asleep
+			var bed := to_screen(KINDLE.spots.nursery + Vector2(-34 + i * 78, -34))
+			for z in 2:
+				var k := fposmod(now * 0.4 + z * 0.5 + i * 0.3, 1.0)
+				var p := bed + Vector2(k * 9, -k * 17)
+				c.line([p, p + Vector2(6, 0), p + Vector2(0, 6), p + Vector2(6, 6)], 1.5, Color(0.9, 0.95, 1, sin(k * PI) * 0.8))
 	if friend.phase == FRIEND.Phase.EYES:
 		var p := to_screen(friend.at - Vector2(0, 14))
 		FIG.eyes(c, p.x, p.y, 0.8, 0.0 if absf(friend.time - 1.6) < 0.08 else 1.0)
@@ -892,6 +951,7 @@ func _plant() -> void:
 		node.scale = Vector2(tree.size, tree.size)
 		_sorted.add_child(node)
 		_trees[KINDLE.key(tree)] = {"tree": tree, "node": node}
+	_shadows.plant(KINDLE.all_trees())
 
 
 func _tree(c: PEN, kind: int) -> void:
@@ -981,6 +1041,7 @@ func _needles(c: PEN, r: RAND, kind: int) -> void:
 
 func _sow() -> void:
 	_grass.shader = GRASS
+	_grass.set_shader_parameter("shade", _shadows.texture())
 	var meshes: Array[ArrayMesh] = []
 	for kind in 2:
 		var pen := PEN.new()

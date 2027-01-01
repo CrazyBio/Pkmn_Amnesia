@@ -8,12 +8,12 @@ const KINDLE := preload("res://game/kindle.gd")
 const ROOM := {
 	"home": [56, 26, 12], "house": [54, 26, 12], "table": [25, 11, 2], "chest": [18, 9, 2], "crate": [17, 9, 2], "stones": [30, 10, 2],
 	"bag": [20, 10, 2], "birdhouse": [18, 8, 1], "board": [31, 9, 1], "pot": [30, 10, 0], "bowl": [17, 8, 0], "bed": [21, 16, 0],
-	"hole": [19, 12, 0], "flower": [17, 10, 0], "torch": [6, 5, 0],
+	"hole": [19, 12, 0], "flower": [17, 10, 0], "torch": [6, 5, 0], "market": [36, 12, 2], "nursery": [56, 20, 10],
 }
 const NAMES := {
 	"home": "your house", "house": "the farmhouse", "table": "the crafting table", "chest": "the chest", "crate": "the farm crate", "stones": "the stone crate",
 	"bag": "the bag", "birdhouse": "the birdhouse", "board": "the notice board", "pot": "the cooking pot", "bowl": "a bowl", "bed": "a crop field",
-	"hole": "a berry plot", "flower": "a flower bed", "torch": "a torch",
+	"hole": "a berry plot", "flower": "a flower bed", "torch": "a torch", "market": "Meowth's Market", "nursery": "the nursery",
 }
 ## What comes with a house the first time, and where it stands then. You can move it afterwards.
 const WITH := {

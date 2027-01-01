@@ -1,10 +1,12 @@
 extends RefCounted
-## The Pokédex you find in the mountain: every Pokémon that lives round Kindle Hollow, and for the ones you don't have
-## yet a hint how to get them. The hints come from the same lists as the rules, so they are never wrong. No drawing.
+## The Pokédex you find in the mountain: every Pokémon of generation 1 to 4 that can live with you, and for the ones you
+## don't have yet a hint how to get them. The hints come from the same lists as the rules, so they are never wrong. No
+## drawing.
 
 const LURE := preload("res://game/lure.gd")
 const WILD := preload("res://game/wild.gd")
 const FRIEND := preload("res://game/friend.gd")
+const NURSERY := preload("res://game/nursery.gd")
 
 const HINTS := {
 	"eevee": "It waits at the edge of the firelight. Put berries down near the fire and keep still.",
@@ -17,6 +19,9 @@ const HINTS := {
 	"normal": "It walks between growing crops. Plant wheat, walk up to it and feed it.",
 	"rock": "It lives in the mountain and wanders through the hollow now and then. Feed it.",
 	"bee": "It hums round flower beds. Each one gives 1% more chance, up to ten.",
+	"mossy_egg": "It hatches from a Mossy Egg. Those come from the Mossy Cave, mostly from its boss.",
+	"forest_egg": "It hatches from a Forest Egg. Search deep in the woods to find one.",
+	"river_egg": "It hatches from a River Egg. Search by the river to find one.",
 }
 
 static var _all: Array = []
@@ -25,7 +30,7 @@ static var _all: Array = []
 ## Every number, in order.
 static func all() -> Array:
 	if _all.is_empty():
-		_all = LURE.NAMES.keys()
+		_all = LURE.NAMES.keys().filter(func(dex: int) -> bool: return dex <= LURE.LAST)
 		_all.sort()
 	return _all
 
@@ -40,6 +45,9 @@ static func way(dex: int) -> String:
 	for kind: String in WILD.KINDS:
 		if dex in WILD.KINDS[kind]:
 			return kind
+	for egg: String in NURSERY.EGGS:
+		if dex in NURSERY.EGGS[egg].brings:
+			return egg
 	return ""
 
 

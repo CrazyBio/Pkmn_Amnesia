@@ -10,7 +10,7 @@ const ITEMS := {
 	"wheat": {"name": "Wheat", "tab": "Food", "text": "From your farm. Birds like it."},
 	"stew": {"name": "Forest Stew", "tab": "Food", "text": "Put it in a bowl. Its smell brings rare Pokémon."},
 	"bread": {"name": "Berry Bread", "tab": "Food", "text": "Share it: everyone at work is faster for a day."},
-	"ration": {"name": "Trail Bundle", "tab": "Food", "text": "For in a dungeon: everyone is well again, also who fainted."},
+	"ration": {"name": "Trail Bundle", "tab": "Food", "text": "For in a dungeon: your Pokémon is completely well again."},
 	"stick": {"name": "Sticks", "tab": "Crafting", "text": "Put them round the fire. Each gives light and helps a Pokémon trust you, until it breaks."},
 	"log": {"name": "Logs", "tab": "Crafting", "text": "For crafting, at your bag or your crafting table."},
 	"stone": {"name": "Stones", "tab": "Crafting", "text": "For crafting, and for a house of stone."},
@@ -23,7 +23,12 @@ const ITEMS := {
 	"flower": {"name": "Flower Seeds", "tab": "Seeds", "text": "A flower bed, where you like. The first ten help the farm and attract a bee."},
 	"bowl": {"name": "Bowl", "tab": "Crafting", "text": "Put it where you like and fill it with berries or wheat."},
 	"book": {"name": "Old book", "tab": "Crafting", "text": "Where to search, and what you can find there."},
+	"mossy_egg": {"name": "Mossy Egg", "tab": "Crafting", "text": "From the Mossy Cave. Happiny can hatch it in a nursery."},
+	"forest_egg": {"name": "Forest Egg", "tab": "Crafting", "text": "From deep in the woods. Happiny can hatch it in a nursery."},
+	"river_egg": {"name": "River Egg", "tab": "Crafting", "text": "From the reeds by the river. Happiny can hatch it in a nursery."},
+	"mossy_chest": {"name": "Mossy Chest", "tab": "Crafting", "text": "From the boss of the Mossy Cave. It is locked, and nobody here knows how to open it yet."},
 }
+const EGG_CHANCE := 0.02 # of each search by the river and deep in the woods, as long as there is someone new to hatch
 const WORDS := {
 	"river": "Searching...", "tree": "Searching...", "woods": "Searching...", "cut": "Cutting...", "burn": "Burning...", "build": "Building...", "home": "Building...", "cook": "Cooking...",
 }
@@ -40,7 +45,7 @@ const RECIPES := {
 const MEALS := {
 	"stew": {"cost": {"oran": 3, "cheri": 3, "lum": 3}, "makes": 1, "text": "Brings rare Pokémon to a bowl. 3 of each berry."},
 	"bread": {"cost": {"wheat": 6, "oran": 2}, "makes": 1, "text": "Makes your workers faster. 6 wheat, 2 Oran."},
-	"ration": {"cost": {"wheat": 2, "cheri": 2, "lum": 2}, "makes": 1, "text": "Heals your team in a dungeon. 2 wheat, 2 Cheri, 2 Lum."},
+	"ration": {"cost": {"wheat": 2, "cheri": 2, "lum": 2}, "makes": 1, "text": "Heals your Pokémon in a dungeon. 2 wheat, 2 Cheri, 2 Lum."},
 }
 const BERRIES := ["oran", "cheri", "lum"]
 const FOODS := BERRIES + ["wheat", "stew"] # what can go in a bowl
@@ -83,6 +88,8 @@ var helpers := {} # search -> how many Pokémon help with it, each saves a secon
 var faster := 0.0 # the part of a search that your skill saves, from skills.gd
 var double_chance := 0.0 # of a double harvest, also from there
 var double_stones := 0.0 # the same for stones
+var eggs := {} # search -> the kind of egg that can lie there now; main.gd keeps this up to date
+var station := false # cooking goes twice as fast, from town.gd
 var earned := [] # what there is experience for
 var picks := {} # bush -> how often you picked it
 var bare := {} # bush -> seconds until there are berries again
@@ -163,7 +170,7 @@ func progress() -> float:
 
 ## Seconds that some work takes.
 func time_for(what: String) -> float:
-	return maxf((TIMES[what] - helpers.get(what, 0)) * (1 - faster if what in SEARCHES else 1.0), QUICKEST)
+	return maxf((TIMES[what] - helpers.get(what, 0)) * (1 - faster if what in SEARCHES else 0.5 if what == "cook" and station else 1.0), QUICKEST)
 
 
 ## What A or the button in the middle does here: {id, label}, or empty.
@@ -307,6 +314,10 @@ func _go_on(delta: float, walking: bool) -> String:
 
 
 func _find(where: String) -> String:
+	if eggs.has(where) and dice.randf() < EGG_CHANCE:
+		add(eggs[where], 1)
+		earned.append("item")
+		return "You find an egg! It is a %s." % ITEMS[eggs[where]].name
 	if where == "woods":
 		var roll := dice.randf()
 		for find: Array in DEEP_FINDS:

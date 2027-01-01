@@ -222,7 +222,7 @@ func road_needs(party: Array) -> String:
 	var left := in_way("road").size()
 	if left > 0:
 		return "%d tree%s in the way. A grass Pokémon can cut them." % [left, " is" if left == 1 else "s are"]
-	if not one_of(party, LURE.COMERS.cheri):
+	if not one_of(party, LURE.FIRE):
 		return "You need a fire Pokémon in your party to burn a path."
 	return ""
 
@@ -677,7 +677,7 @@ func step(delta: float, player: Vector2) -> String:
 # --- Pokémon at work ---
 
 static func can_work(dex: int) -> bool:
-	return dex in LURE.COMERS.lum or dex in LURE.COMERS.oran
+	return dex in LURE.GRASS or dex in LURE.WATER
 
 
 func _hire(dex: int) -> void:
@@ -698,7 +698,7 @@ func assign(which: int, party: Array) -> Array:
 	party.erase(dex)
 	_hire(dex)
 	version += 1
-	return [true, LURE.NAMES[dex] + (" harvests for you now." if dex in LURE.COMERS.lum else " waters for you now.")]
+	return [true, LURE.NAMES[dex] + (" harvests for you now." if dex in LURE.GRASS else " waters for you now.")]
 
 
 static func eligible(party: Array) -> Array:
@@ -707,7 +707,7 @@ static func eligible(party: Array) -> Array:
 
 func _work(h: Dictionary, delta: float) -> void:
 	h.moving = false
-	var harvests: bool = h.dex in LURE.COMERS.lum
+	var harvests: bool = h.dex in LURE.GRASS
 	if h.job >= 0 and not (ripe(h.job) if harvests else thirsty(h.job)):
 		h.job = -1 # someone else did it
 	if h.job < 0:

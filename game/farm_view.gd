@@ -68,6 +68,11 @@ func _refresh() -> void:
 		if _plants[i].visible:
 			_plants[i].position = farm.plots[i].at
 			_look(_plants[i], [farm.plots[i].kind, farm.plots[i].what, farm.plots[i].stage, farm.thirsty(i)])
+	var fruit := []
+	for i in farm.plots.size():
+		if farm.is_tree(i) and farm.plots[i].what != "":
+			fruit.append([farm.plots[i].at, [0.35, 0.6, 0.85, 1.0][mini(farm.plots[i].stage, 3)] * 0.62])
+	world._shadows.of_fruit(fruit)
 	while _flowers.size() < farm.flowers.size(): # as many as you like
 		var i := _flowers.size()
 		_flowers.append(world._place(Vector2.ZERO, func(c: PEN) -> void: DESIGNS.thing(c, "flower", i, world.game.look_of("flower:%d" % i) if i < farm.flowers.size() else 0)))

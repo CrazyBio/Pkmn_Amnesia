@@ -27,6 +27,9 @@ const WILD := preload("res://game/wild.gd")
 const CAVE := preload("res://game/cave.gd")
 const DEX := preload("res://game/dex.gd")
 const DUNGEON := preload("res://game/dungeon.gd")
+const GROWTH := preload("res://game/growth.gd")
+const MARKET := preload("res://game/market.gd")
+const NURSERY := preload("res://game/nursery.gd")
 const TOWN := preload("res://game/town.gd")
 const BOARD := preload("res://game/board.gd")
 const LAYOUT := preload("res://game/layout.gd")
@@ -46,7 +49,7 @@ func check(ok: bool, label: String) -> void:
 func _init() -> void:
 	var parts := ["randomness", "cutscene", "naming", "land", "walking", "befriending", "searching", "crafting", "luring", "scavenging", "overlays", "clearing", "regrowing", "paving", "building", "torches", "growing", "helping",
 		"saves", "packs", "drawing", "sprites", "walkers", "planted_feet", "even_time", "learning", "daylight", "own_house", "mining", "wild_ones", "old_farms", "notes", "cooking", "bowls", "placing", "reading", "designing",
-		"burning_down", "stone_circle", "snapping", "removing", "station", "wandering", "pokedex", "many_flowers", "road_steps", "dungeon_floors", "dungeon_turns", "dungeon_balance"]
+		"burning_down", "stone_circle", "snapping", "removing", "station", "wandering", "pokedex", "many_flowers", "road_steps", "levels", "trading", "nesting", "fighting", "horde", "horde_balance"]
 	var only := OS.get_cmdline_user_args()
 	for part: String in only if not only.is_empty() else PackedStringArray(parts):
 		if part not in parts:
@@ -471,7 +474,7 @@ func luring() -> void:
 			who[l.dex] = who.get(l.dex, 0) + 1
 	print("someone comes in %.1f%% of the checks: %s" % [came / 120.0, who])
 	check(absf(came / 12000.0 - 0.2) < 0.015, "a fifth of the checks bring someone")
-	check(who.size() == 6 and who.keys().all(func(dex: int) -> bool: return dex in LURE.COMERS.oran), "all six water Pokémon, and only those")
+	check(who.size() == 4 and who.keys().all(func(dex: int) -> bool: return dex in LURE.COMERS.oran), "all four water Pokémon, and only those")
 	# Those you have don't come again.
 	who.clear()
 	l = LURE.new()
@@ -479,14 +482,14 @@ func luring() -> void:
 	for i in 4000:
 		c.bowls = [{"food": "oran", "meal": 5}] as Array[Dictionary]
 		l.phase = LURE.Phase.NONE
-		l.step(15.0, c, KINDLE.START, [7, 133, 258, 515, 501])
+		l.step(15.0, c, KINDLE.START, [7, 133, 258])
 		if l.phase == LURE.Phase.COMING:
 			who[l.dex] = who.get(l.dex, 0) + 1
 	check(who.size() == 2 and who.has(158) and who.has(393), "only the two you don't have come, got %s" % who)
 	check(absf((who[158] + who[393]) / 4000.0 - 0.6) < 0.03, "and as often as before")
 	for i in 400:
 		l.phase = LURE.Phase.NONE
-		l.step(15.0, c, KINDLE.START, [7, 158, 258, 393, 515, 501])
+		l.step(15.0, c, KINDLE.START, [7, 158, 258, 393])
 		check(l.phase == LURE.Phase.NONE, "nobody comes when you have them all")
 	c.bowls = [{"food": "empty", "meal": 1}] as Array[Dictionary]
 	l = LURE.new()
@@ -510,12 +513,12 @@ func luring() -> void:
 	c.bowls = [{"food": "empty", "meal": 0}, {"food": "lum", "meal": 3}] as Array[Dictionary]
 	var second := LURE.new()
 	second.which = 1
-	second._appear(511)
+	second._appear(252)
 	var ate := ""
 	for i in 3000:
 		if ate == "":
 			ate = second.step(1 / 60.0, c, KINDLE.START)
-	check(ate != "" and c.bowls[1].food == "empty" and second.at.distance_to(KINDLE.spot("bowl1")) < 24, "Pansage eats from the second bowl")
+	check(ate != "" and c.bowls[1].food == "empty" and second.at.distance_to(KINDLE.spot("bowl1")) < 24, "Treecko eats from the second bowl")
 	# From every side they reach the bowl, eat, and are gone again.
 	for i in 60:
 		l = LURE.new()
@@ -580,7 +583,7 @@ func scavenging() -> void:
 			who[l.dex] = 1
 	var came := who.keys()
 	came.sort()
-	check(came == [16, 21, 163, 276, 396, 519], "the six birds come for wheat, got %s" % [came])
+	check(came == [16, 21, 163, 276, 396], "the five birds come for wheat, got %s" % [came])
 
 
 func overlays() -> void:
@@ -934,12 +937,18 @@ func daylight() -> void:
 	var s := SKY.new()
 	check(s.is_dark() and s.day() == 1, "you wake up at night")
 	var light := SKY.light(s.hour())
-	check(light[0] == 1.0 and light[1] == 0.5 and light[2] == Color.WHITE, "the night looks as it did")
+	check(light[0] == 1.0 and light[1] == 0.5 * 0.75 and light[2] == Color.WHITE, "the night is a quarter darker than it was")
+	check(is_equal_approx(SKY.light(18.0)[1], 0.9 * 0.75) and is_equal_approx(SKY.light(19.5)[1], 0.68 * 0.75), "and so is the evening")
+	check(SKY.sun(3.0).z == 0 and SKY.sun(21.0).z == 0 and SKY.sun(13.0).z > 0.3, "the sun only shines by day")
+	check(SKY.sun(8.0).x < -0.8 and absf(SKY.sun(13.0).x) < 0.01 and SKY.sun(18.0).x > 0.8, "shadows to the left, then short, then to the right")
+	for i in range(1, 24 * 60):
+		var step := SKY.sun(i / 60.0) - SKY.sun((i - 1) / 60.0)
+		check(SKY.sun(i / 60.0).z * SKY.sun((i - 1) / 60.0).z == 0 or step.length() < 0.02, "they turn smoothly at %.2f" % (i / 60.0))
 	check(SKY.light(12.0)[0] == 0.0 and SKY.light(12.0)[1] == 1.0, "noon is bright")
 	var last := SKY.light(0.0)
 	for i in range(1, 24 * 60 + 1): # minute by minute, all round the clock
 		var now := SKY.light(i / 60.0)
-		check(absf(now[0] - last[0]) < 0.02 and absf(now[1] - last[1]) < 0.01 and absf(now[2].b - last[2].b) < 0.01, "the light changes smoothly at %.2f" % (i / 60.0))
+		check(absf(now[0] - last[0]) < 0.02 and absf(now[1] - last[1]) < 0.012 and absf(now[2].b - last[2].b) < 0.01, "the light changes smoothly at %.2f" % (i / 60.0))
 		last = now
 	s.step(SKY.HOUR * 24)
 	check(is_equal_approx(s.hour(), SKY.START) and s.day() == 2, "a day later")
@@ -1150,11 +1159,11 @@ func wild_ones() -> void:
 func notes() -> void:
 	var c := CAMP.new()
 	var t := TOWN.new()
-	check(t.to_build() == ["board", "pot"] and t.needs("board", c) != "", "a board isn't free")
+	check(t.to_build([]) == ["board", "pot"] and t.needs("board", c) != "", "a board isn't free")
 	c.bag = {"plank": 6, "stick": 4}
 	check(t.needs("board", c) == "", "6 planks and 4 sticks are enough")
 	t.build("board", c)
-	check(c.bag.is_empty() and t.to_build() == ["pot"], "and they are used")
+	check(c.bag.is_empty() and t.to_build([]) == ["pot"], "and they are used")
 	var place: Vector2 = KINDLE.SPOTS.board
 	LAYOUT.put("board", place, start_over())
 	check(KINDLE.keep_off(place) != place, "you can't walk through it")
@@ -1252,7 +1261,7 @@ func cooking() -> void:
 				came[l.dex] = true
 				l.phase = LURE.Phase.NONE
 				c.bowls[0] = {"food": "stew", "meal": 1}
-	check(came.size() == 6 and came.keys().all(func(dex: int) -> bool: return dex in LURE.COMERS.stew and LURE.NAMES.has(dex)), "six rare ones come for it, got %s" % [came.keys()])
+	check(came.size() == 5 and came.keys().all(func(dex: int) -> bool: return dex in LURE.COMERS.stew and LURE.NAMES.has(dex)), "five rare ones come for it, got %s" % [came.keys()])
 	for dex: int in LURE.COMERS.stew:
 		for food: String in ["oran", "cheri", "lum", "wheat"]:
 			check(dex not in LURE.COMERS[food], "and for nothing else")
@@ -1891,18 +1900,21 @@ func station() -> void:
 		if words != "":
 			said.append(words)
 		seconds += 1
-		if seconds == 25: # a save goes on where it was
+		if seconds == 4: # a save goes on where it was
 			var save := SAVE.fresh()
 			t.store_in(save)
 			t.load_from(JSON.parse_string(JSON.stringify(save)))
-	check(seconds == 40 and t.pantry == {"wheat": 1, "oran": 1, "bread": 2}, "two loaves in 40 seconds, got %s in %d" % [t.pantry, seconds])
+	check(seconds == 6 and t.pantry == {"wheat": 1, "oran": 1, "bread": 2}, "two loaves in 6 seconds, got %s in %d" % [t.pantry, seconds])
+	check(is_equal_approx(TOWN.COOK_TIME * 2, CAMP.TIMES.cook), "half of what the pot takes")
+	c.station = true
+	check(c.time_for("cook") == 3.0 and c.time_for("river") == 10.0, "also when you cook there yourself")
 	check(said.size() == 1 and said[0].contains("2 Berry Bread"), "and you hear about it: %s" % [said])
 	t.move("bread", c, true)
 	check(c.count("bread") == 2, "you take them out")
 	# Someone empties the chest halfway.
 	t.pantry = {"wheat": 12, "oran": 4}
 	t.start()
-	t.cook_on(21, {})
+	t.cook_on(3.5, {})
 	t.pantry.erase("wheat")
 	check(t.cook_on(1, {}).contains("empty") and not t.cooking(), "without food it stops")
 	t.assign(0, party)
@@ -1947,7 +1959,11 @@ func wandering() -> void:
 
 func pokedex() -> void:
 	var all := DEX.all()
-	check(all.size() == LURE.NAMES.size() and all.size() > 40 and all[0] == 1 and all[-1] == 570, "everyone is in it, in order: %d" % all.size())
+	check(all.size() > 50 and all[0] == 1 and all[-1] == 447 and all.all(func(dex: int) -> bool: return dex <= 493), "everyone is in it, in order, up to generation 4: %d" % all.size())
+	for list: Array in LURE.COMERS.values() + WILD.KINDS.values() + NURSERY.EGGS.values().map(func(egg: Dictionary) -> Array: return egg.brings):
+		check(list.all(func(dex: int) -> bool: return dex in all), "nobody else ever comes: %s" % [list])
+	for dex: int in all:
+		check(DUNGEON.FACTS.POKEMON.has(dex), "%d can fight" % dex)
 	var ways := {}
 	for dex: int in all:
 		check(DEX.hint(dex) != "", "a hint for %d" % dex)
@@ -1983,161 +1999,364 @@ func road_steps() -> void:
 	start_over()
 
 
-## A hundred of each floor: everything can be reached and nothing stands in a wall.
-func dungeon_floors() -> void:
-	for dex: int in LURE.NAMES:
-		check(DUNGEON.TYPES.values().filter(func(all: Array) -> bool: return dex in all).size() == 1, "one type for %d" % dex)
-	for dex: int in DUNGEON.FOES.keys() + [DUNGEON.GUARD]:
-		check(WALKER.has(dex), "%d can walk" % dex)
-	check(DUNGEON.against("water", "rock") == 2.0 and DUNGEON.against("fire", "rock") == 0.5 and DUNGEON.against("normal", "water") == 1.0, "types matter")
-	for i in 100:
-		var d := DUNGEON.new()
-		d.dice.seed = i
-		d.begin([7, 1, 133], {7: 3})
-		check(d.team[1].most == 30 and d.team.size() == 4, "hearts make them stronger")
-		for number in DUNGEON.FLOORS:
-			if number > 0:
-				d.go_down()
-			var reached := {d.you().at: true}
-			var line := [d.you().at]
-			while not line.is_empty():
-				var here: Vector2i = line.pop_back()
-				for way: Vector2i in DUNGEON.WAYS:
-					if d.is_open(here + way) and not reached.has(here + way):
-						reached[here + way] = true
-						line.append(here + way)
-			var goal: Vector2i = d.stairs if number < 2 else d.chest
-			check(reached.has(goal), "floor %d of %d has a way to the end" % [number + 1, i])
-			check((d.team + d.foes).all(func(one: Dictionary) -> bool: return reached.has(one.at)) and d.things.keys().all(func(at: Vector2i) -> bool: return reached.has(at)), "and to everything")
-			var places := (d.team + d.foes).map(func(one: Dictionary) -> Vector2i: return one.at)
-			check(places.all(func(at: Vector2i) -> bool: return places.count(at) == 1), "one in each place")
-			check(reached.keys().all(func(at: Vector2i) -> bool: return at.x > 0 and at.y > 0 and at.x < DUNGEON.WIDE - 1 and at.y < DUNGEON.HIGH - 1), "with rock all round")
-			check(d.foes.size() >= 1 and d.is_seen(d.you().at), "someone lives there")
+## Levels: what each takes, what fighting gives, and how one feels.
+func levels() -> void:
+	var g := GROWTH.new()
+	check(g.of(7).level == 1 and g.of(7).hp == 1.0, "everyone starts at level 1, and well")
+	check(g.gain(7, 3) == 0 and g.of(7).level == 1, "3 exp is not enough")
+	check(g.gain(7, 1) == 1 and g.of(7).level == 2 and g.of(7).points == 0, "level 2 takes 2 x 2")
+	check(g.gain(7, 9 + 16 + 5) == 2 and g.of(7).level == 4 and g.of(7).points == 5, "3 x 3 and 4 x 4 after that")
+	check(is_equal_approx(g.progress(7), 0.2), "a fifth of the way to level 5")
+	g.gain(4, 9999999)
+	check(g.of(4).level == GROWTH.MOST and g.progress(4) == 1.0 and g.gain(4, 500) == 0, "and it ends at 100")
+	check(DUNGEON.EXP == {1: 10, 2: 25, 3: 50, 4: 500}, "what each stage gives")
+	g.of(7).hp = 0.1
+	check(not g.can_go(7) and g.can_go(4), "too tired to go in")
+	for i in 960 / 4:
+		g.rest(1.0)
+	check(absf(g.of(7).hp - 0.35) < 0.01 and g.can_go(7), "six hours give a quarter back")
+	var save := SAVE.fresh()
+	g.store_in(save)
+	var back := GROWTH.new()
+	back.load_from(SAVE.migrate(JSON.parse_string(JSON.stringify(save))))
+	check(back.of(7).level == 4 and back.of(7).points == 5 and absf(back.of(7).hp - 0.35) < 0.01 and back.of(4).level == 100, "it is saved")
 
 
-func dungeon_turns() -> void:
-	var d := DUNGEON.new()
-	var c := CAMP.new()
-	d.dice.seed = 3
-	d.begin([7, 4])
-	d.foes = []
-	d.things = {}
-	d._open.fill(0)
-	d.rooms = [Rect2i(2, 2, 12, 6)] as Array[Rect2i]
-	d._dig(d.rooms[0])
-	d.stairs = Vector2i(12, 6)
-	for i in 3:
-		d.team[i].at = Vector2i(5 - i, 4)
-	check(not d.walk(Vector2i.UP) == false and d.you().at == Vector2i(5, 3) and d.team[1].at == Vector2i(5, 4), "they follow, got %s" % d.team[1].at)
-	check(d.walk(Vector2i.DOWN) and d.you().at == Vector2i(5, 4) and d.who_at(Vector2i(5, 3)).get("dex", 0) == 7, "you change places")
-	d.you().at = Vector2i(2, 2)
-	var turn := d.turns
-	check(not d.walk(Vector2i.LEFT) and d.turns == turn and d.you().way == Vector2i.LEFT, "a wall costs no turn")
-	d.things[Vector2i(3, 2)] = ["stone", 3]
-	d.walk(Vector2i.RIGHT)
-	check(d.found == {"stone": 3} and d.things.is_empty() and d.stock("stone", c) == 3, "you pick things up")
-	# A foe in line.
-	var foe := d._someone(74, "Geodude", "rock", 14, 3)
-	foe.merge({"at": Vector2i(8, 2), "awake": true, "goal": DUNGEON.NOWHERE, "guard": false}, true)
-	d.foes.append(foe)
-	d.team[1].at = Vector2i(3, 7)
-	d.team[2].at = Vector2i(2, 7)
-	d.events.clear()
-	check(d.throw_stone(c) and foe.hp < 14 and d.found == {"stone": 2} and d.events[0].thrown, "a stone hits from far away")
-	check(foe.at == Vector2i(7, 2), "and it comes closer, at %s" % foe.at)
-	d.you().way = Vector2i.DOWN
-	check(not d.throw_stone(c), "nobody there, no stone lost")
+## Meowth's upgrades, and that each does in the dungeon what it says.
+func trading() -> void:
+	var m := MARKET.new()
+	m.coins = 149
+	check(m.buy("up_hp")[0] and m.coins == 99 and not m.buy("up_hp")[0] and m.coins == 99, "50, then 100 PokéCoins")
+	check(m.buy("up_coins")[0] and m.has("up_hp") == 1 and is_equal_approx(m.adds("up_hp"), 0.1), "each upgrade has its own price")
+	m.coins = 999999
 	for i in 20:
-		if d.foes.is_empty():
-			break
-		d.strike()
-	check(d.foes.is_empty() and d.events.any(func(e: Dictionary) -> bool: return e.kind == "faint" and e.who == foe.id), "together you beat it")
-	check(d.events.any(func(e: Dictionary) -> bool: return e.kind == "hit" and e.words.contains("Water Gun") and e.words.contains("hits hard")), "water works well against rock")
-	# Healing.
-	d.team[1].hp = 3
-	check(not d.eat(c), "no berry")
-	c.bag = {"cheri": 1, "ration": 1}
-	check(d.eat(c) and d.team[1].hp >= 15 and c.count("cheri") == 0, "the weakest eats")
-	d.down = [d.team.pop_back()]
-	d.down[0].hp = 0
-	check(d.feast(c) and d.team.size() == 3 and d.down.is_empty() and d.team.all(func(one: Dictionary) -> bool: return one.hp == one.most), "a Trail Bundle wakes who fainted")
-	check(not d.feast(c), "once")
-	check(not d.go_home(), "not from here")
-	d.you().at = d.stairs
-	check(d.go_home() and d.over == "home" and not d.walk(Vector2i.UP), "from the stairs you can go home")
-	# Who comes along is kept.
+		m.buy("up_rare")
+	check(m.has("up_rare") == MARKET.MOST, "ten of each")
+	for id: String in MARKET.UPGRADES:
+		for many: int in [0, 1, MARKET.MOST]:
+			check(MARKET.words(id, many) != "" and MARKET.words(id, many).length() < 48, "%s in words: %s" % [id, MARKET.words(id, many)])
+	var save := SAVE.fresh()
+	m.store_in(save)
+	var back := MARKET.new()
+	back.load_from(SAVE.migrate(JSON.parse_string(JSON.stringify(save))))
+	check(back.coins == m.coins and back.has("up_rare") == 10 and back.has("up_hp") == 1, "it is saved")
 	var t := TOWN.new()
-	t.choose_team([133, 7, 4, 1])
-	check(t.team == [133, 7, 4] and not t.take_along(1)[0] and t.take_along(7)[0] and t.take_along(1)[0] and t.team == [133, 4, 1], "three come along, got %s" % [t.team])
-	t.wins = 2
-	var kept := SAVE.fresh()
-	t.store_in(kept)
-	kept = JSON.parse_string(JSON.stringify(kept))
-	var t2 := TOWN.new()
-	t2.load_from(kept)
-	check(t2.team == [133, 4, 1] and t2.wins == 2, "after a break too, got %s" % [t2.team])
-	t2.choose_team([133, 1])
-	check(t2.team == [133, 1], "who left the party doesn't come")
-	# The chest is shut as long as the guard stands.
-	d = DUNGEON.new()
-	d.begin([7])
-	d.go_down()
-	d.go_down()
-	d.you().at = d.chest + Vector2i.LEFT
-	check(not d.walk(Vector2i.RIGHT), "the guard keeps it shut")
-	d.foes = []
-	check(d.walk(Vector2i.RIGHT) and d.over == "won" and d.found.stone >= 40, "then it is yours")
-
-
-## Plays it from start to end: to the foe beside you, or else on to the goal.
-func plays(number: int, numbers: Array, bag: Dictionary) -> Array:
-	var d := DUNGEON.new()
-	var c := CAMP.new()
-	c.bag = bag.duplicate()
-	d.dice.seed = number
-	d.begin(numbers)
-	for i in 700:
-		if d.over != "":
-			break
-		if d.on_stairs():
-			d.go_down()
-		d.events.clear()
-		var near := d._beside(d.you().at, d.foes)
-		if d.team.any(func(one: Dictionary) -> bool: return one.hp < one.most * 0.4) and d.eat(c):
-			continue
-		if not near.is_empty():
-			if not d.foe_ahead().is_empty() or not d.walk(near[0].at - d.you().at):
-				d.strike()
-			continue
-		var guard: bool = d.floor_no == DUNGEON.FLOORS and not d.foes.is_empty()
-		var goal: Vector2i = d.foes[0].at if guard else d.stairs if d.floor_no < DUNGEON.FLOORS else d.chest
-		var to := d.next_step(d.you().at, goal, true)
-		if to == DUNGEON.NOWHERE: # someone sleeps in the way
-			var were := d.foes
-			d.foes = []
-			to = d.next_step(d.you().at, goal, true)
-			d.foes = were
-		if to == DUNGEON.NOWHERE or not d.walk(to - d.you().at):
-			d.strike()
-	return [d.over, d.turns, d.floor_no, d.you().hp]
-
-
-func dungeon_balance() -> void:
-	var from := Time.get_ticks_usec()
-	var wins := {}
-	var turns := 0
-	var open_end := 0
-	for one: Array in [["three", [7, 4, 1], {"oran": 6}], ["one", [133], {"oran": 6}], ["alone", [], {"oran": 6}], ["three, no food", [133, 16, 4], {}]]:
-		wins[one[0]] = 0
+	check("market" not in t.to_build([133, 440]) and "market" in t.to_build([52]), "the market needs Meowth")
+	check("nursery" not in t.to_build([52]) and "nursery" in t.to_build([440]), "and the nursery Happiny")
+	var plain := _fighter(7, 10)
+	var better := _fighter(7, 10, {"up_hp": 0.5, "up_damage": 0.5, "up_defense": 1.0, "up_regen": 0.02, "up_exp": 0.5, "up_coins": 0.5})
+	check(is_equal_approx(better.you.most, plain.you.most * 1.5), "more health")
+	for d: DUNGEON in [plain, better]:
+		d.you.hp = 10.0
+		d.foes = []
+		d._next_in = 99.0
 		for i in 60:
-			var end := plays(i, one[1], one[2])
-			open_end += int(end[0] == "") # this player sometimes dances round a foe that won't come
-			wins[one[0]] += int(end[0] == "won")
-			turns += end[1]
-	print("of 60 runs won: %s, %.2f ms a turn" % [wins, (Time.get_ticks_usec() - from) / 1000.0 / turns])
-	check(open_end < 5, "it comes to an end, %d did not" % open_end)
-	check(wins.three > 40 and wins.three > wins.one and wins.alone < 6, "a team makes it, alone you don't")
+			d.step(1 / 60.0, Vector2.ZERO)
+	check(better.you.hp - 10 > (plain.you.hp - 10) * 5, "health comes back faster: %.2f and %.2f" % [better.you.hp - 10, plain.you.hp - 10])
+	var does := func(d: DUNGEON) -> Array:
+		var hits := 0.0
+		var hurts := 0.0
+		for i in 200:
+			var foe := d._add_foe(10, 10)
+			var was: float = foe.hp
+			d._hit(foe, "tackle", 1.0, Vector2.ZERO, true)
+			hits += was - foe.hp
+			d.foes.clear()
+			d.you.hp = d.you.most
+			foe.moves = ["tackle"]
+			d._foe_hits(foe, 1.0)
+			hurts += d.you.most - d.you.hp
+		return [hits, hurts]
+	var a: Array = does.call(plain)
+	var b: Array = does.call(better)
+	check(absf(b[0] / a[0] - 1.5) < 0.1 and absf(b[1] / a[1] - 0.5) < 0.08, "half more damage, half of the hurt: %.2f and %.2f" % [b[0] / a[0], b[1] / a[1]])
+	var coins := 0
+	for i in 2000:
+		coins += better._more(10, "up_coins")
+	check(coins == 30000, "15 for every 10, got %d" % coins)
 
+
+func _fighter(dex: int, level: int, plus := {}, eggs := 0) -> DUNGEON:
+	var g := GROWTH.new()
+	g.of(dex).level = level
+	var d := DUNGEON.new()
+	d.dice.seed = dex + level
+	d.begin(dex, LURE.NAMES[dex], g, plus, eggs)
+	return d
+
+
+## Eggs, beds and who works in the nursery.
+func nesting() -> void:
+	var n := NURSERY.new()
+	var g := GROWTH.new()
+	n.dice.seed = 2
+	for kind: String in NURSERY.EGGS:
+		check(CAMP.ITEMS.has(kind), kind + " is a thing")
+		for dex: int in NURSERY.EGGS[kind].brings:
+			check(WALKER.has(dex) and LURE.NAMES.has(dex) and dex <= LURE.LAST and DUNGEON.FACTS.POKEMON.has(dex), "%d can come out of it" % dex)
+	var party := [7, 440, 4, 255]
+	n.put_down("river_egg")
+	n.step(99999.0, party, party, g)
+	check(n.eggs.size() == 1, "nothing hatches without Happiny")
+	check(NURSERY.eligible(party) == [440, 4, 255], "Happiny and the fire Pokémon can help")
+	check(n.assign(0, party)[0] and n.carer == 440 and party == [7, 4, 255], "Happiny looks after the eggs")
+	var hatches := func(seconds: int) -> Array:
+		for i in seconds:
+			var out := n.step(1.0, party, party, g)
+			if not out.is_empty():
+				return [i + 1, out[0]]
+		return [0, 0]
+	var first: Array = hatches.call(1000)
+	check(absi(first[0] - 960) <= 1 and first[1] in NURSERY.EGGS.river_egg.brings, "after a whole day someone hatches, got %s" % [first])
+	n.put_down("river_egg")
+	check(n.hours(n.eggs[0]) == 24, "it says 24 hours")
+	check(n.assign(1, party)[0] and n.warmer == 4 and party == [7, 255] and n.hours(n.eggs[0]) == 12, "12 with a fire Pokémon")
+	check(absi(hatches.call(1000)[0] - 480) <= 1, "and that is so")
+	n.assign(2, party)
+	check(n.warmer == 255 and party == [7, 4], "another one takes its place")
+	n.put_down("river_egg")
+	check(n.step(99999.0, party, [54, 60, 194], g) == [422], "never one you have")
+	n.put_down("river_egg")
+	check(n.step(99999.0, party, [54, 60, 194, 422], g) == [0], "and else there is nobody in it")
+	for i in 3:
+		n.put_down("mossy_egg")
+	check(not n.put_down("mossy_egg")[0], "three eggs on the desk")
+	var three := n.step(99999.0, party, party, g)
+	check(three.size() == 3 and three[0] != three[1] and three[1] != three[2] and three[0] != three[2], "three at once are three different ones")
+	# The beds.
+	party = [7, 133, 1, 16]
+	for i in 4:
+		g.of(party[i]).hp = [0.1, 0.45, 0.3, 0.8][i]
+	n.step(1.0, party, party, g)
+	check(n.resting == [7, 133], "the first two that are weak go to bed by themselves, got %s" % [n.resting])
+	check(not n.to_bed(1, g)[0] and not n.to_bed(7, g)[0], "two beds")
+	for i in 50:
+		n.step(1.0, party, party, g)
+	check(1 in n.resting and 133 not in n.resting and g.of(133).hp == 1.0, "the next one when there is room: %s" % [n.resting])
+	for i in 60:
+		n.step(1.0, party, party, g)
+	check(g.of(7).hp == 1.0 and g.of(16).hp == 0.8, "two hours for a whole night's rest, and 80%% stays up")
+	check(n.to_bed(16, g)[0], "but you can send it")
+	var save := SAVE.fresh()
+	n.put_down("mossy_egg")
+	n.store_in(save)
+	var back := NURSERY.new()
+	back.load_from(SAVE.migrate(JSON.parse_string(JSON.stringify(save))))
+	check(back.eggs == n.eggs and back.helpers() == [440, 255] and back.resting == n.resting, "it is saved")
+	# Everyone likes it.
+	var b := BOARD.new()
+	b.hearts = {7: 1, 133: 5}
+	b.like_all([7, 133, 16])
+	check(b.hearts == {7: 2, 133: 5, 16: 1}, "a heart for everyone, got %s" % b.hearts)
+	# Eggs in the wild, as often as the book says, and never when nobody new is left.
+	var c := CAMP.new()
+	c.dice.seed = 6
+	for where: String in ["river", "woods"]:
+		c.eggs = {where: where + "_egg" if where == "river" else "forest_egg"}
+		var eggs := 0
+		for i in 20000:
+			c.bag = {}
+			c._find(where)
+			eggs += c.count(c.eggs[where])
+		check(absf(eggs / 20000.0 - CAMP.EGG_CHANCE) < 0.004, "%.2f%% of the searches at the %s bring an egg" % [eggs / 200.0, where])
+	c.eggs = {}
+	c.bag = {}
+	for i in 5000:
+		c._find("river")
+	check(c.count("river_egg") == 0, "no eggs without someone new")
+
+
+## The facts behind the fighting: types, stats and attacks.
+func fighting() -> void:
+	for dex: int in LURE.NAMES:
+		check(DUNGEON.FACTS.POKEMON.has(dex), "facts of %d: run tools/get_facts.gd" % dex)
+	for dex: int in DUNGEON.NAMES:
+		check(WALKER.has(dex) and DUNGEON.FACTS.POKEMON.has(dex) and dex <= LURE.LAST, "%d can walk and fight" % dex)
+	for dex: int in DUNGEON.FACTS.POKEMON:
+		for level: int in [1, 2, 9, 14, 18, 24, 50, 100]:
+			var moves := DUNGEON.moves_of(dex, level)
+			check(moves.size() >= 1 and moves.size() <= 4 and moves.all(func(m: String) -> bool: return DUNGEON.FACTS.MOVES.has(m)), "%d knows something at level %d" % [dex, level])
+	check(DUNGEON.against("water", ["rock", "ground"]) == 4.0 and DUNGEON.against("fire", ["rock"]) == 0.5 and DUNGEON.against("ground", ["normal", "flying"]) == 0.0, "types matter, both of them")
+	check(DUNGEON.stats_of(7, 12) == [32, 16, 20, 17, 20, 15], "the stats of a level 12 Squirtle, got %s" % [DUNGEON.stats_of(7, 12)])
+	check(DUNGEON.moves_of(7, 12) == ["tackle", "water-gun", "rapid-spin", "bite"], "and its attacks, got %s" % [DUNGEON.moves_of(7, 12)])
+	for floor_no: int in DUNGEON.ON_FLOOR:
+		for dex: int in DUNGEON.ON_FLOOR[floor_no]:
+			var types := DUNGEON.types_of(dex)
+			check("bug" in types or "grass" in types, "only grass and bug Pokémon in the Mossy Cave, not %d" % dex)
+	check(DUNGEON.NAMES[DUNGEON.BOSS] == "Beedrill" and DUNGEON.stage_of(15) == 3 and DUNGEON.stage_of(14) == 2 and DUNGEON.stage_of(13) == 1, "Beedrill is the boss")
+
+
+## The rules of the horde.
+func horde() -> void:
+	check(range(1, 5).map(DUNGEON.to_beat) == [50, 60, 70, 80], "ten more on each floor")
+	var d := _fighter(7, 5)
+	var sides := {}
+	for i in 400:
+		var foe := d._add_foe(10, 2)
+		var way: Vector2 = foe.at - d.you.at
+		check(way.length() > 290 and Rect2(0, 0, DUNGEON.SIZE, DUNGEON.SIZE).has_point(foe.at), "it comes from out of sight, %.0f" % way.length())
+		sides[int(way.angle() / (PI / 2) + 4)] = true
+		d.foes.clear()
+	check(sides.size() >= 4, "from all sides")
+	# What they leave.
+	for stage: int in [1, 2, 3]:
+		var none := 0
+		var least := 999
+		var most := 0
+		for i in 4000:
+			var much := d.coins_from(stage)
+			none += int(much == 0)
+			if much > 0:
+				least = mini(least, much)
+				most = maxi(most, much)
+		print("stage %d: nothing %.0f%%, else %d to %d coins" % [stage, none / 40.0, least, most])
+		check(least == [1, 10, 25][stage - 1] and most == [10, 25, 50][stage - 1] and none > 0, "the coins of stage %d" % stage)
+	# A whole floor: nobody can hurt you here, and the stick goes round.
+	d = _fighter(4, 30, {}, 3)
+	var opened := 0.0
+	var most_at_once := 0
+	var beaten := 0
+	for i in 60 * 300:
+		d.you.hp = d.you.most
+		d.step(1 / 60.0, Vector2.from_angle(i / 120.0) if d.stairs == null else Vector2.ZERO)
+		most_at_once = maxi(most_at_once, d.foes.size())
+		for event in d.events:
+			beaten += int(event.kind == "faint")
+		d.events.clear()
+		if d.stairs != null:
+			opened += 1 / 60.0
+			if opened > 4:
+				break
+	check(d.stairs != null and beaten == 50 and d.left_to_beat() == 0, "after 50 the stairs open, got %d" % beaten)
+	check(d.foes.is_empty() and d.drops.is_empty() and d.coins > 100, "and all that lies there comes to you: %d coins" % d.coins)
+	check(d.points == 500 and d._growth.of(4).points == 500, "50 times 10 exp, got %d" % d.points)
+	check(most_at_once <= DUNGEON.AT_ONCE, "never more than %d at once, got %d" % [DUNGEON.AT_ONCE, most_at_once])
+	d.goal = d.stairs
+	for i in 600:
+		d.step(1 / 60.0, Vector2.ZERO)
+	check(d.on_stairs(), "you can walk there with a finger")
+	d.go_down()
+	check(d.floor_no == 2 and d.beaten == 0 and d.stairs == null, "one floor down it begins again")
+	# The boss.
+	d.floor_no = 4
+	d.beaten = 79
+	d._came = 80
+	d._beat(d._add_foe(10, 2))
+	check(not d.boss.is_empty() and d.boss.dex == 15 and d.stairs == null, "after 80 on floor 4 the boss comes")
+	d.step(1 / 60.0, Vector2.ZERO)
+	d._beat(d.boss)
+	d.boss.hp = 0.0
+	check(d.beat_boss() and d.foes.is_empty() and d.drops.any(func(x: Dictionary) -> bool: return x.item == "mossy_chest"), "it leaves a chest and a way out")
+	d.go_home()
+	check(d.over == "won" and d.found.get("mossy_chest", 0) == 1, "and the chest is yours, also when you leave at once")
+	# How often there is an egg.
+	for eggs: int in [0, 5]:
+		var got := 0
+		for i in 2000:
+			d = _fighter(7, 20, {}, eggs)
+			d.dice.seed = i
+			d.floor_no = 4
+			d._boss_falls(d._add_foe(15, 24))
+			got += int(d.drops.any(func(x: Dictionary) -> bool: return x.item == "mossy_egg"))
+		check(absf(got / 2000.0 - (DUNGEON.BOSS_EGG if eggs > 0 else 0.0)) < 0.03, "an egg from the boss in %.0f%%" % (got / 20.0))
+	# Your own attacks: a level up in the middle, a berry, the burst.
+	d = _fighter(4, 1)
+	d._earn(4 + 9)
+	check(d.you.level == 3 and d.levels == 2 and d.you.stats == DUNGEON.stats_of(4, 3), "it grows while it fights")
+	var c := CAMP.new()
+	c.bag = {"oran": 2, "ration": 1}
+	check(not d.eat(c) and c.count("oran") == 2, "no berry when it feels well")
+	d.you.hp = 1.0
+	check(d.eat(c) and c.count("oran") == 1 and absf(d.you.hp - 1 - d.you.most / 4) < 0.1, "a berry gives a quarter")
+	check(d.feast(c) and d.you.hp == d.you.most, "and a Trail Bundle everything")
+	for i in 5:
+		d._add_foe(13, 2).at = d.you.at + Vector2.from_angle(i) * 60
+	check(d.burst() and not d.burst() and d.foes.size() < 5, "the burst hits all round, and then needs time")
+	d.you.hp = 0.5
+
+	var foe := d._add_foe(13, 30)
+	for i in 50:
+		if d.over == "":
+			d._foe_hits(foe, 1.0)
+	check(d.over == "lost" and d._growth.of(4).hp == 0.0, "and it can fall")
+
+
+## Plays one run the way someone does who is not very good: walks round in big circles away from the crowd, eats berries,
+## bursts when they are close. Returns [floors finished, seconds, level after, how it ended].
+func plays(number: int, dex: int, g: GROWTH, bag: Dictionary, plus := {}) -> Array:
+	var d := DUNGEON.new()
+	d.dice.seed = number
+	d.begin(dex, LURE.NAMES[dex], g, plus)
+	var c := CAMP.new()
+	c.bag = bag
+	var seconds := 0.0
+	var way := Vector2.RIGHT
+	var think := 0.0
+	while d.over == "" and seconds < 1500:
+		think -= 1 / 30.0
+		if think <= 0: # four times a second
+			think = 0.25
+			var away := Vector2.ZERO
+			var close := 0
+			for foe in d.foes:
+				var off: Vector2 = d.you.at - foe.at
+				if off.length() < 110:
+					away += off.normalized() * (110 - off.length())
+					close += int(off.length() < 70)
+			var middle: Vector2 = Vector2.ONE * DUNGEON.SIZE / 2 - d.you.at
+			if d.stairs != null:
+				way = (d.stairs - d.you.at).normalized()
+			elif close == 0 and d.foes.size() < 4 and not d.nearest().is_empty():
+				way = d.you.at.direction_to(d.nearest().at)
+			elif away.length() > 40:
+				way = (away.normalized() + middle / 500 + away.orthogonal().normalized() * 0.4).normalized()
+			else:
+				way = (middle.orthogonal().normalized() + middle / 500).normalized()
+			if close >= 3:
+				d.burst()
+			if d.you.hp < d.you.most * 0.35 and not d.eat(c):
+				d.feast(c)
+			if d.on_stairs():
+				d.go_down()
+		d.events.clear()
+		d.step(1 / 30.0, way)
+		seconds += 1 / 30.0
+	if d.over == "":
+		print("stuck: %s, foes %s, left %d, came %d, stairs %s, at %s" % [d.you, d.foes.slice(0, 3), d.left_to_beat(), d._came, d.stairs, d.you.at])
+	return [d.floor_no - int(d.over != "won"), seconds, g.of(dex).level, d.over]
+
+
+func horde_balance() -> void:
+	var fell := 0 # someone who only stands there with a strong one
+	for k in 4:
+		var g := GROWTH.new()
+		g.of(7).level = 12
+		var d := DUNGEON.new()
+		d.dice.seed = k
+		d.begin(7, "Squirtle", g)
+		for i in 30 * 400:
+			d.events.clear()
+			d.step(1 / 30.0, Vector2.ZERO)
+		fell += int(d.over == "lost")
+		print("standing still at level 12: %s after %d" % [d.over, d.beaten])
+	check(fell >= 2, "only standing there is not enough")
+	for dex: int in [7, 4, 1, 133, 16]:
+		var runs := 0
+		var text := ""
+		var won := 0
+		for k in 3: # three players, from level 1
+			var g := GROWTH.new()
+			for run in 12:
+				g.of(dex).hp = 1.0
+				var out := plays(k * 100 + run, dex, g, {"oran": 8})
+				runs += 1
+				text += " %d(lv %d, %ds)" % [out[0], out[2], out[1]]
+				if out[3] == "won":
+					won += 1
+					break
+			text += " |"
+		print("%s, floors finished in each run:%s" % [LURE.NAMES[dex], text])
+		check(won == 3 and runs >= 4 and runs <= 24, "%s beats the cave in %.1f runs" % [LURE.NAMES[dex], runs / 3.0])
 
 ## More than ten flower beds, each with its own design.
 func many_flowers() -> void:

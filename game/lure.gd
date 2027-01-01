@@ -10,12 +10,19 @@ const PER_BERRY := 0.1 # for each one more, so 60% with five
 const EAT_TIME := 3.6
 const SPEED := 58.0
 const COMERS := {
-	"oran": [7, 158, 258, 393, 515, 501],
-	"cheri": [4, 155, 255, 390, 513, 498],
-	"lum": [1, 152, 252, 387, 511, 495],
-	"wheat": [16, 21, 163, 276, 396, 519],
-	"stew": [147, 175, 246, 280, 447, 570], # rare ones, only for a meal from the pot
+	"oran": [7, 158, 258, 393],
+	"cheri": [4, 155, 255, 390],
+	"lum": [1, 152, 252, 387],
+	"wheat": [16, 21, 163, 276, 396],
+	"stew": [147, 175, 246, 280, 447], # rare ones, only for a meal from the pot
 }
+## Who can do the work of its kind: the ones above, the ones that hatch, and generation 5. Nobody from that one comes any
+## more (owner, 0.17.0), but whoever lives with you from before stays and keeps its work.
+const WATER := [7, 158, 258, 393, 54, 60, 194, 422, 515, 501]
+const FIRE := [4, 155, 255, 390, 37, 58, 513, 498]
+const GRASS := [1, 152, 252, 387, 43, 46, 69, 187, 511, 495]
+const BIRDS := [16, 21, 163, 276, 396, 519]
+const LAST := 493 # the last number of generation 4
 const NAMES := {
 	1: "Bulbasaur", 4: "Charmander", 7: "Squirtle", 133: "Eevee", 152: "Chikorita", 155: "Cyndaquil", 158: "Totodile",
 	252: "Treecko", 255: "Torchic", 258: "Mudkip", 387: "Turtwig", 390: "Chimchar", 393: "Piplup",
@@ -26,6 +33,9 @@ const NAMES := {
 	52: "Meowth", 440: "Happiny", 190: "Aipom", 327: "Spinda", 531: "Audino",
 	74: "Geodude", 95: "Onix", 207: "Gligar", 299: "Nosepass", 524: "Roggenrola", 415: "Combee",
 	147: "Dratini", 175: "Togepi", 246: "Larvitar", 280: "Ralts", 447: "Riolu", 570: "Zorua",
+	43: "Oddish", 46: "Paras", 69: "Bellsprout", 167: "Spinarak", 187: "Hoppip", 401: "Kricketot",
+	37: "Vulpix", 58: "Growlithe", 172: "Pichu", 179: "Mareep", 403: "Shinx", 427: "Buneary",
+	54: "Psyduck", 60: "Poliwag", 194: "Wooper", 422: "Shellos",
 }
 
 enum Phase { NONE, COMING, EATING, JOINING, LEAVING }

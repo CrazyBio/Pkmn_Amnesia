@@ -36,12 +36,12 @@ static func rows(page: int) -> Array:
 static func words(page: int) -> String:
 	match page:
 		0:
-			return "A search takes %d seconds and starts again by itself until you walk away. Each water Pokémon in your party saves a second." % CAMP.TIMES.river
+			return "%d seconds a search. Each water Pokémon in your party saves a second. Now and then (%s) an egg lies in the reeds." % [CAMP.TIMES.river, _percent(CAMP.EGG_CHANCE)]
 		1:
 			return "A search takes %d seconds and starts again by itself until you walk away." % CAMP.TIMES.tree
 		2:
-			return "Only far from the fire, the road and the river. %d seconds a search. Each grass Pokémon in your party saves a second." % CAMP.TIMES.woods
-	return "A grass Pokémon cuts trees. Aipom, Pansage, Pansear, Panpour and Chimchar mine, a try every %d seconds." % MINE.TIME
+			return "%d seconds a search. Each grass Pokémon in your party saves a second. Now and then (%s) there is an egg in the leaves." % [CAMP.TIMES.woods, _percent(CAMP.EGG_CHANCE)]
+	return "A grass Pokémon cuts trees. Aipom and Chimchar mine, a try every %d seconds." % MINE.TIME
 
 
 static func _some(what: String) -> String:
