@@ -12,6 +12,8 @@ const INK := Color("2a1a10")
 const FADED := Color("7d6c50")
 const RUST := Color("9c3f22")
 const LINE := Color("cdbb97")
+const GREY := Color("978a70") # what you haven't unlocked yet
+const GREY_OUT := Color("e6dcc8")
 
 var game: Node
 var _warmed := false
@@ -78,7 +80,8 @@ func _draw() -> void:
 	_warmed = true
 	var menu: MENU = game.menu_box
 	var list := BOOK.entries(menu.tab)
-	var page := BOOK.page(menu.tab, "" if menu.on_tabs else list[menu.cursor])
+	var known: Dictionary = game.known()
+	var page := BOOK.page(menu.tab, "" if menu.on_tabs else list[menu.cursor], known)
 	var pen := PEN.new()
 	pen.stamp(_paper)
 	_left(pen, page, false)
@@ -99,6 +102,8 @@ func _draw() -> void:
 				pen.round_rect(Rect2(box.end.x - 50, box.position.y + 3, 46, box.size.y - 6), 9, Color("c8643a") if game.binding == list[i] else INK)
 		else:
 			_small(pen, BOOK.LISTS[menu.tab][list[i]][1], box.position + Vector2(14, box.size.y / 2), 0.56)
+			if BOOK.locked(menu.tab, list[i], known) != "":
+				pen.round_rect(Rect2(box.position + Vector2(1, 1), Vector2(27, box.size.y - 2)), 3, Color(GREY_OUT, 0.72))
 	pen.flush(get_canvas_item())
 	_left(pen, page, true)
 	for i in BOOK.TABS.size():
@@ -110,7 +115,7 @@ func _draw() -> void:
 			if list[i] != "reset":
 				_text("..." if game.binding == list[i] else KEYS.label(list[i]), Rect2(box.end.x - 50, box.position.y, 46, box.size.y), 14, Color("fff6e4"), BOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		else:
-			_text(BOOK.name_of(menu.tab, list[i]), box.grow_individual(-29, 0, -3, 0), 15, INK)
+			_text(BOOK.name_of(menu.tab, list[i]), box.grow_individual(-29, 0, -3, 0), 15, INK if BOOK.locked(menu.tab, list[i], known) == "" else GREY)
 
 
 static func _small(pen: PEN, id: String, at: Vector2, size: float) -> void:
@@ -125,6 +130,8 @@ func _left(pen: PEN, page: Dictionary, letters: bool) -> void:
 	var box := BOOK.LEFT
 	if not letters:
 		_small(pen, page.icon, box.position + Vector2(20, 16), 1.0)
+		if page.has("locked"):
+			pen.round_rect(Rect2(box.position + Vector2(-4, -6), Vector2(48, 43)), 4, Color(GREY_OUT, 0.72))
 		pen.line([[box.position.x, box.position.y + 38], [box.end.x, box.position.y + 38]], 1.6, Color("b9a37c"))
 	else:
 		_text(page.title, Rect2(box.position.x + 46, box.position.y, box.size.x - 46, 34), 24, INK, BOLD)

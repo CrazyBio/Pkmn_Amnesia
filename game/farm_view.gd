@@ -31,7 +31,7 @@ var _soil: Node2D
 var _plants: Array[Node2D] = []
 var _flowers: Array[Node2D] = []
 var _nets: Array[Node2D] = []
-var _fences := {} # [line, design] -> what stands there, and its shadows
+var _fences := {} # line -> what stands there, and its shadows
 var _hands: Array[Dictionary] = []
 var _version := -1
 var _drawn := {} # node -> what it looked like when it was last drawn
@@ -78,7 +78,7 @@ func _refresh() -> void:
 		_plants[i].visible = i < farm.plots.size()
 		if _plants[i].visible:
 			_plants[i].position = farm.plots[i].at
-			_look(_plants[i], [farm.plots[i].kind, farm.plots[i].what, farm.plots[i].stage, farm.thirsty(i), farm.plots[i].trap])
+			_look(_plants[i], [farm.plots[i].kind, farm.plots[i].what, farm.plots[i].stage, farm.thirsty(i), farm.plots[i].trap, farm.plots[i].berry])
 	var fruit := []
 	for i in farm.plots.size():
 		if farm.is_tree(i) and farm.plots[i].what != "":
@@ -116,25 +116,25 @@ func _look(node: Node2D, like: Variant) -> void:
 		node.queue_redraw()
 
 
-## The fences there are, and the ones you are drawing. Only a new one, or one with a new design, is made.
+## The fences there are, and the ones you are drawing. Only a new one is made.
 func _stand_fences() -> void:
 	var wanted := {}
 	for i in farm.fences.size():
-		wanted[[farm.fences[i].line, world.game.look_of("fence:%d" % i)]] = true
+		wanted[farm.fences[i].line] = true
 	if world.game.tool == "fence" and world.game.preview != "":
 		for line: PackedVector2Array in farm.plans.fence:
-			wanted[[line, int(world.game.preview)]] = true
-	for key: Array in _fences.keys():
+			wanted[line] = true
+	for key: PackedVector2Array in _fences.keys():
 		if not wanted.has(key):
 			for node: Node in _fences[key]:
 				node.queue_free()
 			_fences.erase(key)
-	for key: Array in wanted:
+	for key: PackedVector2Array in wanted:
 		if not _fences.has(key):
-			_fences[key] = _stand(key[0], key[1])
+			_fences[key] = _stand(key)
 
 
-func _stand(line: PackedVector2Array, look: int) -> Array:
+func _stand(line: PackedVector2Array) -> Array:
 	var ends := DESIGNS.along(line, PIECE).map(func(one: Array) -> Vector2: return one[0])
 	if ends.size() > 1 and ends[-1].distance_to(line[-1]) < PIECE / 2: # no little stump at the end
 		ends[-1] = line[-1]
@@ -144,7 +144,7 @@ func _stand(line: PackedVector2Array, look: int) -> Array:
 	for i in ends.size() - 1:
 		var foot: Vector2 = (ends[i] + ends[i + 1]) / 2
 		var pen := PEN.new()
-		DESIGNS.fence(pen, ends[i] - foot, ends[i + 1] - foot, look, i, i == ends.size() - 2)
+		DESIGNS.fence(pen, ends[i] - foot, ends[i + 1] - foot, i)
 		var node := MeshInstance2D.new()
 		node.mesh = pen.mesh()
 		node.position = foot
@@ -294,6 +294,17 @@ func _plant(c: PEN, i: int) -> void:
 	if p.trap: # at the corner of the field
 		c.ellipse(21, 16, 11, 4, Color(0.01, 0.04, 0.04, 0.45))
 		ART.stamp(c, "trap", 20, 5)
+	if p.berry != "": # a little sign says what the plot is kept for
+		c.ellipse(-24, 17, 7, 2.6, Color(0.01, 0.04, 0.04, 0.45))
+		c.line([[-25, 17], [-25, 2]], 4.2, ART.INK)
+		c.line([[-25, 17], [-25, 2]], 2.4, Color("8a6a48"))
+		c.round_rect(Rect2(-35, -9, 20, 16), 3, ART.INK)
+		c.round_rect(Rect2(-33.8, -7.8, 17.6, 13.6), 2, Color("d9bd92"))
+		c.save()
+		c.translate(-25, -1)
+		c.scale(0.4, 0.4)
+		ART.stamp(c, p.berry, 0, 0)
+		c.restore()
 	if farm.thirsty(i):
 		_drop(c, -30 if not tree else -34 - p.stage * 14.0)
 

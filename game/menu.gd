@@ -148,7 +148,7 @@ func tabs() -> Array:
 		"party", "mine", "board", "pot", "market", "team", "loom", "birdhouse", "house", "spinda", "shrine", "honey", "caves", "craft", "keys":
 			return []
 		"nursery":
-			return ["Eggs", "Beds", "Helpers"]
+			return ["Eggs", "Beds", "Helpers", "Candy"]
 		"station":
 			return ["Cook", "Chest", "Bag", "Helper"]
 		"build":

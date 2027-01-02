@@ -69,8 +69,6 @@ func _many(id: String) -> int:
 		return 6
 	if id == "mouths":
 		return 1
-	if id == "fence":
-		return 3
 	return LAYOUT.looks(id)
 
 
@@ -84,7 +82,7 @@ func _draw(c: PEN, id: String, which: int) -> void:
 			var foot := Vector2(line[i].lerp(line[i + 1], 0.5))
 			c.save()
 			c.translate(foot.x, foot.y)
-			DESIGNS.fence(c, line[i] - foot, line[i + 1] - foot, which, i, i == line.size() - 2)
+			DESIGNS.fence(c, line[i] - foot, line[i + 1] - foot, i)
 			c.restore()
 		c.translate(70, 12)
 		c.ellipse(2, 0, 12, 4.5, Color(0.01, 0.04, 0.04, 0.45))

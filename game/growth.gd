@@ -68,6 +68,18 @@ func gain(dex: int, amount: int) -> int:
 	return g.level - was
 
 
+## A Rare Candy: one level up at once (owner, 0.22.0). What it learned on the way to the next level still counts.
+func feed_candy(dex: int, candies: int) -> Array:
+	var g := of(dex)
+	if candies < 1:
+		return [false, "You have no Rare Candy. Wild Pokémon in the dungeons leave one now and then."]
+	if g.level >= MOST:
+		return [false, "%s can't get any stronger." % FORMS.name_of(dex)]
+	g.level += 1
+	g.points = 0 if g.level >= MOST else mini(g.points, needed(g.level + 1) - 1)
+	return [true, "%s is level %d now." % [FORMS.name_of(dex), g.level]]
+
+
 ## How far it is on the way to the next level, 0 to 1.
 func progress(dex: int) -> float:
 	var g := of(dex)

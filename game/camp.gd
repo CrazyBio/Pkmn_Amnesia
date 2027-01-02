@@ -32,6 +32,7 @@ const ITEMS := {
 	"cinder_egg": {"name": "Cinder Egg", "tab": "Key items", "text": "From the Cinderscale Cave. Happiny can hatch it in a nursery."},
 	"forest_egg": {"name": "Forest Egg", "tab": "Key items", "text": "From deep in the woods. Happiny can hatch it in a nursery."},
 	"river_egg": {"name": "River Egg", "tab": "Key items", "text": "From the reeds by the river. Happiny can hatch it in a nursery."},
+	"rare_candy": {"name": "Rare Candy", "tab": "Key items", "text": "From the dungeons. In the nursery it gives a Pokémon a level."},
 	"memory_stone": {"name": "Memory Stone", "tab": "Key items", "text": "An evolution stone, from the boss of a dungeon. At the shrine it lets a Pokémon evolve."},
 	"mossy_chest": {"name": "Mossy Chest", "tab": "Key items", "text": "From a boss of the Mossy Cave. It is locked, and nobody here knows how to open it yet."},
 	"sandy_chest": {"name": "Sandy Chest", "tab": "Key items", "text": "From a boss of the Quicksand Cave. Sand runs out of the lock, but it stays shut."},
@@ -105,7 +106,7 @@ var faster := 0.0 # the part of a search that your skill saves, from skills.gd
 var double_chance := 0.0 # of a double harvest, also from there
 var double_stones := 0.0 # the same for stones
 var eggs := {} # search -> the kind of egg that can lie there now; main.gd keeps this up to date
-var earned := [] # what there is experience for
+var earned := {} # what there is experience for, and how many of it: see skills.gd
 var picks := {} # bush -> how often you picked it
 var bare := {} # bush -> seconds until there are berries again
 var searching := "" # what you are busy with, one of TIMES
@@ -292,6 +293,10 @@ func _tell_bushes() -> void:
 	KINDLE.set_bushes(picks.keys().filter(func(id: String) -> bool: return picks[id] > BUSH_REGROWS))
 
 
+func earns(what: String, many: int) -> void:
+	earned[what] = earned.get(what, 0) + many
+
+
 func pick(bush: String) -> String:
 	picks[bush] = picks.get(bush, 0) + 1
 	var left: int = BUSH_REGROWS + 1 - picks[bush]
@@ -301,11 +306,11 @@ func pick(bush: String) -> String:
 		_tell_bushes()
 	var amount := PICKED * (2 if double_chance > 0 and dice.randf() < double_chance else 1)
 	add(bush, amount)
-	earned.append("harvest")
+	earns("harvest", amount)
 	var seed_too := dice.randf() < SEED_CHANCE or left <= 0
 	if seed_too:
 		add(bush + "_seed", 1)
-		earned.append("seed")
+		earns("seed", 1)
 	return "%d %s%s %s" % [amount, ITEMS[bush].name, ", and a seed!" if seed_too else ".",
 		"That was the last of this bush." if left <= 0 else "The bush grows back %d more time%s." % [left, "" if left == 1 else "s"]]
 
@@ -368,7 +373,7 @@ func _go_on(delta: float, walking: bool) -> String:
 func _find(where: String) -> String:
 	if eggs.has(where) and dice.randf() < EGG_CHANCE:
 		add(eggs[where], 1)
-		earned.append("item")
+		earns("item", 1)
 		return "You find an egg! It is a %s." % ITEMS[eggs[where]].name
 	if where == "woods":
 		var roll := dice.randf()
@@ -393,7 +398,7 @@ func _find(where: String) -> String:
 
 func _found(id: String, amount: int) -> String:
 	add(id, amount)
-	earned.append({"flower": "seed", "wheat_seed": "seed", "stone": "stone"}.get(id, "item"))
+	earns({"flower": "seed", "wheat_seed": "seed", "stone": "stone"}.get(id, "item"), amount)
 	var thing: String = ITEMS[id].name.to_lower()
 	return "You find %d %s." % [amount, thing if amount > 1 else thing.trim_suffix("s")]
 

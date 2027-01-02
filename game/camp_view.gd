@@ -603,7 +603,7 @@ func _skills(pen: PEN, letters: bool) -> void:
 	_text("%d%% chance" % roundi(skill.double_chance() * 100), Rect2(206, 180, 160, 19), 16, BONE, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	_text("Mining time" if mining else "Search time", Rect2(46, 200, 220, 19), 16, BONE, FONT, HORIZONTAL_ALIGNMENT_LEFT)
 	_text("-%d%%" % roundi(skill.faster() * 100) if skill.faster() > 0 else "no change yet", Rect2(206, 200, 160, 19), 16, BONE, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
-	var gives := "Every find of stones: %d exp, by you or your Pokémon." % kind.exp.stone if mining else "Harvest %d, seeds %d, a tree cut down %d, other finds %d exp. What your Pokémon do counts too." % [kind.exp.harvest, kind.exp.seed, kind.exp.tree, kind.exp.item]
+	var gives := "Every stone: %d exp, whether you or your Pokémon find it." % kind.exp.stone if mining else "Each berry or wheat: %d exp. Each seed: %d. Each stick, log, string or thing in a net: %d. What your Pokémon do counts too." % [kind.exp.harvest, kind.exp.seed, kind.exp.item]
 	draw_multiline_string(FONT, Vector2(34, 246), gives, HORIZONTAL_ALIGNMENT_LEFT, 344, 15, 2, Color("cfd3c0"))
 	_text("Next: +5%% double at level %d, 1%% faster at the levels between." % ((skill.level / 10 + 1) * 10) if skill.level < 90 else "", Rect2(34, 274, 344, 18), 14, MOSS, FONT, HORIZONTAL_ALIGNMENT_LEFT)
 
@@ -697,7 +697,7 @@ func _dex_head() -> void:
 func _habitats(pen: PEN, owned: Array) -> void:
 	var menu: MENU = game.menu_box
 	var all := DEX.HABITATS.keys()
-	var told := all.map(func(id: String) -> Array: return DEX.chances(id, game.wilds, game.farm, game.camp, game.mine.open, game.everyone()))
+	var told := all.map(func(id: String) -> Array: return DEX.chances(id, game.wilds, game.farm, game.camp, game.miners(), game.everyone()))
 	for slot in MENU.HABITATS:
 		var i := slot + menu.first_row
 		var box := menu.box(slot)
@@ -963,7 +963,7 @@ func _attacks(pen: PEN, letters: bool) -> void:
 
 ## Where you choose by level and health.
 static func _shows_health(menu: MENU) -> bool:
-	return menu.open in ["party", "team"] or menu.choosing_who() or menu.open == "nursery" and menu.tab == 1
+	return menu.open in ["party", "team"] or menu.choosing_who() or menu.open == "nursery" and menu.tab in [1, 3]
 
 
 func _name(id: String) -> String:
@@ -1025,6 +1025,8 @@ func _button(entry: Variant) -> String:
 		return "Evolve"
 	if menu.open == "spinda":
 		return "Learn" if menu.learns == "" else "Forget"
+	if menu.open == "nursery" and menu.tab == 3:
+		return "Give"
 	if menu.open == "nursery" and menu.tab < 2:
 		return "To bed" if menu.tab == 1 else "Put down"
 	if entry is int:
@@ -1059,7 +1061,7 @@ func _project(id: String) -> String:
 		"hole":
 			return "For a berry tree. It costs nothing. You have %d of %d.%s" % [farm.how_many_plots(id), farm.most(id), "" if farm.house else " More with a farmhouse."]
 		"design_fence":
-			return "Nobody walks through it. Three designs, %d sticks a metre." % FARM.FENCE_COST.stick
+			return "Nobody walks through it. It takes %d sticks a metre." % FARM.FENCE_COST.stick
 		"build_fence":
 			var needs := farm.fence_needs(camp)
 			return needs if needs != "" else "%d metres: %d sticks. You have %d." % [farm.metres("fence"), FARM.fence_cost(farm.plan_length("fence")).stick, camp.count("stick")]
@@ -1068,7 +1070,7 @@ func _project(id: String) -> String:
 		"move":
 			return "Pick up anything you built and put it somewhere else, for free."
 		"restyle":
-			return "Give a building, a fence or a flower bed another design, for half of what it took."
+			return "Give a building or a flower bed another design, for half of what it took."
 		"design_road":
 			return "Draw your own roads. They snap together, and %s shows how they will look." % KEYS.label("next_tab")
 		"build_road":
@@ -1130,6 +1132,9 @@ func _nest(entries: Array) -> String:
 			return "No Pokémon in your party." if entries.is_empty() else "%s\nBelow half it goes to bed by itself." % game.growth.words(entries[game.menu_box.cursor])
 		2:
 			return ("%s hatches eggs. A fire Pokémon helps: %d hours instead of %d, %d once it evolved and %d after its last step." % ([FORMS.name_of(NURSERY.HAPPINY), NURSERY.WARM[1], NURSERY.WARM[0], NURSERY.WARM[2], NURSERY.WARM[3]])) + (" You have neither in your party." if entries.is_empty() else "")
+		3:
+			var candies: int = game.camp.count("rare_candy")
+			return "No Pokémon in your party." if entries.is_empty() else "%s\n%s" % [game.growth.words(entries[game.menu_box.cursor]), "You have no Rare Candy. The dungeons hold some." if candies == 0 else "A Rare Candy gives it a level. You have %d." % candies]
 	if entries.is_empty():
 		return "No eggs yet. They lie deep in the woods, by the river and in the dungeons."
 	if game.menu_box.cursor >= nursery.eggs.size():

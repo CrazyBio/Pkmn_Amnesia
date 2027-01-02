@@ -645,6 +645,16 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 			c.line([[0, 1], [5.6, 4]], 2.6, INK)
 			c.convex([[13, -13], [19, -8], [12, -5]], INK)
 			c.convex([[13.4, -11.4], [17, -8.2], [12.8, -6.4]], Color("7fdc6a"))
+		"rare_candy": # a blue sweet in a twisted wrapper
+			for side: float in [-1.0, 1.0]:
+				c.poly([[side * 7, 0], [side * 17.5, -8.5], [side * 14.5, -1], [side * 18, 7.5]], INK)
+				c.poly([[side * 8, 0], [side * 15.8, -5.8], [side * 13, -0.6], [side * 16, 5]], Color("f2c6d8"))
+			c.ellipse(0, 0, 10.6, 10.2, INK)
+			c.ellipse(0, 0, 9.3, 8.9, Color("5b9be0"))
+			c.move(-7.6, 4)
+			c.quad(0, 0.5, 7.6, -4)
+			c.stroke(3.4, Color("f6f2e6"))
+			c.ellipse(-3.2, -4.2, 2.8, 1.9, Color("cfe6ff"))
 		"memory_stone": # a moon in a cut stone
 			c.glow(0, 0, 17, Color("9fd8ff"), 0.35)
 			for s: Array in [[1.0, INK], [0.87, Color("4a86c4")]]:

@@ -86,10 +86,55 @@ static func hit(at: Vector2, tab: int) -> Array:
 
 # --- What is on the left page ---
 
-## {title, icon, words, rows: [[icon, what, how often or how much]]}. With no id it is about the book itself.
-static func page(tab: int, id := "") -> Dictionary:
+## Why you can't do anything with this yet, as a hint, or "" (owner, 0.22.0: grey until then). `known` comes from main.gd.
+static func locked(tab: int, id: String, known: Dictionary) -> String:
+	var lives := func(all: Array) -> bool: return all.any(func(dex: int) -> bool: return dex in known.owned)
+	var built := func(what: String) -> bool: return what in known.built
+	if tab == 0 and id == "cut" and not lives.call(LURE.GRASS):
+		return "A grass Pokémon can cut trees. They like Lum Berries in a bowl."
+	if tab == 0 and id == "mine" and not lives.call(MINE.MINERS):
+		return "Three monkeys know how to dig in the rock. They like the berries of their own type, in a bowl."
+	if (tab == 0 and id in ["nets", "string"] or tab == 1 and id == "trap") and not built.call("loom"):
+		return "You need string for it. Bug Pokémon can spin some. They come where berry trees grow."
+	if tab == 0 and id == "birds" and not known.birds:
+		return "Birds need a house of their own. Look under Buildables."
+	if id in ["honey", "sweet"] and not lives.call([FARM.COMBEE]):
+		return "Something hums. It comes for flower beds, and the more there are the sooner."
+	if (tab == 0 and id == "eggs" or id == "nursery") and not lives.call([TOWN.HAPPINY]):
+		return "Someone small and pink knows all about eggs. It likes to walk between your crops."
+	if tab == 1 and id == "workers" and not known.house:
+		return "Pokémon can work for you once you have a farmhouse."
+	if (tab == 1 and id in ["stew", "ration"] or id == "station") and not built.call("pot"):
+		return "You need something to cook in first. Look under Buildables."
+	if tab == 2:
+		if id in ["house", "birdhouse", "ditch"] and not lives.call(FARM.BUILDERS) and not (id == "house" and known.house):
+			return "Two Pokémon are good builders. One likes Lum Berries, the other Cheri Berries."
+		if id == "road" and not lives.call(LURE.FIRE):
+			return "A fire Pokémon can burn the path. They like Cheri Berries in a bowl."
+		if id == "market" and not lives.call([TOWN.MEOWTH]):
+			return "Someone with a coin on its head would love to sell you things. It walks between your crops."
+		if id == "spinda" and not lives.call([TOWN.SPINDA]):
+			return "A dizzy one remembers every attack there is. It stumbles between your crops."
+		if id == "loom" and not known.owned.any(LOOM.is_bug):
+			return "Bug Pokémon can spin string. They come where berry trees grow."
+		if id == "shrine" and known.wins < TOWN.BUILDINGS.shrine.after:
+			return "Beat a boss in one of the dungeons first."
+	if tab == 3:
+		if not known.open:
+			return "Something lies behind the rock in the north. Let Pokémon mine there until it cracks."
+		if not CAVES.find(id).is_empty() and not CAVES.is_open(id, known.cleared):
+			return "Beat the last wave of the %s first." % CAVES.ALL[CAVES.keys().find(id) - 1].name
+	return ""
+
+
+## {title, icon, words, rows: [[icon, what, how often or how much]]}. With no id it is about the book itself. `known` is
+## what you have unlocked; without it everything is open.
+static func page(tab: int, id := "", known := {}) -> Dictionary:
 	if id == "":
 		return _about(tab)
+	var why := "" if known.is_empty() else locked(tab, id, known)
+	if why != "":
+		return {"title": name_of(tab, id), "icon": LISTS[tab][id][1], "words": "You haven't unlocked this yet.\n\nHint: %s" % why, "rows": [], "locked": true}
 	var out := {"title": name_of(tab, id), "icon": "", "words": "", "rows": []}
 	if tab == SETTINGS:
 		out.icon = "keys"
@@ -154,7 +199,7 @@ static func _farming(id: String) -> Dictionary:
 				"words": "Make one from the Build menu and sow wheat. It needs water %d times: from a water Pokémon, or a channel close by." % FARM.BED_CYCLES}
 		"hole":
 			return {"rows": [["oran", "Berries from a harvest", str(FARM.TREE_YIELD)], ["lum_seed", "Grows in", _time(FARM.CYCLE * FARM.TREE_CYCLES)], ["cheri", "Fruits again", "%d times" % FARM.TREE_REGROWS], ["hole", "Without a farmhouse", str(FARM.FIRST)], ["house", "With a farmhouse", str(FARM.MOST.hole)]],
-				"words": "Make one from the Build menu and plant a berry seed. The last harvest always gives a seed back."}
+				"words": "Plant a berry seed. The last harvest gives one back. With %d seeds, %s keeps the plot for that berry: a grass Pokémon at the farmhouse then plants it again each time." % [FARM.KEEPS, KEYS.label("cut")]}
 		"seeds":
 			return {"rows": [["oran_seed", "With bush berries", _percent(CAMP.SEED_CHANCE)], ["wheat_seed", "Wheat, deep woods", _percent(CAMP.DEEP_FINDS[3][1])], ["flower", "Flowers, deep woods", _percent(CAMP.DEEP_FINDS[2][1])], ["birdhouse", "Any kind, from a bird", _percent(BIRDS.FINDS[1][1])], ["wheat_seed", "Two back from wheat", _percent(FARM.TWO_SEEDS)]],
 				"words": "A wheat harvest always gives one seed back. Notes on the notice board often pay in seeds too."}
@@ -162,7 +207,7 @@ static func _farming(id: String) -> Dictionary:
 			return {"rows": [["trap", "Less often eaten", _percent(FARM.TRAP_GUARD)], ["string", "String", str(CAMP.RECIPES.trap.cost.string)], ["stone", "Stones", str(CAMP.RECIPES.trap.cost.stone)]],
 				"words": "Make one at the bag or the crafting table. Stand beside a crop field and press %s. One for each field; it stays there." % KEYS.label("cut")}
 		"flower":
-			return {"rows": [["flower", "Faster growth for each", _percent(FARM.FLOWER_GROWTH)], ["wheat", "Less often eaten", _percent(FARM.FLOWER_GUARD)], ["honey", "Combee comes", _percent(WILD.PER_FLOWER)], ["flower", "Beds that count", str(FARM.FLOWERS)]], "words": "Plant flower seeds from your bag anywhere you like."}
+			return {"rows": [["flower", "Faster growth for each", _percent(FARM.FLOWER_GROWTH)], ["wheat", "Less often eaten", _percent(FARM.FLOWER_GUARD)], ["honey", "Combee comes", _percent(WILD.PER.bee)], ["flower", "Beds that count", str(FARM.FLOWERS)]], "words": "Plant flower seeds from your bag anywhere you like."}
 		"workers":
 			return {"rows": [["house", "Room for workers", str(FARM.WORKERS)], ["lum", "Grass Pokémon", "harvest"], ["oran", "Water Pokémon", "water"]], "words": "Send them at the farmhouse. The harvest goes into the crate. Each heart makes a Pokémon %s faster at work." % _percent(BOARD.FASTER)}
 		"bowls":
@@ -172,7 +217,7 @@ static func _farming(id: String) -> Dictionary:
 			return {"rows": [["honey", "More visitors for each", CAMP.percent(CAMP.PER_HONEY)], ["bowl", "Honey in one bowl", "%d at most" % CAMP.MOST_HONEY], ["", "It reaches", "%s metres" % str(CAMP.HONEY_REACH / FARM.METRE)]],
 				"words": "It draws wild Pokémon to what is close to the bowl: berry trees, crops, flower beds or the way into the mountain. Whoever comes licks up one honey."}
 		"wild":
-			return {"rows": [["lum", "Bugs, at berry trees", _percent(WILD.CHANCE)], ["wheat", "Normal ones, at crops", _percent(WILD.CHANCE)], ["stone", "Rock, once the cave is open", _percent(WILD.CHANCE)], ["flower", "Combee, for each bed", _percent(WILD.PER_FLOWER)]],
+			return {"rows": [["lum", "Bugs, for each berry tree", CAMP.percent(WILD.PER.bug)], ["wheat", "Normal, for each crop field", CAMP.percent(WILD.PER.normal)], ["stone", "Rock, for each miner", CAMP.percent(WILD.PER.rock)], ["flower", "Combee, for each flower bed", CAMP.percent(WILD.PER.bee)]],
 				"words": "Every %d seconds. Walk up to it and feed it berries or wheat: %s chance for each stick on the fire that it stays, %s at most. Forest Stew adds %s." % [WILD.EVERY, _percent(CAMP.TRUST_PER_STICK), _percent(CAMP.TRUST_PER_STICK * CAMP.MAX_STICKS), _percent(CAMP.STEW_TRUST)]}
 		"stew":
 			return {"rows": _cost_rows(CAMP.MEALS.stew.cost), "words": "Cooked at the pot. In a bowl it brings rare Pokémon. Given to a wild one with %s, it adds %s to the chance that it stays." % [KEYS.label("cut"), _percent(CAMP.STEW_TRUST)]}
@@ -196,7 +241,7 @@ static func _building(id: String) -> Dictionary:
 		"ditch":
 			return {"rows": [["stick", "Sticks for a metre", str(FARM.DITCH_COST.stick)], ["log", "Logs for a metre", str(FARM.DITCH_COST.log)]], "words": "Draw it from the river. Fields and plots right beside it need no watering."}
 		"fence":
-			return {"rows": [["stick", "Sticks for a metre", str(FARM.FENCE_COST.stick)], ["design_fence", "Designs", "3"]], "words": "Draw it like a road, in the tab Fences of the Build menu. Nobody walks through it, you neither: leave a gap for yourself. %s shows the next design." % KEYS.label("next_tab")}
+			return {"rows": [["stick", "Sticks for a metre", str(FARM.FENCE_COST.stick)], ], "words": "Draw it like a road, in the tab Fences of the Build menu. Nobody walks through it, you neither: leave a gap for yourself."}
 		"torch":
 			return {"rows": _cost_rows(CAMP.RECIPES.torch.cost), "words": "Light in the dark, wherever you want it. Make it, and place it from your bag."}
 		"board":
@@ -228,8 +273,8 @@ static func _dungeons(id: String) -> Dictionary:
 			return {"rows": [["mossy_chest", "A boss in every", "%dth wave" % CAVES.EACH_BOSS], ["", "Strength in the last wave", "+" + _percent(DUNGEON.LAST_WAVE)], ["", "Second and third stage", "+%s, +%s" % [_percent(DUNGEON.BY_STAGE[2]), _percent(DUNGEON.BY_STAGE[3])]]],
 				"words": "Beat everyone in a wave and the next one comes. After a boss you may go home. Beating the last wave opens the next dungeon."}
 		"finds":
-			return {"rows": [["coin", "First stage", "0 to %d" % DUNGEON.COINS[1][1]], ["coin", "Second stage", "to %d" % DUNGEON.COINS[2][1]], ["coin", "Third stage", "to %d" % DUNGEON.COINS[3][1]], ["mossy_egg", "An egg, from a boss", _percent(DUNGEON.BOSS_EGG)], ["mossy_egg", "An egg, from the others", "%.1f%%" % (DUNGEON.EGG * 100)]],
-				"words": "The first boss you beat in a dungeon always leaves an egg. Bosses also leave chests and Memory Stones, for the Evolution Shrine."}
+			return {"rows": [["coin", "First stage", "0 to %d" % DUNGEON.COINS[1][1]], ["coin", "Second stage", "to %d" % DUNGEON.COINS[2][1]], ["coin", "Third stage", "to %d" % DUNGEON.COINS[3][1]], ["mossy_egg", "An egg, from a boss", _percent(DUNGEON.BOSS_EGG)], ["mossy_egg", "An egg, from the others", "%.1f%%" % (DUNGEON.EGG * 100)], ["rare_candy", "A Rare Candy, in wave 10", _percent(DUNGEON.CANDY * 10)]],
+				"words": "The first boss you beat in a dungeon always leaves an egg. Bosses also leave chests and Memory Stones. A Rare Candy gives one a level, in the nursery."}
 		"levels":
 			return {"rows": [1, 2, 3, 4].map(func(s: int) -> Array: return ["up_exp", "Exp, %s" % ["first stage", "second stage", "third stage", "legendary"][s - 1], str(DUNGEON.EXP[s])]),
 				"words": "Level n takes n x n x n exp. Buy upgrades at Meowth's Market, change attacks at Spinda's, and evolve at the shrine. Later dungeons give more exp."}

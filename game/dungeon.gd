@@ -61,6 +61,10 @@ const BOSS_GOES := 0.75 # seconds
 const BOSS_EGG := 0.25 # the chance that it leaves an egg; the first time it always does (owner, 0.18.0)
 const EGG := 0.001 # that one of the others does. Besides coins they leave nothing else (owner, 0.21.0)
 
+## A Rare Candy: 1% in the first wave, 2% in the second and so on, and never more than one in a wave (owner, 0.22.0). We
+## took it as the chance for the whole wave; one of its Pokémon leaves it.
+const CANDY := 0.01
+
 var cave := CAVES.ALL[0] # one of caves.gd
 var wave := 0
 var pause := 0.0 # seconds until the next wave begins
@@ -90,6 +94,9 @@ var _plus := {} # what the market adds, by upgrade
 var _eggs := 0 # how many more there may be: one for everyone that can still hatch
 var _first := false # nobody of yours beat this boss before
 var _used := {} # how many times you used each attack
+var sweets := RandomNumberGenerator.new() # its own dice, so a candy changes nothing else
+var _candy_from := 0 # which one of this wave leaves it, or 0
+
 var _came := 0
 var _boss_due := false
 var _next_in := CALM
@@ -194,6 +201,7 @@ func next_wave() -> void:
 	boss = {}
 	resting = false
 	_boss_due = has_boss(wave)
+	_candy_from = sweets.randi_range(1, to_beat(wave)) if sweets.randf() < wave * CANDY else 0
 	_came = 0
 	_next_in = CALM
 	pause = 0.0
@@ -508,6 +516,8 @@ func _beat(foe: Dictionary) -> void:
 	foes.erase(foe)
 	if not foe.boss:
 		beaten += 1
+		if beaten == _candy_from:
+			drops.append({"at": foe.at, "item": "rare_candy", "amount": 1, "time": 0.0})
 	events.append({"kind": "faint", "who": foe.id, "words": ""})
 	_drop(foe)
 	_earn(roundi(EXP[foe.stage] * cave.exp))

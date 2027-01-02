@@ -24,7 +24,7 @@ const WITH := {
 	"house": {"crate": Vector2(60, 38)},
 }
 ## How many designs the player can choose from, for what has more than one. See designs.gd.
-const LOOKS := {"cottage": 5, "stonehouse": 5, "house": 5, "bag": 2, "table": 3, "crate": 2, "birdhouse": 2, "flower": 2, "fence": 3}
+const LOOKS := {"cottage": 5, "stonehouse": 5, "house": 5, "bag": 2, "table": 3, "crate": 2, "birdhouse": 2, "flower": 2}
 const TREE_ROOM := 14.0 # between a trunk and the ground that something takes
 const TORCH_ROOM := 24.0 # between two torches
 
@@ -182,8 +182,6 @@ static func styled(p: Vector2, farm: RefCounted) -> String:
 	var key := under(p, farm)
 	if key != "":
 		return key
-	if farm.fence_at(p) >= 0:
-		return "fence:%d" % farm.fence_at(p)
 	if p.y < KINDLE.cliff(p.x):
 		return "mountain"
 	if KINDLE.in_ring(p):

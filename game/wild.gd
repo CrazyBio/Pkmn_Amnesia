@@ -7,8 +7,9 @@ const CAMP := preload("res://game/camp.gd")
 const FARM := preload("res://game/farm.gd")
 
 const EVERY := 15.0
-const CHANCE := 0.05
-const PER_FLOWER := 0.01 # for the bee, instead of CHANCE. Ten flowers count, so 10% at most
+## The chance that one comes (owner, 0.22.0): for each berry tree and each field where something grows, and for each
+## Pokémon that mines. For the bee it is for each flower bed, and ten of those count.
+const PER := {"bug": 0.025, "normal": 0.025, "rock": 0.05, "bee": 0.01}
 const KINDS := {
 	"bug": [10, 13, 165, 265, 543],
 	"normal": [52, 440, 190, 327, 531],
@@ -51,7 +52,7 @@ func here() -> bool:
 
 
 ## Whether there is a reason for this kind to come.
-func draws(farm: FARM, cave: bool) -> bool:
+func draws(farm: FARM, miners: int) -> bool:
 	match kind:
 		"bug":
 			return not _growing(farm, "hole").is_empty()
@@ -59,12 +60,12 @@ func draws(farm: FARM, cave: bool) -> bool:
 			return not _growing(farm, "bed").is_empty()
 		"bee":
 			return not farm.flowers.is_empty()
-	return cave
+	return miners > 0
 
 
 ## Every place that draws this kind: the trees, the crops, the flowers, or the foot of the mountain. A bowl with honey
-## near one of them makes it come more often (owner, 0.22.0).
-func places(farm: FARM, cave: bool) -> Array:
+## near one of them makes it come more often (owner, 0.22.0). `miners` is 0 until the cave is open.
+func places(farm: FARM, miners: int) -> Array:
 	match kind:
 		"bug":
 			return _growing(farm, "hole")
@@ -72,7 +73,7 @@ func places(farm: FARM, cave: bool) -> Array:
 			return _growing(farm, "bed")
 		"bee":
 			return Array(farm.flowers)
-	return [Vector2(KINDLE.MINE_X, KINDLE.cliff(KINDLE.MINE_X) + 40)] if cave else []
+	return [Vector2(KINDLE.MINE_X, KINDLE.cliff(KINDLE.MINE_X) + 40)] if miners > 0 else []
 
 
 ## The places of one kind where something grows.
@@ -81,23 +82,24 @@ static func _growing(farm: FARM, plot: String) -> Array:
 
 
 ## That one comes, each time the clock goes round.
-func chance(farm: FARM, camp: CAMP = null, cave := true) -> float:
-	if not draws(farm, cave):
+func chance(farm: FARM, camp: CAMP = null, miners := 1) -> float:
+	if not draws(farm, miners):
 		return 0.0
-	return (PER_FLOWER * farm.blooming() if kind == "bee" else CHANCE) + (camp.lured(places(farm, cave)) if camp != null else 0.0)
+	var many: int = farm.blooming() if kind == "bee" else miners if kind == "rock" else places(farm, miners).size()
+	return PER[kind] * many + (camp.lured(places(farm, miners)) if camp != null else 0.0)
 
 
 ## `owned` holds everyone you have. Returns "came", "caught", "left" or "".
-func step(delta: float, farm: FARM, cave: bool, camp: CAMP, player: Vector2, owned: Array) -> String:
+func step(delta: float, farm: FARM, miners: int, camp: CAMP, player: Vector2, owned: Array) -> String:
 	time += delta
 	moving = false
-	if draws(farm, cave):
+	if draws(farm, miners):
 		_clock += delta
 		if _clock >= EVERY:
 			_clock -= EVERY
 			var left: Array = KINDS[kind].filter(func(n: int) -> bool: return n not in owned)
-			if phase == Phase.NONE and not left.is_empty() and dice.randf() < chance(farm, camp, cave):
-				var bowl := camp.sweetest(places(farm, cave))
+			if phase == Phase.NONE and not left.is_empty() and dice.randf() < chance(farm, camp, miners):
+				var bowl := camp.sweetest(places(farm, miners))
 				if bowl >= 0: # whoever comes for honey licks some of it up
 					camp.bowls[bowl].honey -= 1
 				look_round(farm)

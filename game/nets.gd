@@ -15,7 +15,7 @@ const NEAR := 90.0 # so far from the water's edge, what you place still jumps to
 const FINDS := [["stone", 0.7, 5], ["stick", 0.2, 3], ["log", 0.1, 1]] # what, how often, at most. No seeds (owner, 0.22.0)
 
 var all: Array[Dictionary] = [] # {at, look, used: how often it gathered, time, holds: {item: amount}}
-var earned := [] # what there is experience for, see skills.gd
+var earned := {} # what there is experience for, and how many of it: see skills.gd
 var dice := RandomNumberGenerator.new()
 
 
@@ -77,8 +77,9 @@ func step(delta: float, egg := false) -> bool:
 					id = find[0]
 					most = find[2]
 					break
-		n.holds[id] = n.holds.get(id, 0) + dice.randi_range(1, most)
-		earned.append("item")
+		var amount := dice.randi_range(1, most)
+		n.holds[id] = n.holds.get(id, 0) + amount
+		earned.item = earned.get("item", 0) + amount # for harvesting, stones too
 	return caught
 
 

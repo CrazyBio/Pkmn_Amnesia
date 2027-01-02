@@ -6,7 +6,7 @@ const DOUBLE_PER_TEN := 0.05 # at level 10, 20 and so on: more chance of a doubl
 const FASTER := 0.01 # at every other level: it takes this much less time
 ## The experience for a level is `factor` times the level to the power `power`.
 const KINDS := {
-	"harvest": {"name": "Harvesting", "factor": 1.5, "power": 2.5, "exp": {"harvest": 10, "seed": 25, "tree": 100, "item": 5}}, # item, for other finds, is our own choice
+	"harvest": {"name": "Harvesting", "factor": 1.5, "power": 2.5, "exp": {"harvest": 10, "seed": 25, "item": 5}}, # for each berry or wheat, each seed, and each stick, log, string or thing in a net (owner, 0.22.0: for each item)
 	"mining": {"name": "Mining", "factor": 1.0, "power": 2.0, "exp": {"stone": 10}},
 }
 
@@ -42,11 +42,12 @@ func faster() -> float:
 	return faster_at(level)
 
 
-## Returns whether you went up a level. Things that belong to another skill count for nothing here.
-func earn(what: String) -> bool:
+## Experience for so many of something. Returns whether you went up a level. Things that belong to another skill count for
+## nothing here.
+func earn(what: String, many := 1) -> bool:
 	if level >= MOST or not KINDS[kind].exp.has(what):
 		return false
-	return gain(KINDS[kind].exp[what])
+	return gain(KINDS[kind].exp[what] * many)
 
 
 ## Adds experience. Returns whether you went up a level.

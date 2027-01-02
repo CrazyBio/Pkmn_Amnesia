@@ -18,6 +18,7 @@ const REACH := 62.0
 var hands: Array[Dictionary] = [] # {dex, time}
 var string := 0 # in the basket
 var hearts := {} # from board.gd: these work faster
+var earned := {} # what there is experience for, and how many of it: see skills.gd
 var dice := RandomNumberGenerator.new()
 
 
@@ -71,6 +72,8 @@ func step(delta: float) -> int:
 			h.time -= TIME
 			fell += dice.randi_range(LEAST, MOST)
 	string += fell
+	if fell > 0:
+		earned.item = earned.get("item", 0) + fell
 	return fell
 
 

@@ -25,7 +25,8 @@ const ROAD_ROOM := 44.0 # trees this near to a road have to go
 const DITCH_ROOM := 26.0 # channels are twice as wide since 0.22.0 (owner)
 const FENCE_ROOM := 17.0
 
-const MOST := {"bed": 8, "hole": 9} # places to grow something
+const MOST := {"bed": 8, "hole": 6} # places to grow something (6: owner, 0.22.0; older saves keep the ones they have)
+const KEEPS := 10 # seeds to keep a berry plot for one berry (owner, 0.22.0)
 const FIRST := 1 # of each, as long as you have no farmhouse (owner, 0.22.0)
 const FLOWERS := 10 # you can plant more, but these are the ones that count
 
@@ -58,10 +59,9 @@ var woods := 0 # goes up when a tree goes or comes back
 var lines := {} # the roads you made: name -> line
 var surface := {} # road -> "wood" or "stone"; the others are dirt
 var ditches: Array = [] # channels, as lines
-var fences: Array[Dictionary] = [] # {line, look}. Nobody walks through one
-var fence_look := 0 # the design of the next one
+var fences: Array[Dictionary] = [] # {line}. Nobody walks through one
 var house := false
-var plots: Array[Dictionary] = [] # {kind: "bed" or "hole", at, look, what, stage, wet, time, picked: how often a tree was harvested, trap}
+var plots: Array[Dictionary] = [] # {kind: "bed" or "hole", at, look, what, stage, wet, time, picked: how often a tree was harvested, trap, berry: what a berry plot is kept for, or ""}
 var looks := {} # key of a building, "road:road1", "ring" or "mountain" -> which design you chose, see LAYOUT.LOOKS
 var flowers: Array[Vector2] = []
 var flower_looks: Array[int] = [] # the design of each
@@ -73,7 +73,7 @@ var nets := NETS.new() # the fishing nets in the river
 var double_chance := 0.0 # of a double harvest, from skills.gd
 var hearts := {} # from board.gd: these work faster
 var bees := false # a Combee of yours makes everything grow faster
-var earned := [] # what there is experience for, see skills.gd
+var earned := {} # what there is experience for, and how many of it: see skills.gd
 var version := 0 # goes up when something looks different
 var dice := RandomNumberGenerator.new()
 
@@ -98,8 +98,7 @@ func load_from(save: Dictionary) -> void:
 	ditches = f.get("ditches", []).map(_line)
 	fences = []
 	for one: Dictionary in f.get("fences", []):
-		fences.append({"line": _line(one.line), "look": int(one.look)})
-	fence_look = int(f.get("fence_look", 0))
+		fences.append({"line": _line(one.line)})
 	plans = {"road": [], "ditch": [], "fence": []}
 	for kind: String in plans:
 		plans[kind] = f.get("plans", {}).get(kind, []).map(_line)
@@ -121,7 +120,7 @@ func load_from(save: Dictionary) -> void:
 		crate[id] = int(f.crate[id])
 	plots = []
 	for p: Dictionary in f.get("plots", []):
-		plots.append({"kind": p.kind, "at": Vector2(p.at[0], p.at[1]), "look": int(p.get("look", 0)), "picked": int(p.get("picked", 0)), "what": p.what, "stage": int(p.stage), "wet": p.wet, "time": float(p.time), "trap": p.get("trap", false)})
+		plots.append({"kind": p.kind, "at": Vector2(p.at[0], p.at[1]), "look": int(p.get("look", 0)), "picked": int(p.get("picked", 0)), "what": p.what, "stage": int(p.stage), "wet": p.wet, "time": float(p.time), "trap": p.get("trap", false), "berry": p.get("berry", "")})
 	looks = {}
 	for key: String in f.get("looks", {}):
 		looks[key] = int(f.looks[key])
@@ -157,11 +156,11 @@ func store_in(save: Dictionary) -> void:
 		roads.append({"id": id, "kind": surface.get(id, "dirt"), "line": _flat(lines[id])})
 
 	save.farm = {"felled": felled.duplicate(), "stumps": ages, "roads": roads, "ditches": ditches.map(_flat),
-		"fences": fences.map(func(one: Dictionary) -> Dictionary: return {"line": _flat(one.line), "look": one.look}), "fence_look": fence_look,
+		"fences": fences.map(func(one: Dictionary) -> Dictionary: return {"line": _flat(one.line)}),
 		"plans": {"road": plans.road.map(_flat), "ditch": plans.ditch.map(_flat), "fence": plans.fence.map(_flat)}, "house": house,
 		"torches": range(torches.size()).map(func(i: int) -> Array: return [torches[i].x, torches[i].y, torch_look(i)]), "nets": nets.to_save(), "flowers": range(flowers.size()).map(func(i: int) -> Array: return [flowers[i].x, flowers[i].y, flower_look(i)]), "crate": crate.duplicate(),
 		"looks": looks.duplicate(),
-		"plots": plots.map(func(p: Dictionary) -> Dictionary: return {"kind": p.kind, "at": [p.at.x, p.at.y], "look": p.look, "picked": p.picked, "what": p.what, "stage": p.stage, "wet": p.wet, "time": p.time, "trap": p.trap}),
+		"plots": plots.map(func(p: Dictionary) -> Dictionary: return {"kind": p.kind, "at": [p.at.x, p.at.y], "look": p.look, "picked": p.picked, "what": p.what, "stage": p.stage, "wet": p.wet, "time": p.time, "trap": p.trap, "berry": p.berry}),
 		"hands": hands.map(func(h: Dictionary) -> int: return h.dex)}
 
 
@@ -476,7 +475,7 @@ func build_fence(camp: CAMP) -> Array:
 		return [false, why]
 	pay(camp, fence_cost(plan_length("fence")))
 	for line: PackedVector2Array in plans.fence:
-		fences.append({"line": line, "look": fence_look})
+		fences.append({"line": line})
 	cancel_plan("fence")
 	tell_land()
 	return [true, "The fence stands. Nobody walks through it."]
@@ -592,8 +591,6 @@ func look_of(key: String, model: String) -> int:
 		chosen = torch_look(LAYOUT.number(key))
 	elif key.begins_with("net:"):
 		chosen = nets.all[LAYOUT.number(key)].look
-	elif key.begins_with("fence:"):
-		chosen = fences[LAYOUT.number(key)].look
 	return clampi(chosen, 0, LAYOUT.looks(model) - 1)
 
 
@@ -605,8 +602,6 @@ func set_look(key: String, look: int) -> void:
 		torch_looks[LAYOUT.number(key)] = look
 	elif key.begins_with("net:"):
 		nets.all[LAYOUT.number(key)].look = look
-	elif key.begins_with("fence:"):
-		fences[LAYOUT.number(key)].look = look
 	elif key.begins_with("flower:"):
 		flower_looks.resize(flowers.size())
 		flower_looks[LAYOUT.number(key)] = look
@@ -635,7 +630,7 @@ func most(kind: String) -> int:
 
 
 func add_plot(kind: String, at: Vector2, look := 0) -> void:
-	plots.append({"kind": kind, "at": at.round(), "look": look, "picked": 0, "what": "", "stage": 0, "wet": false, "time": 0.0, "trap": false})
+	plots.append({"kind": kind, "at": at.round(), "look": look, "picked": 0, "what": "", "stage": 0, "wet": false, "time": 0.0, "trap": false, "berry": ""})
 	tell_land()
 
 
@@ -643,8 +638,8 @@ func add_plot(kind: String, at: Vector2, look := 0) -> void:
 func remove_plot(i: int, camp: CAMP) -> String:
 	var name := "berry plot" if is_tree(i) else "crop field"
 	var back := ""
-	if plots[i].what != "":
-		var got := {plots[i].what + "_seed": 1}
+	if plots[i].what != "" or plots[i].berry != "":
+		var got := {plots[i].berry + "_seed": KEEPS} if plots[i].berry != "" else {plots[i].what + "_seed": 1}
 		if ripe(i):
 			got[plots[i].what] = TREE_YIELD if is_tree(i) else BED_YIELD
 		for id: String in got:
@@ -703,6 +698,30 @@ func set_trap(i: int, camp: CAMP) -> String:
 	return "A trap stands beside the field. Crops here get eaten %d%% of the time now." % roundi(eaten_chance(i) * 100)
 
 
+## What the berry plot within reach can be kept for: {plot, berry}, or {}. It is the tree that grows there, or on an empty
+## one the berry that you have most seeds of.
+func to_keep(player: Vector2, camp: CAMP) -> Dictionary:
+	var i := plot_at(player)
+	if i < 0 or not is_tree(i) or plots[i].berry != "":
+		return {}
+	var berry: String = plots[i].what
+	if berry == "":
+		for one: String in CAMP.BERRIES:
+			if berry == "" or camp.count(one + "_seed") > camp.count(berry + "_seed"):
+				berry = one
+	return {"plot": i, "berry": berry} if camp.count(berry + "_seed") >= KEEPS else {}
+
+
+## From now on only this berry grows there, and it can be planted again without a seed: by you, or by a grass Pokémon.
+func keep_for(i: int, berry: String, camp: CAMP) -> String:
+	camp.add(berry + "_seed", -KEEPS)
+	plots[i].berry = berry
+	if plots[i].what == "":
+		plant(i, berry)
+	version += 1
+	return "This plot is for %s now. Planting again takes no seed." % CAMP.ITEMS[berry].name
+
+
 func growth() -> float:
 	return 1 + FLOWER_GROWTH * blooming()
 
@@ -731,15 +750,15 @@ func reap(i: int) -> Dictionary:
 	var out := {plots[i].what: TREE_YIELD if is_tree(i) else BED_YIELD}
 	if double_chance > 0 and dice.randf() < double_chance:
 		out[plots[i].what] *= 2
-	earned.append("harvest")
+	earned.harvest = earned.get("harvest", 0) + out[plots[i].what]
 	if plots[i].what == "wheat": # what you sowed comes back, that is no find. A second one is
 		out.wheat_seed = 1
 		if dice.randf() < TWO_SEEDS:
 			out.wheat_seed = 2
-			earned.append("seed")
+			earned.seed = earned.get("seed", 0) + 1
 	elif last or dice.randf() < CAMP.SEED_CHANCE:
 		out[plots[i].what + "_seed"] = 1
-		earned.append("seed")
+		earned.seed = earned.get("seed", 0) + 1
 	if is_tree(i) and not last: # it stays, and fruits again after one more cycle
 		plots[i].stage = TREE_CYCLES - 1
 		plots[i].wet = false
@@ -812,15 +831,20 @@ static func eligible(party: Array) -> Array:
 	return party.filter(can_work)
 
 
+## Whether a grass Pokémon has something to do there: a harvest, or a tree to plant again where you keep the plot for it.
+func _calls(i: int) -> bool:
+	return ripe(i) or plots[i].what == "" and plots[i].berry != ""
+
+
 func _work(h: Dictionary, delta: float) -> void:
 	h.moving = false
 	var harvests: bool = h.dex in LURE.GRASS
-	if h.job >= 0 and not (ripe(h.job) if harvests else thirsty(h.job)):
+	if h.job >= 0 and not (_calls(h.job) if harvests else thirsty(h.job)):
 		h.job = -1 # someone else did it
 	if h.job < 0:
 		h.time = 0.0
 		for i in plots.size():
-			if (ripe(i) if harvests else thirsty(i)) and not hands.any(func(o: Dictionary) -> bool: return o.job == i):
+			if (_calls(i) if harvests else thirsty(i)) and not hands.any(func(o: Dictionary) -> bool: return o.job == i):
 				h.job = i
 				break
 	var spot: Vector2 = KINDLE.spot("house") + Vector2(-36 + hands.find(h) * 24, 32) if h.job < 0 else place(h.job) + Vector2(0, 13)
@@ -836,14 +860,15 @@ func _work(h: Dictionary, delta: float) -> void:
 	if h.time < WORK_TIME:
 		return
 	h.time = 0.0
-	if harvests:
-		var berry: String = plots[h.job].what
+	if harvests and not ripe(h.job):
+		plant(h.job, plots[h.job].berry)
+	elif harvests:
 		var got := reap(h.job)
 		for id: String in got:
 			crate[id] = crate.get(id, 0) + got[id]
-		if plots[h.job].what == "" and (berry == "wheat" or is_tree(h.job)): # and plants it again
-			crate[berry + "_seed"] -= 1
-			plant(h.job, berry)
+		if not is_tree(h.job): # and sows it again
+			crate.wheat_seed -= 1
+			plant(h.job, "wheat")
 	else:
 		water(h.job)
 	h.job = -1

@@ -28,7 +28,7 @@ var hearts := {} # from board.gd: these are faster
 var built := false
 var hands: Array = [] # the birds that live there, by number
 var flock: Array[Dictionary] = [] # {dex, phase, time, at, heading, height, goal}
-var earned := [] # what there is experience for, see skills.gd
+var earned := {} # what there is experience for, and how many of it: see skills.gd
 var dice := RandomNumberGenerator.new()
 
 
@@ -158,7 +158,8 @@ func _unload(dex: int, camp: CAMP) -> String:
 			var id: String = find[0] if find[0] == "stick" else SEEDS[dice.randi_range(0, SEEDS.size() - 1)]
 			var amount := dice.randi_range(1, MOST_STICKS) if id == "stick" else 1
 			camp.add(id, amount)
-			earned.append("item" if id == "stick" else "seed")
+			var what := "item" if id == "stick" else "seed"
+			earned[what] = earned.get(what, 0) + amount
 			var thing: String = CAMP.ITEMS[id].name.to_lower()
 			return "%s brings you %d %s." % [name, amount, thing if amount > 1 else thing.trim_suffix("s")]
 	return "%s comes back with nothing." % name

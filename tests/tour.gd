@@ -240,14 +240,13 @@ func new_things() -> void:
 	main.top._hollow.here_for = 9.0
 	main.mine.open = true
 	main.sky.hours = 24 + 11
+	main.save.friends = [133, 7]
 	camp.book = true
 	camp.bag = {"stick": 400, "log": 30, "string": 10, "stone": 12, "honey": 12, "book": 1, "net": 1, "mossy_egg": 1, "mossy_chest": 2, "memory_stone": 1, "stew": 2, "ration": 1, "wheat": 7, "bowl": 1}
-	# Three fences, each in another design.
+	# Three fences.
 	for i in 3:
 		await build("design_fence", 2)
 		check(main.tool == "fence", "you draw a fence")
-		while main.farm.fence_look != i:
-			await press(JOY_BUTTON_RIGHT_SHOULDER)
 		if i == 0:
 			await draw([Vector2(880, 660), Vector2(960, 650), Vector2(1030, 668)])
 		elif i == 1:
@@ -260,7 +259,7 @@ func new_things() -> void:
 		await shot("130-fence-%d" % i)
 		await press(JOY_BUTTON_B)
 		await build("build_fence", 2)
-		check(land.fences.size() == i + 1 and land.fences[i].look == i, "design %d stands: %s" % [i + 1, menu.note])
+		check(land.fences.size() == i + 1, "fence %d stands: %s" % [i + 1, menu.note])
 		await press(JOY_BUTTON_B)
 	await stand(Vector2(960, 700))
 	await push_stick(Vector2(0, -1))
@@ -286,6 +285,39 @@ func new_things() -> void:
 	check(land.plots[bed].trap and camp.count("trap") == 0, "it stands: " + main.caption())
 	say_over()
 	await shot("133-trap")
+	# A berry plot for one berry, with X.
+	var hole := range(land.plots.size()).filter(func(i: int) -> bool: return land.is_tree(i))[0] as int
+	camp.add("lum_seed", 11)
+	await stand(land.place(hole) + Vector2(4, 22))
+	check(main.second().get("id", "") == "keep" and main.second().berry == "lum", "X keeps a plot for Lum Berries")
+	await shot("133b-before")
+	await press(JOY_BUTTON_X)
+	check(land.plots[hole].berry == "lum" and land.plots[hole].what == "lum" and camp.count("lum_seed") == 1, "and plants one: " + main.caption())
+	say_over()
+	await shot("133b-kept")
+	land.clear_plot(hole)
+	check(main.doings()[0].id == "plant", "when it is gone you can plant it again")
+	await press(JOY_BUTTON_A)
+	check(land.plots[hole].what == "lum" and camp.count("lum_seed") == 1 and menu.open == "", "without a seed")
+	# A Rare Candy in the nursery.
+	main.town.built.append("nursery")
+	camp.add("rare_candy", 1)
+	main.growth.of(133).level = 7
+	menu.show("nursery")
+	menu.turn(3)
+	check(menu.tab == 3 and main.menu_entries().size() > 0, "the tab Candy")
+	menu.on_tabs = false
+	menu.cursor = main.menu_entries().find(main.party()[0])
+	await shot("133c-candy")
+	var level_was: int = main.growth.of(main.party()[0]).level
+	await press(JOY_BUTTON_A)
+	check(main.growth.of(main.party()[0]).level == level_was + 1 and camp.count("rare_candy") == 0, "one level: " + menu.note)
+	await press(JOY_BUTTON_A)
+	check(main.growth.of(main.party()[0]).level == level_was + 1, "and then there are none left: " + menu.note)
+	await shot("133d-no-candy")
+	menu.close()
+	main.town.built.erase("nursery")
+	camp.add("rare_candy", 1)
 	# Honey in a bowl close to the crops.
 	var spot: Vector2 = land.place(bed) + Vector2(-70, 40)
 	for i in 30:
@@ -327,6 +359,8 @@ func new_things() -> void:
 	menu.on_tabs = false
 	menu.cursor = 5
 	await shot("139-fences")
+	menu.cursor = 10
+	await shot("139b-locked")
 	menu.tab = 4
 	menu.cursor = 0
 	await shot("140-settings")
@@ -1524,9 +1558,9 @@ func farm() -> void:
 		await put(at)
 	check(land.how_many_plots("bed") == 8 and main.tool == "" and land.plots.all(func(p: Dictionary) -> bool: return p.look == 0), "eight fields, and then it is enough")
 	await build("hole")
-	for at: Vector2 in [Vector2(1045, 640), Vector2(1000, 640), Vector2(992, 850), Vector2(1034, 690), Vector2(1215, 640), Vector2(1215, 700), Vector2(1262, 640), Vector2(1262, 700), Vector2(1030, 850)]:
+	for at: Vector2 in [Vector2(1045, 640), Vector2(1000, 640), Vector2(992, 850), Vector2(1034, 690), Vector2(1215, 640), Vector2(1215, 700)]:
 		await put(at)
-	check(land.how_many_plots("hole") == 9, "and nine tree holes")
+	check(land.how_many_plots("hole") == 6, "and six berry plots")
 	check("bed" not in main.menu_entries(), "which are then no longer in the menu")
 	await frames(10)
 	# Planting and watering.
@@ -1719,7 +1753,7 @@ func farm() -> void:
 	await frames(5)
 	check(main.birds.built and main.birds.hands.size() == 2, "the birdhouse is there when you come back")
 	check(main.farm.lit().size() == land.lit().size() and view._torches.size() == land.lit().size(), "all torches burn when you come back")
-	check(main.farm.house and main.farm.ditches.size() == 1 and main.farm.flowers.size() == 6 and main.farm.plots.size() == 17 and main.farm.look_of("house", "house") == 1 and main.farm.surface.size() == land.lines.size() and not land.lines.is_empty() and main.farm.hands.size() == land.hands.size(), "the farm is there when you come back")
+	check(main.farm.house and main.farm.ditches.size() == 1 and main.farm.flowers.size() == 6 and main.farm.plots.size() == 14 and main.farm.look_of("house", "house") == 1 and main.farm.surface.size() == land.lines.size() and not land.lines.is_empty() and main.farm.hands.size() == land.hands.size(), "the farm is there when you come back")
 	main.mode_time = 5.0
 	view.here_for = 9.0
 	await stand(Vector2(1000, 700))
@@ -1806,7 +1840,7 @@ func farm() -> void:
 	check(land.ditches.is_empty() and camp.count("log") > 0, "and the channel: " + main.caption())
 	main.aim = land.place(land.plots.size() - 1)
 	await press(JOY_BUTTON_A)
-	check(land.how_many_plots("hole") == 8, "and a berry plot: " + main.caption())
+	check(land.how_many_plots("hole") == 5, "and a berry plot: " + main.caption())
 	main.aim = land.flowers[0]
 	await press(JOY_BUTTON_A)
 	check(land.flowers.size() == 5 and camp.count("flower") == 1, "and flowers: " + main.caption())

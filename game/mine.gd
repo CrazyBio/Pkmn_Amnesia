@@ -23,7 +23,7 @@ var open := false
 var faster := 0.0 # both from skills.gd
 var hearts := {} # from board.gd: these work faster
 var double_chance := 0.0
-var earned := [] # what there is experience for, see skills.gd
+var earned := {} # what there is experience for, and how many of it: see skills.gd
 var dice := RandomNumberGenerator.new()
 
 
@@ -97,7 +97,7 @@ func step(delta: float) -> String:
 		if double_chance > 0 and dice.randf() < double_chance:
 			amount *= 2
 		stones += amount
-		earned.append("stone")
+		earned.stone = earned.get("stone", 0) + amount
 		strikes += 1
 		words = "%s mines %d stone%s." % [FORMS.name_of(h.dex), amount, "" if amount == 1 else "s"]
 		if strikes == CRACKS_AT and not open:
