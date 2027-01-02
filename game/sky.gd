@@ -63,7 +63,6 @@ func words() -> String:
 	return "%02d:%02d" % [minutes / 60, minutes % 60]
 
 
-const SLEEP := 8.0 # hours that one sleep skips (owner, 0.21.0)
 
 
 ## [how dark, brightness, colour of the light, glow] at an hour of the day.

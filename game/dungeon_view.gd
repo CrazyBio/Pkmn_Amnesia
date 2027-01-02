@@ -22,8 +22,8 @@ const SNAP_EVERY := 0.11 # seconds between two sounds of a hit
 const COLORS := {"": Color("efe3cc"), "grass": Color("7fdc6a"), "fire": Color("ff8f45"), "water": Color("6fc4ee"), "normal": Color("efe3cc"), "flying": Color("cfe6ee"),
 	"bug": Color("b9d24a"), "rock": Color("c9b48a"), "ground": Color("d2a05a"), "dragon": Color("8f86f0"), "fairy": Color("f6a8cf"), "psychic": Color("f08ac0"),
 	"fighting": Color("e0694a"), "dark": Color("8a7a96"), "poison": Color("b67ad6"), "electric": Color("ffe066"), "ice": Color("a6ecf2"), "ghost": Color("9a86d0"), "steel": Color("b4c2cc")}
-const LASTS := {"spark": 0.28, "swing": 0.2, "blast": 0.3, "big": 0.4, "burst": 0.45, "puff": 0.4, "number": 0.6, "level": 1.1,
-	"close": 0.5, "around": 0.7, "land": 0.5, "big_land": 0.75} # the last four are from move_art.gd
+const LASTS := {"spark": 0.28, "big": 0.4, "burst": 0.45, "puff": 0.4, "number": 0.6, "level": 1.1,
+	"close": 0.5, "around": 0.7, "big_land": 0.75} # the last three are from move_art.gd
 const MOST_MOVES := 5 # of those at once
 
 var game: Node
@@ -213,24 +213,20 @@ func _show(event: Dictionary) -> void:
 	match event.kind:
 		"hit":
 			_show_hit(event)
-		"swing":
-			var figure := _figure(dungeon.you)
-			figure.lunge = 1.0
-			figure.way = event.way
-			if not _move(event, "close"):
-				_mark({"kind": "swing", "at": dungeon.you.at, "way": event.way.angle(), "color": COLORS[event.type]})
 		"shoot":
 			var figure := _figure(dungeon.you)
 			figure.lunge = 0.6
 			figure.way = event.way
 		"blast":
-			if event.big:
-				_shake = 0.6
-			if not _move(event, "big_land" if event.big else "land"):
-				_mark({"kind": "big" if event.big else "blast", "at": event.at, "color": COLORS[event.type]})
+			_shake = 0.6
+			if not _move(event, "big_land"):
+				_mark({"kind": "big", "at": event.at, "color": COLORS[event.type]})
 		"burst":
-			_shake = 0.8
-			if not _move(event, "around"):
+			_shake = 0.5
+			var figure := _figure(dungeon.you)
+			figure.lunge = 1.0
+			figure.way = event.way
+			if not _move(event, "close" if event.one else "around"):
 				_mark({"kind": "burst", "at": dungeon.you.at, "color": COLORS[event.type]})
 		"faint":
 			if _figures.has(event.who):
@@ -289,9 +285,9 @@ func _sparks(c: PEN) -> void:
 		var color: Color = COLORS[DUNGEON.FACTS.MOVES[bolt.move][1]]
 		var at: Vector2 = bolt.at - Vector2(0, 13)
 		if MOVE_ART.has(bolt.move):
-			MOVE_ART.flight(c, bolt.move, MOVE_ART.look_of(bolt.move, bolt.turn), bolt.from - Vector2(0, 13), at, bolt.way, _now, 1.5 if bolt.big else 1.0)
+			MOVE_ART.flight(c, bolt.move, MOVE_ART.look_of(bolt.move, bolt.turn), bolt.from - Vector2(0, 13), at, bolt.way, _now, 1.5)
 			continue
-		var s := 1.9 if bolt.big else 1.0
+		var s := 1.9
 		c.line([at - bolt.way * 13 * s, at], 5 * s, Color(color, 0.4))
 		c.ellipse(at.x, at.y, 6.4 * s, 6.4 * s, INK)
 		c.ellipse(at.x, at.y, 6.4 * s - 1.2, 6.4 * s - 1.2, color)
@@ -304,27 +300,16 @@ func _sparks(c: PEN) -> void:
 				MOVE_ART.close(c, mark.move, mark.look, dungeon.you.at - Vector2(0, 12), mark.way, k)
 			"around":
 				MOVE_ART.around(c, mark.move, mark.look, dungeon.you.at - Vector2(0, 12), mark.way, k)
-			"land", "big_land":
-				MOVE_ART.land(c, mark.move, mark.look, at - Vector2(0, 12), mark.way, k, 0.85 if mark.kind == "land" else 1.5)
+			"big_land":
+				MOVE_ART.land(c, mark.move, mark.look, at - Vector2(0, 12), mark.way, k, 1.5)
 			"spark":
 				for i in 6:
 					var a: float = i / 6.0 * TAU + mark.turn
 					var r := 6 + FIG.ease_io(k) * (16 + i % 3 * 6)
 					var s := (1 - k) * (4.2 - i % 3)
 					c.ellipse(at.x + cos(a) * r, at.y + sin(a) * r * 0.8, s, s, mark.color)
-			"swing": # a sweep in front of you
-				var tip := []
-				for i in 9:
-					tip.append(at - Vector2(0, 12) + Vector2.from_angle(mark.way - 1.15 + i / 8.0 * 2.3) * Vector2(44 + k * 12, 38 + k * 10))
-				var inner := []
-				for i in 9:
-					inner.push_front(at - Vector2(0, 12) + Vector2.from_angle(mark.way - 1.15 + i / 8.0 * 2.3) * Vector2(44 + k * 12, 38 + k * 10) * (1 - sin(i / 8.0 * PI) * 0.3))
-				c.poly(tip + inner.slice(1, 8), Color(mark.color, 0.75 * (1 - k)))
-			"blast":
-				c.glow(at.x, at.y - 8, 30 + k * 16, mark.color, 0.8 * (1 - k))
-				c.ring(at.x, at.y - 8, 8 + k * 24, 3 * (1 - k) + 0.6, Color(mark.color, 1 - k))
 			"burst", "big":
-				var r := (DUNGEON.BURST if mark.kind == "burst" else DUNGEON.BIG_BLAST) * FIG.ease_io(minf(k * 1.4, 1))
+				var r := (DUNGEON.BURST if mark.kind == "burst" else DUNGEON.BLAST) * FIG.ease_io(minf(k * 1.4, 1))
 				c.glow(at.x, at.y - 8, r + 20, mark.color, 0.5 * (1 - k))
 				c.ring(at.x, at.y - 8, r, 7 * (1 - k) + 1, Color(mark.color, 1 - k))
 				for i in 12:

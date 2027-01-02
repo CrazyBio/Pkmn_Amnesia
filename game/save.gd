@@ -2,7 +2,7 @@ extends RefCounted
 ## The save lives in user://, apart from game content, so updates never touch it.
 ## It has its own file name: the old dungeon prototype wrote save.json, and that one is left alone.
 
-const VERSION := 6
+const VERSION := 7
 const SKY := preload("res://game/sky.gd")
 const KINDLE := preload("res://game/kindle.gd")
 const FARM := preload("res://game/farm.gd")
@@ -30,11 +30,12 @@ const OLD_FLOWERS := [
 	Vector2(921, 700), Vector2(1060, 804), Vector2(917, 830), Vector2(1110, 1040), Vector2(1230, 1040),
 ]
 const OLD_DITCH_Y := 899.0
+const BREAD_BACK := {"wheat": 6, "oran": 2}
 const SCARECROW_BACK := {"stick": 5, "plank": 2} # what it was made of
 
 
 static func fresh() -> Dictionary:
-	return {"version": VERSION, "name": "", "friends": [], "bag": {}, "sticks": 0, "stick_time": 0.0, "bowls": [], "farm": {}, "birdhouse": false, "book": false,
+	return {"version": VERSION, "name": "", "friends": [], "bag": {}, "sticks": 0, "stick_time": 0.0, "bowls": [], "farm": {}, "birdhouse": false, "birds": [], "book": false,
 		"spots": {"bag": _flat(KINDLE.SPOTS.bag), "stones": _flat(KINDLE.SPOTS.stones)},
 		"skills": {}, "home": {}, "mine": {}, "town": {}, "board": {}, "growth": {}, "market": {}, "nursery": {}, "loom": {}, "honey": {}, "hours": SKY.START}
 
@@ -78,6 +79,8 @@ static func migrate(data: Dictionary) -> Dictionary:
 		_set_free(data)
 	if data.get("version", 1) < 6:
 		_give_back(data)
+	if data.get("version", 1) < 7:
+		_no_bread(data)
 	data.merge(fresh())
 	data.version = VERSION
 	data.friends = data.friends.map(func(dex: float) -> int: return int(dex)) # JSON only knows floats
@@ -103,6 +106,15 @@ static func _give_back(data: Dictionary) -> void:
 		if market.has(id):
 			market.coins = market.get("coins", 0) + MARKET.worth(int(market[id]))
 			market.erase(id)
+
+
+## Version 7 has no Berry Bread: what went into each loaf comes back.
+static func _no_bread(data: Dictionary) -> void:
+	for bag: Variant in [data.get("bag"), data.get("home", {}).get("chest"), data.get("town", {}).get("pantry")]:
+		if bag is Dictionary and bag.has("bread"):
+			for id: String in BREAD_BACK:
+				bag[id] = bag.get(id, 0) + BREAD_BACK[id] * int(bag.bread)
+			bag.erase("bread")
 
 
 static func _flat(p: Vector2) -> Array:

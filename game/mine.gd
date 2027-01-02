@@ -22,7 +22,6 @@ var stones := 0 # in the minecart at the mountain
 var open := false
 var faster := 0.0 # both from skills.gd
 var hearts := {} # from board.gd: these work faster
-var hurry := 1.0 # from town.gd: so does everyone after a meal
 var double_chance := 0.0
 var earned := [] # what there is experience for, see skills.gd
 var dice := RandomNumberGenerator.new()
@@ -88,7 +87,7 @@ func time() -> float:
 func step(delta: float) -> String:
 	var words := ""
 	for h in hands:
-		h.time += delta * BOARD.pace(hearts, h.dex, hurry)
+		h.time += delta * BOARD.pace(hearts, h.dex)
 		if h.time < time():
 			continue
 		h.time = 0.0

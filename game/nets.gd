@@ -12,7 +12,7 @@ const REACH := 50.0
 const IN_WATER := 27.0 # from the edge of the water
 const ROOM := 40.0 # between two nets
 const NEAR := 90.0 # so far from the water's edge, what you place still jumps to it
-const FINDS := [["stone", 0.65, 5], ["stick", 0.2, 3], ["log", 0.1, 1], ["oran_seed", 0.05, 1]] # what, how often, at most
+const FINDS := [["stone", 0.7, 5], ["stick", 0.2, 3], ["log", 0.1, 1]] # what, how often, at most. No seeds (owner, 0.22.0)
 
 var all: Array[Dictionary] = [] # {at, look, used: how often it gathered, time, holds: {item: amount}}
 var earned := [] # what there is experience for, see skills.gd

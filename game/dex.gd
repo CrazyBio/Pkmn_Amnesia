@@ -25,6 +25,13 @@ const HINTS := {
 	"river_egg": "It hatches from a River Egg. Search by the river to find one.",
 }
 
+## Where wild ones come by themselves, and then what you can put in a bowl (owner, 0.22.0: a tab for the habitats).
+const HABITATS := {
+	"bug": ["Berry trees", "lum"], "normal": ["Crop fields", "wheat"], "bee": ["Flower beds", "flower"], "rock": ["The mountain", "stone"],
+	"oran": ["Oran Berries", "oran"], "cheri": ["Cheri Berries", "cheri"], "lum": ["Lum Berries", "lum"], "wheat": ["Wheat", "wheat"], "stew": ["Forest Stew", "stew"],
+}
+const FITS := {"bug": "while berry trees grow", "normal": "while crops grow", "bee": "for each flower bed, ten at most", "rock": "once the cave is open"}
+
 static var _all: Array = []
 static var _family := {} # those that something evolves into: see family() in forms.gd
 
@@ -36,6 +43,31 @@ static func all() -> Array:
 		_all = LURE.NAMES.keys().filter(func(dex: int) -> bool: return dex <= LURE.LAST) + _family.keys()
 		_all.sort()
 	return _all
+
+
+static func who_comes(habitat: String) -> Array:
+	return WILD.KINDS[habitat] if WILD.KINDS.has(habitat) else LURE.COMERS[habitat]
+
+
+## The chance that someone comes, each time the clock goes round: [what the list shows, what it is right now, what it
+## says below]. `wilds` are the four of main.gd.
+static func chances(habitat: String, wilds: Array, farm: RefCounted, camp: RefCounted, cave: bool, owned: Array) -> Array:
+	var left := who_comes(habitat).filter(func(dex: int) -> bool: return dex not in owned).size()
+	if not WILD.KINDS.has(habitat):
+		var best := LURE.spawn_chance(5)
+		return ["%s to %s" % [_percent(LURE.SPAWN_CHANCE), _percent(best)], best, "In a bowl, one to five of them. It counts every %d seconds. %s" % [LURE.CHECK_EVERY, _each(best, left, "With five: ")]]
+	var wild: WILD = wilds.filter(func(one: WILD) -> bool: return one.kind == habitat)[0]
+	var now: float = wild.chance(farm, camp, cave)
+	var sweet: float = camp.lured(wild.places(farm, cave)) if now > 0 else 0.0
+	return [_percent(now), now, "Every %d seconds: %s %s.%s %s" % [WILD.EVERY, _percent(WILD.PER_FLOWER if habitat == "bee" else WILD.CHANCE), FITS[habitat], " Honey adds %s." % _percent(sweet) if sweet > 0 else "", _each(now, left, "Now ") if now > 0 else "Nobody comes now."]]
+
+
+static func _each(chance: float, left: int, before: String) -> String:
+	return "You have everyone." if left == 0 else "%s%s for each of the %d you still miss." % [before, _percent(chance / left), left] if left > 1 else "%s%s for the one you still miss." % [before, _percent(chance)]
+
+
+static func _percent(k: float) -> String:
+	return ("%.1f" % (k * 100)).trim_suffix(".0") + "%"
 
 
 ## How one comes to you, a key of HINTS.

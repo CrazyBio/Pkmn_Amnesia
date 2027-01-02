@@ -34,7 +34,7 @@ func _init() -> void:
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	DirAccess.make_dir_recursive_absolute(args[0])
-	var all: Array = VIEW.keys() + ROADS + ["ring_dirt", "ring_wood", "ring_stone", "ditch", "mountain", "trees"] + CROPS
+	var all: Array = VIEW.keys() + ROADS + ["ring_dirt", "ring_wood", "ring_stone", "ditch", "fence", "mountain", "trees"] + CROPS
 	for id: String in args.slice(1) if args.size() > 1 else all:
 		var many := _many(id)
 		var cell := Vector2(1440, 250) if id == "mountain" else CELL
@@ -69,12 +69,27 @@ func _many(id: String) -> int:
 		return 6
 	if id == "mouths":
 		return 1
+	if id == "fence":
+		return 3
 	return LAYOUT.looks(id)
 
 
 func _draw(c: PEN, id: String, which: int) -> void:
 	if id in ROADS or id == "ditch":
 		_road(c, id)
+	elif id == "fence": # away from you, and then to the right
+		_from(c, 2.6, 30)
+		var line := [Vector2(-56, -40), Vector2(-60, -18), Vector2(-56, 4), Vector2(-32, 8), Vector2(-8, 6), Vector2(16, 2), Vector2(40, 6)]
+		for i in line.size() - 1:
+			var foot := Vector2(line[i].lerp(line[i + 1], 0.5))
+			c.save()
+			c.translate(foot.x, foot.y)
+			DESIGNS.fence(c, line[i] - foot, line[i + 1] - foot, which, i, i == line.size() - 2)
+			c.restore()
+		c.translate(70, 12)
+		c.ellipse(2, 0, 12, 4.5, Color(0.01, 0.04, 0.04, 0.45))
+		c.scale(0.95, 0.95)
+		TRAINER.draw(c, TRAINER.View.FRONT, Vector2.DOWN, 0.0, 0.0, 1.0)
 	elif id == "mountain":
 		c.scale(1.44, 1.44)
 		c.translate(-600, 0)

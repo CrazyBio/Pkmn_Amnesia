@@ -292,11 +292,62 @@ static func goes_on(a: PackedVector2Array, b: PackedVector2Array) -> bool:
 
 ## Every channel at once, so that the water of one runs into the next: a trough of planks.
 static func channel(c: PEN, lines: Array) -> void:
-	for layer: Array in [[12.0, INK], [9.8, Color("a5805a")], [6.2, Color("2f6f86")], [1.8, Color("86c6d6")]]:
+	for layer: Array in [[24.0, INK], [21.6, Color("a5805a")], [16.2, Color("245a70")], [13.0, Color("2f6f86")], [6.0, Color("3d86a0")], [1.8, Color("86c6d6")]]:
 		for line: PackedVector2Array in lines:
 			c.line(Array(line), layer[0], layer[1])
 	for line: PackedVector2Array in lines:
 		for at: Array in along(line, 19.0):
 			for side: float in [-1.0, 1.0]:
-				var p: Vector2 = at[0] + at[1].orthogonal() * side * 4.3
-				c.line([p - at[1].orthogonal() * 1.2, p + at[1].orthogonal() * 1.2], 2.2, Color("5f452d"))
+				var p: Vector2 = at[0] + at[1].orthogonal() * side * 9.4
+				c.line([p - at[1].orthogonal() * 1.5, p + at[1].orthogonal() * 1.5], 2.6, Color("5f452d"))
+		for at: Array in along(line, 31.0): # ripples
+			for side: float in [-1.0, 1.0]:
+				var p: Vector2 = at[0] + at[1].orthogonal() * side * 4.6 + at[1] * (6 + side * 7)
+				c.line([p, p + at[1] * 9], 1.1, Color("6fb3c6"))
+
+
+## One piece of a fence of twigs, from a to b, with its foot at 0, 0 between them (owner, 0.22.0: three models). `last`
+## also gets the post at its end.
+static func fence(c: PEN, a: Vector2, b: Vector2, look: int, seed_of: int, last := false) -> void:
+	var r := RAND.new(seed_of * 13 + 5)
+	var bark := [Color("8a6a48"), Color("7a5c3e"), Color("9a7852"), Color("6b4f35")]
+	var twig := func(from: Vector2, to: Vector2, wide: float, tone: int) -> void:
+		c.line([from, to], wide + 1.8, INK)
+		c.line([from, to], wide, bark[tone % 4])
+		c.line([from + Vector2(-wide * 0.2, -wide * 0.2), to + Vector2(-wide * 0.2, -wide * 0.2)], wide * 0.3, Color("c2a07a", 0.7))
+	var flat := absf(b.x - a.x) / maxf(a.distance_to(b), 0.1) # 1 seen from the front, 0 from the side
+	c.ellipse((a.x + b.x) / 2 + 2, (a.y + b.y) / 2 + 1, absf(b.x - a.x) / 2 + 5, absf(b.y - a.y) / 2 + 3, SHADE)
+	if b.y < a.y: # what is further off goes first
+		var swap := a
+		a = b
+		b = swap
+	match look:
+		0: # woven: stakes with twigs bent round them
+			for k in 4:
+				var p := a.lerp(b, (k + 0.5) / 4)
+				twig.call(p + Vector2(0, 2), p + Vector2((r.next() - 0.5) * 2, -23 - r.next() * 4), 2.6, k)
+			for row in 6:
+				var y := -2.5 - row * 3.3
+				var bow := 1.3 if row % 2 else -1.3
+				c.line([a + Vector2(0, y), a.lerp(b, 0.25) + Vector2(0, y + bow), a.lerp(b, 0.5) + Vector2(0, y), a.lerp(b, 0.75) + Vector2(0, y - bow), b + Vector2(0, y)], 3.6, INK)
+				c.line([a + Vector2(0, y), a.lerp(b, 0.25) + Vector2(0, y + bow), a.lerp(b, 0.5) + Vector2(0, y), a.lerp(b, 0.75) + Vector2(0, y - bow), b + Vector2(0, y)], 2.4, bark[(row + seed_of) % 4])
+		1: # posts with crossed branches and a rail, tied with string
+			twig.call(a + Vector2(0, -3), b + Vector2(0, -18), 2.4, 1)
+			twig.call(a + Vector2(0, -18), b + Vector2(0, -3), 2.4, 2)
+			twig.call(a + Vector2(0, -21), b + Vector2(0, -21), 2.8, 0)
+			for end: Vector2 in [a, b] if last else [a]:
+				twig.call(end + Vector2(0, 2), end + Vector2((r.next() - 0.5) * 2, -28), 3.8, 3)
+				c.line([end + Vector2(-2.6, -21), end + Vector2(2.6, -21)], 2.6, Color("e4dec9"))
+			var middle := a.lerp(b, 0.5)
+			c.ellipse(middle.x, middle.y - 10.5, 2.2, 1.9, Color("e4dec9"))
+		_: # sharpened sticks, close together
+			var many := 5 if flat > 0.5 else 4
+			for k in many:
+				var p := a.lerp(b, (k + 0.5) / many)
+				var high := 24 + r.next() * 5
+				var lean := (r.next() - 0.5) * 1.6
+				c.poly([p + Vector2(-2.7, 2), p + Vector2(-2.7 + lean, -high + 5), p + Vector2(lean, -high - 1), p + Vector2(2.7 + lean, -high + 5), p + Vector2(2.7, 2)], INK)
+				c.poly([p + Vector2(-1.8, 1.2), p + Vector2(-1.8 + lean, -high + 5), p + Vector2(1.8 + lean, -high + 5), p + Vector2(1.8, 1.2)], bark[(k + seed_of) % 4])
+				c.poly([p + Vector2(-1.8 + lean, -high + 5), p + Vector2(lean, -high + 0.6), p + Vector2(1.8 + lean, -high + 5)], Color("d9bd92"))
+			for y: float in [-7.0, -17.0]:
+				twig.call(a + Vector2(0, y), b + Vector2(0, y + (r.next() - 0.5) * 2), 1.8, 2)

@@ -1,13 +1,11 @@
 extends RefCounted
 ## What you build for everyone: the notice board and the cooking pot, and what you make of the campfire and the pot
-## later. Also the cooking station, where a fire Pokémon cooks by itself, and what a meal does for the ones at work.
-## No drawing.
+## later. Also the cooking station, where a fire Pokémon cooks by itself. No drawing.
 
 const FORMS := preload("res://game/forms.gd")
 const KINDLE := preload("res://game/kindle.gd")
 const CAMP := preload("res://game/camp.gd")
 const FARM := preload("res://game/farm.gd")
-const SKY := preload("res://game/sky.gd")
 const LURE := preload("res://game/lure.gd")
 const BOARD := preload("res://game/board.gd")
 const LOOM := preload("res://game/loom.gd")
@@ -48,15 +46,12 @@ const WORKS := {
 	"station": {"name": "Cooking station", "cost": {"stone": 30, "plank": 12},
 		"text": "For your pot. Cooks twice as fast, with a chest and a fire Pokémon to help.", "stands": "A cooking station. Send a fire Pokémon there and fill its chest."},
 }
-const BREAD_TIME := 24 * SKY.HOUR # seconds that one loaf lasts
-const HURRY := 1.5 # how fast they work on it
 const COOK_TIME := CAMP.TIMES["cook"] / 2 # seconds for one meal at the station: half of what the pot takes (owner, 0.17.0)
 const MOST_MEALS := 50 # in one go
-const PANTRY := CAMP.BERRIES + ["wheat", "stew", "bread", "ration"] # what goes in the station's chest
+const PANTRY := CAMP.BERRIES + ["wheat", "stew", "ration"] # what goes in the station's chest
 
 var built: Array = []
 var works: Array = []
-var bread_left := 0.0
 var pantry := {} # the chest in the station
 var cook := 0 # the fire Pokémon at the station, or 0
 var recipe := "stew"
@@ -71,7 +66,6 @@ func load_from(save: Dictionary) -> void:
 	works = t.get("works", []).filter(func(id: String) -> bool: return WORKS.has(id))
 	if "ring" in works and "deck" not in works: # from before there was one of wood
 		works.append("deck")
-	bread_left = clampf(float(t.get("bread", 0)), 0, BREAD_TIME)
 	pantry = {}
 	for id: String in t.get("pantry", {}):
 		if id in PANTRY and int(t.pantry[id]) > 0:
@@ -94,7 +88,7 @@ func _tell_ring() -> void:
 
 
 func store_in(save: Dictionary) -> void:
-	save.town = {"built": built.duplicate(), "works": works.duplicate(), "bread": snappedf(bread_left, 0.1), "pantry": pantry.duplicate(), "went": went, "wins": wins, "cave": cave, "cleared": cleared.duplicate(), "beat": beat.duplicate(),
+	save.town = {"built": built.duplicate(), "works": works.duplicate(), "pantry": pantry.duplicate(), "went": went, "wins": wins, "cave": cave, "cleared": cleared.duplicate(), "beat": beat.duplicate(),
 		"cook": cook, "recipe": recipe, "amount": amount, "left": left, "cook_time": snappedf(cook_time, 0.1)}
 
 
@@ -249,7 +243,7 @@ func cook_on(delta: float, hearts: Dictionary) -> String:
 	if enough_for(recipe) < 1:
 		left = 0
 		return "%s stops cooking. The chest at the station is empty." % FORMS.name_of(cook)
-	cook_time += delta * BOARD.pace(hearts, cook, hurry())
+	cook_time += delta * BOARD.pace(hearts, cook)
 	if cook_time < COOK_TIME:
 		return ""
 	cook_time = 0.0
@@ -258,30 +252,3 @@ func cook_on(delta: float, hearts: Dictionary) -> String:
 	_put(recipe, CAMP.MEALS[recipe].makes)
 	left -= 1
 	return "%s is done: %s. It is in the chest at the station." % [FORMS.name_of(cook), BOARD.counted(recipe, amount)] if left == 0 else ""
-
-
-# --- Bread ---
-
-## Shares a loaf with everyone at work.
-func share_bread(camp: CAMP) -> Array:
-	if bread_left > 0:
-		return [false, "They still have bread, for %d more hours." % hours_left()]
-	camp.add("bread", -1)
-	bread_left = BREAD_TIME
-	return [true, "Everyone at work is half as fast again, for a whole day."]
-
-
-func hours_left() -> int:
-	return ceili(bread_left / SKY.HOUR)
-
-
-func hurry() -> float:
-	return HURRY if bread_left > 0 else 1.0
-
-
-## Returns true at the moment the bread is finished.
-func step(delta: float) -> bool:
-	if bread_left <= 0:
-		return false
-	bread_left = maxf(bread_left - delta, 0)
-	return bread_left == 0

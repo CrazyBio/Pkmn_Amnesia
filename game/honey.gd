@@ -1,6 +1,6 @@
 extends RefCounted
 ## Combee's shop, The Honey Pot (owner, 0.21.0: a store for Combee to get honey; the name, the look and what honey is for
-## are ours). Combee fills a hive with honey by itself, faster with flower beds. You take it there and drip it on a full
+## are ours). Combee fills a hive with honey by itself, faster with flower beds. You take it there and put it in a
 ## bowl (camp.gd), or trade it for a treat that gives one of your Pokémon a heart. No drawing.
 
 const FORMS := preload("res://game/forms.gd")
@@ -14,7 +14,8 @@ const PER_FLOWER := 0.1 # this much faster for each flower bed
 const FLOWERS := 10 # that count
 const QUEEN := 2.0 # times as fast, and room for twice as much, once Combee has evolved
 const ROOM := 12 # honey in the hive
-const TREAT := 3 # honey for the first heart, and this much more for each next one
+const TREAT := 5 # honey for the first heart, and this much more for each next one (owner, 0.22.0)
+const MOST_HEARTS := 3 # that treats can give; the others come from the notice board (owner, 0.22.0)
 const REACH := 56.0
 
 var honey := 0 # in the hive
@@ -70,6 +71,8 @@ func treat(dex: int, hearts: Dictionary, camp: CAMP) -> Array:
 	var name := FORMS.name_of(dex)
 	if has >= BOARD.HEARTS:
 		return [false, "%s has every heart there is." % name]
+	if has >= MOST_HEARTS:
+		return [false, "Treats give %d hearts at most. %s earns more at the notice board." % [MOST_HEARTS, name]]
 	if camp.count("honey") < price(has):
 		return [false, "This treat takes %d honey. You have %d." % [price(has), camp.count("honey")]]
 	camp.add("honey", -price(has))

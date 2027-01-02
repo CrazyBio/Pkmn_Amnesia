@@ -15,6 +15,8 @@ const PATHS := preload("res://game/paths.gd")
 const FIG := preload("res://game/figures.gd")
 const PLAN := Color(1, 0.75, 0.45, 0.6)
 const WATER_PLAN := Color(0.55, 0.85, 0.95, 0.7)
+const FENCE_PLAN := Color(0.93, 0.85, 0.66, 0.8)
+const PIECE := 24.0 # units of fence that are sorted as one thing
 
 var world: Node2D # kindle_view.gd
 var farm: FARM
@@ -29,6 +31,7 @@ var _soil: Node2D
 var _plants: Array[Node2D] = []
 var _flowers: Array[Node2D] = []
 var _nets: Array[Node2D] = []
+var _fences := {} # [line, design] -> what stands there, and its shadows
 var _hands: Array[Dictionary] = []
 var _version := -1
 var _drawn := {} # node -> what it looked like when it was last drawn
@@ -67,6 +70,7 @@ func step(delta: float) -> void:
 func _refresh() -> void:
 	_lay_dirt()
 	_cover_roads()
+	_stand_fences()
 	_look(_channels, _shown_ditches().hash())
 	var beds := range(farm.plots.size()).filter(func(i: int) -> bool: return farm.plots[i].kind == "bed")
 	_look(_soil, beds.map(func(i: int) -> Array: return [farm.plots[i].at, farm.plots[i].wet or farm.irrigated(i)]))
@@ -74,7 +78,7 @@ func _refresh() -> void:
 		_plants[i].visible = i < farm.plots.size()
 		if _plants[i].visible:
 			_plants[i].position = farm.plots[i].at
-			_look(_plants[i], [farm.plots[i].kind, farm.plots[i].what, farm.plots[i].stage, farm.thirsty(i)])
+			_look(_plants[i], [farm.plots[i].kind, farm.plots[i].what, farm.plots[i].stage, farm.thirsty(i), farm.plots[i].trap])
 	var fruit := []
 	for i in farm.plots.size():
 		if farm.is_tree(i) and farm.plots[i].what != "":
@@ -110,6 +114,45 @@ func _look(node: Node2D, like: Variant) -> void:
 	if not _drawn.has(node) or _drawn[node] != like:
 		_drawn[node] = like
 		node.queue_redraw()
+
+
+## The fences there are, and the ones you are drawing. Only a new one, or one with a new design, is made.
+func _stand_fences() -> void:
+	var wanted := {}
+	for i in farm.fences.size():
+		wanted[[farm.fences[i].line, world.game.look_of("fence:%d" % i)]] = true
+	if world.game.tool == "fence" and world.game.preview != "":
+		for line: PackedVector2Array in farm.plans.fence:
+			wanted[[line, int(world.game.preview)]] = true
+	for key: Array in _fences.keys():
+		if not wanted.has(key):
+			for node: Node in _fences[key]:
+				node.queue_free()
+			_fences.erase(key)
+	for key: Array in wanted:
+		if not _fences.has(key):
+			_fences[key] = _stand(key[0], key[1])
+
+
+func _stand(line: PackedVector2Array, look: int) -> Array:
+	var ends := DESIGNS.along(line, PIECE).map(func(one: Array) -> Vector2: return one[0])
+	if ends.size() > 1 and ends[-1].distance_to(line[-1]) < PIECE / 2: # no little stump at the end
+		ends[-1] = line[-1]
+	else:
+		ends.append(line[-1])
+	var out := []
+	for i in ends.size() - 1:
+		var foot: Vector2 = (ends[i] + ends[i + 1]) / 2
+		var pen := PEN.new()
+		DESIGNS.fence(pen, ends[i] - foot, ends[i + 1] - foot, look, i, i == ends.size() - 2)
+		var node := MeshInstance2D.new()
+		node.mesh = pen.mesh()
+		node.position = foot
+		world._sorted.add_child(node)
+		var cast: MeshInstance2D = world._shadows._still(node.mesh)
+		cast.position = foot
+		out.append_array([node, cast])
+	return out
 
 
 # --- On the ground ---
@@ -246,12 +289,11 @@ func _plant(c: PEN, i: int) -> void:
 	var tree := farm.is_tree(i)
 	if tree and p.stage < 2: # once it is big, its roots have filled the hole
 		DESIGNS.stamp(c, "hole")
-	if p.what == "":
-		return
-	if tree:
-		GREENS.stamp(c, p.what, mini(p.stage, 3), true)
-	else:
-		GREENS.stamp(c, p.what, mini(p.stage, 2), false)
+	if p.what != "":
+		GREENS.stamp(c, p.what, mini(p.stage, 3 if tree else 2), tree)
+	if p.trap: # at the corner of the field
+		c.ellipse(21, 16, 11, 4, Color(0.01, 0.04, 0.04, 0.45))
+		ART.stamp(c, "trap", 20, 5)
 	if farm.thirsty(i):
 		_drop(c, -30 if not tree else -34 - p.stage * 14.0)
 
@@ -280,7 +322,7 @@ func plan_line(c: PEN, line: PackedVector2Array, kind: String) -> void:
 		var a: Vector2 = world.to_screen(line[i])
 		if a.x < -30 or a.x > 670 or a.y < -30 or a.y > 390:
 			continue
-		c.line([a, a.lerp(world.to_screen(line[i + 1]), 0.55)], 3, PLAN if kind == "road" else WATER_PLAN)
+		c.line([a, a.lerp(world.to_screen(line[i + 1]), 0.55)], 3, {"road": PLAN, "ditch": WATER_PLAN, "fence": FENCE_PLAN}[kind])
 
 
 ## Flames running down the new roads while a Pokémon burns the grass away.

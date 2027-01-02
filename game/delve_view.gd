@@ -8,6 +8,7 @@ const WALKER := preload("res://game/walker.gd")
 const DUNGEON := preload("res://game/dungeon.gd")
 const GROWTH := preload("res://game/growth.gd")
 const MOVES := preload("res://game/moves.gd")
+const KEYS := preload("res://game/keys.gd")
 const MENU := preload("res://game/menu.gd")
 const CAVE_ART := preload("res://game/cave_art.gd")
 const TYPES := preload("res://game/camp_view.gd").TYPES
@@ -53,22 +54,22 @@ func buttons() -> Array:
 	var out := []
 	for i in MOVES.SLOTS:
 		var move: String = d.keys[i]
-		var one := {"key": MOVES.BUTTONS[i], "label": "", "call": game.strike.bind(i), "on": false}
+		var one := {"key": KEYS.label(KEYS.ATTACKS[i]), "label": "", "call": game.strike.bind(i), "on": false}
 		if move != "":
 			one.merge({"label": MOVES.name_of(move), "on": d.rests[i] <= 0, "type": DUNGEON.FACTS.MOVES[move][1], "rest": d.rests[i] / d.rests_for(i)}, true)
 		out.append(one)
 	if d.resting:
 		var home := {"label": "Go home", "call": game.delve_down, "on": d.can_choose(), "way": true}
 		for i in 4:
-			out[i] = {"key": MOVES.BUTTONS[i], "label": "", "call": func() -> void: pass, "on": false}
+			out[i] = {"key": KEYS.label(KEYS.ATTACKS[i]), "label": "", "call": func() -> void: pass, "on": false}
 		if d.all_done():
 			out[0].merge(home, true)
 		else:
 			out[0].merge({"label": "Go on", "call": game.delve_on, "on": d.can_choose(), "way": true}, true)
 			out[1].merge(home, true)
 	out.append_array([
-		{"key": "R1", "label": "Heal", "call": game.feast, "on": hurt, "item": "ration"},
-		{"key": "Select", "label": "Sure?" if game.leaving() and not d.resting else "Home", "call": game.delve_home, "on": true},
+		{"key": KEYS.label("next_tab"), "label": "Heal", "call": game.feast, "on": hurt, "item": "ration"},
+		{"key": KEYS.label("party"), "label": "Sure?" if game.leaving() and not d.resting else "Home", "call": game.delve_home, "on": true},
 	])
 	out[4].amount = d.stock("ration", game.camp)
 	out[4].on = out[4].on and out[4].amount > 0

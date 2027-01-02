@@ -1,5 +1,5 @@
 extends RefCounted
-## Your own house, where you want it: first a tent of twigs, then wood, then stone. With the first one your bag makes
+## Your own house, where you want it: first a straw tent, then wood, then stone. With the first one your bag makes
 ## way for a crafting table and a chest in front of it. No drawing.
 
 const KINDLE := preload("res://game/kindle.gd")
@@ -7,9 +7,9 @@ const CAMP := preload("res://game/camp.gd")
 const FARM := preload("res://game/farm.gd")
 
 const STAGES := [
-	{"name": "Tent of twigs", "cost": {"stick": 40}},
-	{"name": "Wooden house", "cost": {"plank": 60}},
-	{"name": "Stone house", "cost": {"stone": 500}},
+	{"name": "Straw tent", "cost": {"stick": 40}, "sleep": 2}, # hours you can sleep in it (owner, 0.22.0)
+	{"name": "Wooden house", "cost": {"plank": 60}, "sleep": 4},
+	{"name": "Stone house", "cost": {"stone": 500}, "sleep": 6},
 ]
 const REACH := 110.0 # how near you have to be to make it better
 
@@ -31,6 +31,11 @@ static func door() -> Vector2:
 
 func store_in(save: Dictionary) -> void:
 	save.home = {"stage": stage, "chest": chest.duplicate()}
+
+
+## How many hours you sleep here.
+func sleep() -> int:
+	return STAGES[maxi(stage, 1) - 1].sleep
 
 
 func finished() -> bool:
@@ -76,7 +81,7 @@ func actions(player: Vector2, _camp: CAMP) -> Array:
 	if stage == 0:
 		return []
 	if player.distance_to(door()) < 32:
-		return [{"id": "sleep", "label": "Sleep"}]
+		return [{"id": "sleep", "label": "Sleep %d hours" % sleep()}]
 	if player.distance_to(KINDLE.spot("chest")) < 38:
 		return [{"id": "chest", "label": "Open the chest"}]
 	return []

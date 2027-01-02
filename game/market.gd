@@ -13,8 +13,8 @@ const UPGRADES := {
 	"up_hp": {"name": "HP", "per": 1.0, "flat": true, "text": "+%d HP."},
 	"up_damage": {"name": "Damage", "per": 0.01, "text": "+%d%% damage."},
 	"up_defense": {"name": "Defense", "per": 0.01, "text": "+%d%% defense."},
-	"up_speed": {"name": "Speed", "per": 0.01, "text": "+%d%% speed, to walk and to attack."},
-	"up_rest": {"name": "Countdown", "per": 0.05, "most": 5, "text": "Button attacks are ready %d%% sooner."}, # owner, 0.21.0
+	"up_speed": {"name": "Speed", "per": 0.01, "text": "+%d%% speed, to walk and for your attacks."},
+	"up_rest": {"name": "Countdown", "per": 0.05, "most": 5, "text": "Your attacks are ready %d%% sooner."}, # owner, 0.21.0
 	"up_regen": {"name": "HP regen", "per": 1.0, "flat": true, "text": "+%d HP every 10 seconds."},
 	"up_exp": {"name": "Experience", "per": 0.01, "text": "+%d%% experience earned."},
 	"up_coins": {"name": "Coins", "per": 0.01, "text": "+%d%% PokéCoins earned."},

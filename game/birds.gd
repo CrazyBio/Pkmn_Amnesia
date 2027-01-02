@@ -1,5 +1,6 @@
 extends RefCounted
-## The birdhouse, and the birds in your party that fly out from it to look for sticks and seeds. No drawing.
+## The birdhouse, and the two birds you send there (owner, 0.22.0), which fly out to look for sticks and seeds. They
+## leave your party while they live there. No drawing.
 
 const FORMS := preload("res://game/forms.gd")
 const KINDLE := preload("res://game/kindle.gd")
@@ -12,6 +13,8 @@ const COST := {"plank": 8, "stick": 4}
 const PERCHES := [Vector2(-22, 8), Vector2(24, 10), Vector2(-8, 20), Vector2(12, 24), Vector2(-34, 22), Vector2(34, 26)]
 const REST := 15.0 # seconds at the birdhouse between two flights
 const SEARCH := 30.0 # seconds out of sight
+const ROOM := 2 # birds
+const REACH := 46.0
 const FAR := 430.0 # how far off the forest is where they look
 const SPEED := 150.0
 const HEIGHT := 46.0
@@ -22,8 +25,8 @@ const SEEDS := ["oran_seed", "cheri_seed", "lum_seed", "wheat_seed", "flower"]
 enum Phase { RESTING, LEAVING, AWAY, RETURNING }
 
 var hearts := {} # from board.gd: these are faster
-var hurry := 1.0 # from town.gd: so is everyone after a meal
 var built := false
+var hands: Array = [] # the birds that live there, by number
 var flock: Array[Dictionary] = [] # {dex, phase, time, at, heading, height, goal}
 var earned := [] # what there is experience for, see skills.gd
 var dice := RandomNumberGenerator.new()
@@ -47,24 +50,56 @@ func build(camp: CAMP) -> void:
 	built = true
 
 
+func load_from(save: Dictionary) -> void:
+	built = save.birdhouse
+	hands = save.birds.map(func(dex: float) -> int: return int(dex)).slice(0, ROOM)
+
+
+func store_in(save: Dictionary) -> void:
+	save.birdhouse = built
+	save.birds = hands.duplicate()
+
+
+static func eligible(party: Array) -> Array:
+	return party.filter(is_bird)
+
+
+## Sends a bird from the party to the birdhouse, or back. `which` counts the ones that live there first.
+func assign(which: int, party: Array) -> Array:
+	if which < hands.size():
+		var back: int = hands.pop_at(which)
+		party.append(back)
+		return [true, FORMS.name_of(back) + " is back in your party."]
+	if hands.size() >= ROOM:
+		return [false, "There is room for %d birds in the birdhouse." % ROOM]
+	var dex: int = eligible(party)[which - hands.size()]
+	party.erase(dex)
+	hands.append(dex)
+	return [true, FORMS.name_of(dex) + " looks for sticks and seeds now."]
+
+
+func actions(player: Vector2) -> Array:
+	return [{"id": "birdhouse", "label": "Birdhouse"}] if built and player.distance_to(house()) < REACH else []
+
+
 static func is_bird(dex: int) -> bool:
 	return dex in LURE.BIRDS
 
 
-## One moment for every bird in the party. Returns what to tell the player, if anything.
-func step(delta: float, party: Array, camp: CAMP) -> String:
+## One moment for the birds that live there. Returns what to tell the player, if anything.
+func step(delta: float, camp: CAMP) -> String:
 	if not built:
 		return ""
-	flock = flock.filter(func(b: Dictionary) -> bool: return b.dex in party)
-	for dex: int in party:
-		if is_bird(dex) and not flock.any(func(b: Dictionary) -> bool: return b.dex == dex):
+	flock = flock.filter(func(b: Dictionary) -> bool: return b.dex in hands)
+	for dex: int in hands:
+		if not flock.any(func(b: Dictionary) -> bool: return b.dex == dex):
 			# Not all at once: each new one waits a little longer.
 			flock.append({"dex": dex, "phase": Phase.RESTING, "time": -4.0 * flock.size(), "at": house() + PERCHES[flock.size() % PERCHES.size()], "heading": Vector2.DOWN, "height": 0.0, "goal": Vector2.ZERO})
 	var words := ""
 	for i in flock.size():
 		var b := flock[i]
 		var perch: Vector2 = house() + PERCHES[i % PERCHES.size()]
-		b.time += delta * (BOARD.pace(hearts, b.dex, hurry) if b.phase in [Phase.RESTING, Phase.AWAY] else 1.0)
+		b.time += delta * (BOARD.pace(hearts, b.dex) if b.phase in [Phase.RESTING, Phase.AWAY] else 1.0)
 		match b.phase:
 			Phase.RESTING:
 				b.heading = Vector2.DOWN

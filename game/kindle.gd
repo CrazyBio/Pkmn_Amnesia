@@ -70,6 +70,7 @@ static var surface := {} # road -> "wood" or "stone"; the others are dirt
 static var ring := "dirt" # the circle round the fire: "dirt", "wood" or "stone", set by town.gd
 static var _bounds := {}
 static var blocks: Array = [] # [place, radius] of berry trees and torches
+static var walls: Array = [] # the fences: [line, the box round it]
 static var _felled := {}
 
 static var _all: Array[Dictionary] = [] # every tree there ever was
@@ -119,7 +120,7 @@ func walk(stick: Vector2, delta: float) -> void:
 	var pace := move.length()
 	heading = move.normalized()
 	var to := keep_off(at + move)
-	at = inside(_past(at, move, to) if stick != Vector2.ZERO else to)
+	at = _fenced(at, inside(_past(at, move, to) if stick != Vector2.ZERO else to))
 	var went := at.distance_to(before)
 	if goal != null and _pace > top / 2 and went < pace * 0.12:
 		goal = null # something is in the way
@@ -143,6 +144,59 @@ static func _past(from: Vector2, move: Vector2, to: Vector2) -> Vector2:
 		return to
 	var further := keep_off(to + along * signf(slant) * left)
 	return further if (further - from).dot(move) > 0 else to
+
+
+# --- Fences ---
+
+const WALL := 9.0 # you come no nearer to the middle of a fence
+
+
+static func set_walls(lines: Array) -> void:
+	walls = lines.map(func(line: PackedVector2Array) -> Array:
+		var box := Rect2(line[0], Vector2.ZERO)
+		for p in line:
+			box = box.expand(p)
+		return [line, box.grow(WALL + 12)])
+
+
+## One step from `from` to `to`, sliding along a fence and never through it.
+static func _fenced(from: Vector2, to: Vector2) -> Vector2:
+	var near := walls.filter(func(wall: Array) -> bool: return wall[1].has_point(to) or wall[1].has_point(from))
+	if near.is_empty() or from == to:
+		return to
+	var at := to
+	for turn in 2:
+		for wall: Array in near:
+			var line: PackedVector2Array = wall[0]
+			for i in line.size() - 1:
+				var side := from - Geometry2D.get_closest_point_to_segment(from, line[i], line[i + 1])
+				var foot := Geometry2D.get_closest_point_to_segment(at, line[i], line[i + 1])
+				if at.distance_to(foot) >= WALL and not _crosses(from, at, line[i], line[i + 1]):
+					continue
+				if side.length() < 0.01: # right on it: either side will do
+					side = (line[i + 1] - line[i]).orthogonal()
+				var out := at - foot
+				# Round the end of a fence you slide off it; along it you stay on your own side.
+				at = foot + (out.normalized() if out.dot(side) > 0 and out.length() > 0.01 else side.normalized()) * WALL
+	for wall: Array in near:
+		var line: PackedVector2Array = wall[0]
+		for i in line.size() - 1:
+			if _crosses(from, at, line[i], line[i + 1]):
+				return from
+	return inside(at)
+
+
+static func _crosses(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> bool:
+	return Geometry2D.segment_intersects_segment(a, b, c, d) != null
+
+
+## How high someone who may cross a fence jumps here: the ones at work, and who is on the way to a bowl.
+static func hop(p: Vector2) -> float:
+	var best := INF
+	for wall: Array in walls:
+		if wall[1].has_point(p):
+			best = minf(best, gap_to_line(wall[0], p))
+	return 22.0 * (1 - pow(best / 16, 2)) if best < WALL - 1 else 0.0
 
 
 # --- The lie of the land ---
@@ -326,7 +380,7 @@ static func toward(from: Vector2, to: Vector2, reach: float) -> Vector2:
 	var clear := keep_off(want)
 	if clear != want:
 		clear = keep_off(clear + way.orthogonal().normalized() * reach)
-	return clear
+	return _fenced(from, clear)
 
 
 ## The trees that still stand.

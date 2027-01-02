@@ -16,7 +16,7 @@ const NAMES := {
 	"home": "your house", "house": "the farmhouse", "table": "the crafting table", "chest": "the chest", "crate": "the farm crate", "stones": "the minecart",
 	"bag": "the bag", "birdhouse": "the birdhouse", "board": "the notice board", "pot": "the cooking pot", "bowl": "a bowl", "bed": "a crop field",
 	"hole": "a berry plot", "flower": "a flower bed", "torch": "a torch", "market": "Meowth's Market", "nursery": "the nursery",
-	"loom": "Bug's Loom", "spinda": "Spinda's Moves", "shrine": "the shrine", "honey": "The Honey Pot", "net": "a fishing net", "road": "this road", "ring": "the circle round the fire", "mountain": "the mountain",
+	"loom": "Bug's Loom", "spinda": "Spinda's Moves", "shrine": "the shrine", "honey": "The Honey Pot", "net": "a fishing net", "road": "this road", "fence": "a fence", "ring": "the circle round the fire", "mountain": "the mountain",
 }
 ## What comes with a house the first time, and where it stands then. You can move it afterwards.
 const WITH := {
@@ -24,7 +24,7 @@ const WITH := {
 	"house": {"crate": Vector2(60, 38)},
 }
 ## How many designs the player can choose from, for what has more than one. See designs.gd.
-const LOOKS := {"cottage": 5, "stonehouse": 5, "house": 5, "bag": 2, "table": 3, "crate": 2, "birdhouse": 2, "flower": 2}
+const LOOKS := {"cottage": 5, "stonehouse": 5, "house": 5, "bag": 2, "table": 3, "crate": 2, "birdhouse": 2, "flower": 2, "fence": 3}
 const TREE_ROOM := 14.0 # between a trunk and the ground that something takes
 const TORCH_ROOM := 24.0 # between two torches
 
@@ -98,7 +98,7 @@ static func _no_net(key: String, at: Vector2, farm: RefCounted, moving: bool) ->
 		if (not moving or i != number(key)) and absf(farm.nets.all[i].at.y - at.y) < NETS.ROOM:
 			return "There is a net here already."
 	for line: PackedVector2Array in farm.ditches + farm.plans.ditch:
-		if KINDLE.gap_to_line(line, at - Vector2(NETS.IN_WATER, 0)) < 20:
+		if KINDLE.gap_to_line(line, at - Vector2(NETS.IN_WATER, 0)) < 26:
 			return "The channel is in the way."
 	return ""
 
@@ -114,8 +114,11 @@ static func _in_way(one: Rect2, farm: RefCounted) -> String:
 		if one.intersects(Rect2(b.at - Vector2(25, 13), Vector2(50, 24))):
 			return "A berry bush is in the way."
 	for line: PackedVector2Array in farm.ditches + farm.plans.ditch:
-		if _touches(one, line, 4):
+		if _touches(one, line, 10):
 			return "The channel is in the way."
+	for line: PackedVector2Array in farm.fences.map(func(f: Dictionary) -> PackedVector2Array: return f.line) + farm.plans.fence:
+		if _touches(one, line, 4):
+			return "A fence is in the way."
 	for t: Dictionary in KINDLE.trees_near(one.get_center()):
 		if one.grow(TREE_ROOM).has_point(t.at):
 			return "A tree is in the way. Cut it down first."
@@ -179,6 +182,8 @@ static func styled(p: Vector2, farm: RefCounted) -> String:
 	var key := under(p, farm)
 	if key != "":
 		return key
+	if farm.fence_at(p) >= 0:
+		return "fence:%d" % farm.fence_at(p)
 	if p.y < KINDLE.cliff(p.x):
 		return "mountain"
 	if KINDLE.in_ring(p):
@@ -189,11 +194,14 @@ static func styled(p: Vector2, farm: RefCounted) -> String:
 	return ""
 
 
-## What the remove tool would take away here: a field, a berry plot, a flower bed, "ditch:2" or "road:" and its name.
+## What the remove tool would take away here: a field, a berry plot, a flower bed, "fence:1", "ditch:2" or "road:" and its name.
 static func removable(p: Vector2, farm: RefCounted) -> String:
 	var key := under(p, farm)
+	var fence: int = farm.fence_at(p)
+	if fence >= 0:
+		return "fence:%d" % fence
 	var on: int = farm.ditch_at(p)
-	if on >= 0 and KINDLE.gap_to_line(farm.ditches[on], p) < 9: # right on the water, even close to a field
+	if on >= 0 and KINDLE.gap_to_line(farm.ditches[on], p) < 13: # right on the water, even close to a field
 		return "ditch:%d" % on
 	if kind(key) in ["bed", "hole", "flower"]:
 		return key

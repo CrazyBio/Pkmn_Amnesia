@@ -1,5 +1,5 @@
 extends RefCounted
-## Bug's Loom: a little ranch where your bug Pokémon live and spin. Each of them drops some string every minute, which
+## Bug's Loom: a little ranch where your bug Pokémon live and spin. Each of them drops some string every five minutes, which
 ## goes into a basket until you take it. No drawing.
 
 const FORMS := preload("res://game/forms.gd")
@@ -9,16 +9,15 @@ const FACTS := preload("res://game/facts.gd")
 const BOARD := preload("res://game/board.gd")
 const KINDLE := preload("res://game/kindle.gd")
 
-const TIME := 60.0
+const TIME := 300.0 # owner, 0.22.0; before that a minute, with four bugs
 const LEAST := 1
 const MOST := 5 # string from one of them, each time
-const ROOM := 4 # bugs
+const ROOM := 2 # bugs (owner, 0.22.0)
 const REACH := 62.0
 
 var hands: Array[Dictionary] = [] # {dex, time}
 var string := 0 # in the basket
 var hearts := {} # from board.gd: these work faster
-var hurry := 1.0 # from town.gd: so does everyone after a meal
 var dice := RandomNumberGenerator.new()
 
 
@@ -29,7 +28,10 @@ static func is_bug(dex: int) -> bool:
 func load_from(save: Dictionary) -> void:
 	hands = []
 	for dex: float in save.loom.get("hands", []):
-		hands.append({"dex": int(dex), "time": 0.0})
+		if hands.size() < ROOM:
+			hands.append({"dex": int(dex), "time": 0.0})
+		elif int(dex) not in save.friends: # there was room for more until 0.22
+			save.friends.append(int(dex))
 	string = maxi(int(save.loom.get("string", 0)), 0)
 
 
@@ -64,7 +66,7 @@ func assign(which: int, party: Array) -> Array:
 func step(delta: float) -> int:
 	var fell := 0
 	for h in hands:
-		h.time += delta * BOARD.pace(hearts, h.dex, hurry)
+		h.time += delta * BOARD.pace(hearts, h.dex)
 		if h.time >= TIME:
 			h.time -= TIME
 			fell += dice.randi_range(LEAST, MOST)

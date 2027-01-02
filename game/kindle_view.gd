@@ -50,7 +50,7 @@ const TALL := {"home": [72.0, 125.0], "house": [72.0, 131.0], "board": [36.0, 79
 const BAND := 12.0 # grass is sorted with the rest in strips this high
 const CHUNK := 360.0 # and this wide, so that what is off screen is skipped
 const TREE_KINDS := 6
-const WEAVING := [Vector2(-30, 2), Vector2(30, 2), Vector2(-14, 3), Vector2(14, 3)] # where the bugs sit at the loom
+const WEAVING := [Vector2(-30, 2), Vector2(30, 2)] # where the bugs sit at the loom
 const SWAYS := 4
 const FOLLOW := 12.0 # how tightly the camera follows; it lags 2 / FOLLOW seconds behind
 const JUMP := 160.0 # further than this it doesn't travel, it is just there
@@ -260,6 +260,7 @@ func _pose(animal: Dictionary, at: Vector2, heading: Vector2, anim: String, alph
 	animal.node.visible = alpha > 0
 	animal.node.position = at
 	animal.node.modulate.a = alpha
+	animal.sprite.position.y = -KINDLE.hop(at) # over a fence, for who may
 	animal.sprite.play(anim, heading, delta, at.distance_to(animal.was))
 	animal.was = at
 	animal.shadow.position = animal.sprite.drift() * animal.sprite.scale
@@ -336,7 +337,8 @@ func step(delta: float, clock: float) -> void:
 			_wild[i].was = wild.at
 		doing = "Walk" if wild.moving else ("Eat" if wild.phase == WILD.Phase.EATING else "Idle")
 		_pose(_wild[i], wild.at, wild.heading, doing, wild.shown(), delta)
-		_wild[i].sprite.position.y = -13 + sin(now * 3) * 3 if wild.kind == "bee" else 0.0
+		if wild.kind == "bee":
+			_wild[i].sprite.position.y = -13 + sin(now * 3) * 3
 	_mining(delta)
 	_show_things(delta)
 	var rock_is := 5 if scene != null and scene.fallen() > 0.4 else mine.look() if scene == null else 4
@@ -452,7 +454,7 @@ func _at_market_and_nursery(delta: float) -> void:
 		_inside(_keeper, TOWN.COMBEE, KINDLE.spots.honey - Vector2(sin(now * 0.8) * 5, 1), 24.0 + sin(now * 2.6) * 2.0, Vector2(sin(now * 0.5) * 0.6, 1), delta)
 	for i in _weavers.size():
 		var spins: bool = KINDLE.spots.has("loom") and i < game.loom.hands.size()
-		_inside(_weavers[i], game.loom.hands[i].dex if spins else 0, KINDLE.spots.get("loom", Vector2.ZERO) + WEAVING[i], [20.0, 20.0, 4.0, 4.0][i], Vector2(1 if i % 2 == 0 else -1, 0.5), delta)
+		_inside(_weavers[i], game.loom.hands[i].dex if spins else 0, KINDLE.spots.get("loom", Vector2.ZERO) + WEAVING[i], 20.0, Vector2(1 if i % 2 == 0 else -1, 0.5), delta)
 	var open := KINDLE.spots.has("nursery")
 	var who: Array = [game.nursery.carer, game.nursery.warmer, 0, 0]
 	for i in game.nursery.resting.size():
@@ -522,7 +524,7 @@ func _state(id: String) -> Variant:
 			return game.nursery.eggs.map(func(egg: Dictionary) -> String: return egg.kind)
 		"bowl0", "bowl1":
 			var i := int(id.right(1))
-			return [camp.bowls[i].food, camp.bowls[i].meal, camp.sweet(i)] if camp.has_food(i) else ["", 0]
+			return [camp.bowls[i].food if camp.has_food(i) else "", camp.bowls[i].meal, camp.sweet(i)] if i < camp.bowls.size() else ["", 0, 0]
 	return null
 
 
@@ -739,7 +741,9 @@ func _clear_grass() -> void:
 	for id: String in roads:
 		wanted[roads[id]] = KINDLE.ROAD_HALF + 2
 	for line: PackedVector2Array in farm.ditches:
-		wanted[line] = 8.0
+		wanted[line] = 14.0
+	for one: Dictionary in farm.fences:
+		wanted[one.line] = 4.0
 	var all := LAYOUT.everything(farm)
 	for key: String in all:
 		if LAYOUT.kind(key) != "torch":
@@ -861,6 +865,9 @@ func _over_the_dark(c: PEN) -> void:
 		var p := to_screen(friend.at - Vector2(0, 14))
 		FIG.eyes(c, p.x, p.y, 0.8, 0.0 if absf(friend.time - 1.6) < 0.08 else 1.0)
 	_farm.plan_marks(c, now)
+	for i in camp.bowls.size(): # beside a bowl with honey you see what it is good for
+		if camp.sweet(i) > 0 and game.tool == "" and hollow.at.distance_to(KINDLE.spot("bowl%d" % i)) < CAMP.BOWL_REACH:
+			_honey_ring(c, KINDLE.spot("bowl%d" % i))
 	if game.tool != "":
 		_pointing(c)
 	if camp.searching == "burn":
@@ -892,6 +899,8 @@ func _pointing(c: PEN) -> void:
 			var to := to_screen(box.end)
 			c.rect(from.x, from.y, to.x - from.x, to.y - from.y, Color(color, 0.22))
 			c.line([from, [to.x, from.y], to, [from.x, to.y], from], 2, color)
+		if LAYOUT.kind(key) == "bowl":
+			_honey_ring(c, game.aim)
 		return
 	if game.tool in ["move", "restyle"]:
 		var key := LAYOUT.under(game.aim, farm)
@@ -899,6 +908,8 @@ func _pointing(c: PEN) -> void:
 			var way := LAYOUT.styled(game.aim, farm)
 			if way.begins_with("road:"):
 				c.line(Array(farm.lines[way.get_slice(":", 1)]).map(to_screen), 5, Color("ffdf8f", 0.8))
+			elif way.begins_with("fence:"):
+				c.line(Array(farm.fences[LAYOUT.number(way)].line).map(to_screen), 5, Color("ffdf8f", 0.8))
 			elif way == "ring":
 				var edge := range(49).map(func(i: int) -> Vector2: return to_screen(KINDLE.CENTRE + Vector2.from_angle(i / 48.0 * TAU) * KINDLE.SOIL))
 				c.line(edge, 2.4, Color("ffdf8f"))
@@ -910,12 +921,12 @@ func _pointing(c: PEN) -> void:
 	elif game.tool == "remove":
 		_mark_removable(c)
 	else:
-		var tint := Color(1, 0.75, 0.45) if game.tool == "road" else Color(0.55, 0.85, 0.95)
+		var tint: Color = {"road": Color(1, 0.75, 0.45), "ditch": Color(0.55, 0.85, 0.95), "fence": Color(0.93, 0.85, 0.66)}[game.tool]
 		var joins: Vector2 = game.draft.snap_at(game.aim, farm)
 		if not game.draft.stroke.is_empty():
 			var line: Array = game.draft.stroke.map(to_screen)
 			line.append(p)
-			c.line(line, (KINDLE.ROAD_HALF if game.tool == "road" else 6.0) * 2 * _world.scale.x, Color(tint, 0.28)) # as wide as it will be
+			c.line(line, game.draft.WIDE[game.tool] * 2 * _world.scale.x, Color(tint, 0.28)) # as wide as it will be
 			c.line(line, 4, Color(tint, 0.85))
 		if joins != Vector2.INF: # where it will join
 			var at := to_screen(joins)
@@ -927,12 +938,20 @@ func _pointing(c: PEN) -> void:
 	c.ellipse(p.x, p.y, 1.8, 1.8, Color("ffdf8f"))
 
 
+## How far the honey in a bowl reaches.
+func _honey_ring(c: PEN, at: Vector2) -> void:
+	for k in 36:
+		var a := to_screen(at + Vector2.from_angle(k / 36.0 * TAU) * CAMP.HONEY_REACH)
+		var b := to_screen(at + Vector2.from_angle((k + 0.55) / 36.0 * TAU) * CAMP.HONEY_REACH)
+		c.line([a, b], 2.4, Color(1, 0.8, 0.35, 0.7))
+
+
 ## What the remove tool points at, in red.
 func _mark_removable(c: PEN) -> void:
 	var key := LAYOUT.removable(game.aim, farm)
 	var red := Color("ff5a48")
-	if key.begins_with("road:") or key.begins_with("ditch:"):
-		var line: PackedVector2Array = farm.ditches[LAYOUT.number(key)] if key.begins_with("ditch:") else farm.lines[key.get_slice(":", 1)]
+	if key.begins_with("road:") or key.begins_with("ditch:") or key.begins_with("fence:"):
+		var line: PackedVector2Array = farm.ditches[LAYOUT.number(key)] if key.begins_with("ditch:") else farm.fences[LAYOUT.number(key)].line if key.begins_with("fence:") else farm.lines[key.get_slice(":", 1)]
 		c.line(Array(line).map(to_screen), 7, Color(red, 0.75))
 	elif key != "":
 		var box := LAYOUT.box(key, LAYOUT.everything(farm)[key])

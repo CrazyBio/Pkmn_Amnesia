@@ -31,6 +31,7 @@ var dex := 0
 var at := Vector2.ZERO
 var heading := Vector2.DOWN
 var moving := false
+var feasts := false # it got Forest Stew
 var dice := RandomNumberGenerator.new()
 
 var _clock := 0.0
@@ -61,13 +62,29 @@ func draws(farm: FARM, cave: bool) -> bool:
 	return cave
 
 
+## Every place that draws this kind: the trees, the crops, the flowers, or the foot of the mountain. A bowl with honey
+## near one of them makes it come more often (owner, 0.22.0).
+func places(farm: FARM, cave: bool) -> Array:
+	match kind:
+		"bug":
+			return _growing(farm, "hole")
+		"normal":
+			return _growing(farm, "bed")
+		"bee":
+			return Array(farm.flowers)
+	return [Vector2(KINDLE.MINE_X, KINDLE.cliff(KINDLE.MINE_X) + 40)] if cave else []
+
+
 ## The places of one kind where something grows.
 static func _growing(farm: FARM, plot: String) -> Array:
 	return farm.plots.filter(func(p: Dictionary) -> bool: return p.kind == plot and p.what != "").map(func(p: Dictionary) -> Vector2: return p.at)
 
 
-func chance(farm: FARM) -> float:
-	return PER_FLOWER * farm.blooming() if kind == "bee" else CHANCE
+## That one comes, each time the clock goes round.
+func chance(farm: FARM, camp: CAMP = null, cave := true) -> float:
+	if not draws(farm, cave):
+		return 0.0
+	return (PER_FLOWER * farm.blooming() if kind == "bee" else CHANCE) + (camp.lured(places(farm, cave)) if camp != null else 0.0)
 
 
 ## `owned` holds everyone you have. Returns "came", "caught", "left" or "".
@@ -79,7 +96,10 @@ func step(delta: float, farm: FARM, cave: bool, camp: CAMP, player: Vector2, own
 		if _clock >= EVERY:
 			_clock -= EVERY
 			var left: Array = KINDS[kind].filter(func(n: int) -> bool: return n not in owned)
-			if phase == Phase.NONE and not left.is_empty() and dice.randf() < chance(farm):
+			if phase == Phase.NONE and not left.is_empty() and dice.randf() < chance(farm, camp, cave):
+				var bowl := camp.sweetest(places(farm, cave))
+				if bowl >= 0: # whoever comes for honey licks some of it up
+					camp.bowls[bowl].honey -= 1
 				look_round(farm)
 				appear(left[dice.randi_range(0, left.size() - 1)])
 				return "came"
@@ -99,7 +119,7 @@ func step(delta: float, farm: FARM, cave: bool, camp: CAMP, player: Vector2, own
 				_goal = at + Vector2(FAR, 0).rotated(dice.randf_range(0, TAU))
 		Phase.EATING:
 			if time > EAT_TIME:
-				var stays := dice.randf() < camp.trust()
+				var stays := dice.randf() < camp.trust(feasts)
 				_go(Phase.JOINING if stays else Phase.LEAVING)
 				_goal = at + Vector2(FAR, 0).rotated(dice.randf_range(0, TAU))
 				return "caught" if stays else "left"
@@ -132,7 +152,9 @@ func can_feed(player: Vector2) -> bool:
 	return phase == Phase.ROAMING and player.distance_to(at) < REACH
 
 
-func feed(player: Vector2) -> void:
+## Any berry or wheat will do. Forest Stew makes it trust you sooner (owner, 0.22.0).
+func feed(player: Vector2, stew := false) -> void:
+	feasts = stew
 	heading = at.direction_to(player)
 	_go(Phase.EATING)
 

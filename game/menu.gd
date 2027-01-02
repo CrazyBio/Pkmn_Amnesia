@@ -23,12 +23,13 @@ const CHIPS := ["gen", "type", "sort"]
 const PANEL := Rect2(22, 22, 368, 278)
 const CROSS := Rect2(354, 28, 30, 30)
 const USE := Rect2(294, 254, 84, 36)
+const HABITATS := 4 # of them at once, each on a line of its own
 const COLUMNS := 4
 const ROWS := 2
 const DEX_COLUMNS := 7 # the Pokédex has smaller pictures
 const DEX_ROWS := 3
 
-var open := "" # "", "bag", "craft", "party" (your Pokémon), "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "market", "nursery", "loom", "spinda", "shrine", "honey" (Combee's shop), "caves" (which dungeon), "team" (who goes into the dungeon), "keys" (attacks on buttons), "dex" or "book"
+var open := "" # "", "bag", "craft", "party" (your Pokémon), "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "market", "nursery", "loom", "spinda", "shrine", "birdhouse", "honey" (Combee's shop), "caves" (which dungeon), "team" (who goes into the dungeon), "keys" (attacks on buttons), "dex" or "book", which is on the top screen
 var plot := -1 # the bed or tree hole you are choosing a seed for
 var bowl := -1 # the bowl you are choosing food for
 var tab := 0
@@ -91,7 +92,7 @@ func back() -> bool:
 
 ## Whether you choose one of your Pokémon here.
 func picks() -> bool:
-	return open in ["party", "mine", "team", "loom", "honey"] or choosing_who() or (open == "house" and tab == 0) or (open == "station" and tab == 3) or (open == "nursery" and tab > 0)
+	return open in ["party", "mine", "team", "loom", "birdhouse", "honey", "house"] or choosing_who() or (open == "station" and tab == 3) or (open == "nursery" and tab > 0)
 
 
 ## At Meowth's, Spinda's and the shrine you say first which Pokémon it is for.
@@ -144,25 +145,25 @@ func tabs() -> Array:
 	if plot >= 0 or bowl >= 0:
 		return [] # only what can go in there
 	match open:
-		"party", "mine", "board", "pot", "dex", "market", "team", "loom", "spinda", "shrine", "honey", "caves", "craft", "keys":
+		"party", "mine", "board", "pot", "market", "team", "loom", "birdhouse", "house", "spinda", "shrine", "honey", "caves", "craft", "keys":
 			return []
 		"nursery":
 			return ["Eggs", "Beds", "Helpers"]
 		"station":
 			return ["Cook", "Chest", "Bag", "Helper"]
 		"build":
-			return ["Build", "Roads"]
+			return ["Build", "Roads", "Fences"]
+		"dex":
+			return ["Pokémon", "Habitats"]
 		"book":
-			return BOOK.PAGES.map(func(page: Dictionary) -> String: return page.tab)
+			return BOOK.TABS
 		"skills":
 			return ["Harvesting", "Mining"]
-		"house":
-			return ["Workers", "Build"]
 		"crate":
 			return ["Crate", "Bag"]
 		"chest":
 			return ["Chest", "Bag"]
-	return ["Food", "Seeds", "Crafting"]
+	return ["Food", "Seeds", "Crafting", "Key items"]
 
 
 ## What the open tab holds: item ids, "make_" and an item id, projects, or Pokémon numbers.
@@ -171,13 +172,13 @@ func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = nul
 		"station":
 			match tab:
 				0:
-					return CAMP.MEALS.keys().map(func(id: String) -> String: return "make_" + id) + ["cook_self", "order_less", "order_more", "order_stop" if town.cooking() else "order_start"]
+					return CAMP.MEALS.keys().map(func(id: String) -> String: return "make_" + id) + ["order_less", "order_more", "order_stop" if town.cooking() else "order_start"]
 				3:
 					return town.cooks() + TOWN.eligible(party)
 			var inside: Dictionary = town.pantry if tab == 1 else camp.bag
 			return TOWN.PANTRY.filter(func(id: String) -> bool: return inside.get(id, 0) > 0)
 		"dex":
-			return DEX.all()
+			return DEX.all() if tab == 0 else DEX.HABITATS.keys()
 		"party", "team":
 			return party
 		"caves":
@@ -188,8 +189,10 @@ func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = nul
 			return CAMP.RECIPES.keys().map(func(id: String) -> String: return "make_" + id)
 		"keys":
 			return range(MOVES.SLOTS).map(func(i: int) -> String: return "key:%d" % i)
-		"skills", "book":
+		"skills":
 			return []
+		"book":
+			return BOOK.entries(tab)
 		"mine":
 			return mine.numbers() + MINE.eligible(party)
 		"chest":
@@ -217,7 +220,7 @@ func _turn_to(which: int) -> void:
 	tab = which
 	cursor = 0
 	first_row = 0
-	on_tabs = false
+	on_tabs = open == "book" # first the page about the book
 	chip = -1
 	note = ""
 
@@ -256,11 +259,11 @@ func move(way: Vector2, total: int) -> void:
 
 
 func columns() -> int:
-	return DEX_COLUMNS if open == "dex" else 2 if open == "keys" else COLUMNS
+	return BOOK.columns(tab) if open == "book" else 1 if open == "dex" and tab == 1 else DEX_COLUMNS if open == "dex" else 2 if open == "keys" else COLUMNS
 
 
 func rows() -> int:
-	return DEX_ROWS if open == "dex" else ROWS
+	return BOOK.ROWS if open == "book" else HABITATS if open == "dex" and tab == 1 else DEX_ROWS if open == "dex" else ROWS
 
 
 ## After something is used up there may be fewer things than before.
@@ -271,6 +274,8 @@ func keep_in(total: int) -> void:
 
 
 func tab_box(i: int) -> Rect2:
+	if open == "dex": # beside the title
+		return Rect2(122 + i * 78, 31, 74, 26)
 	return Rect2(32 + i * 84, 64, 80, 26)
 
 
@@ -281,6 +286,8 @@ static func cell_box(slot: int) -> Rect2:
 
 ## The same for what is open: the notes on the board are bigger.
 func box(slot: int) -> Rect2:
+	if open == "dex" and tab == 1:
+		return Rect2(32, 66 + slot * 46, 347, 43)
 	if open == "dex":
 		return Rect2(32 + slot % DEX_COLUMNS * 50, 66 + slot / DEX_COLUMNS * 62, 47, 59)
 	if open == "keys":
@@ -292,6 +299,8 @@ func box(slot: int) -> Rect2:
 func hit(at: Vector2, total: int) -> Array:
 	if CROSS.grow(6).has_point(at) or not PANEL.has_point(at):
 		return ["close", 0]
+	if open == "book": # the rest of it is on the top screen
+		return ["", 0]
 	if USE.has_point(at) and open != "dex":
 		return ["use", 0]
 	if picks():

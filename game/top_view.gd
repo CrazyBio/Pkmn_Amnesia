@@ -6,6 +6,7 @@ const KINDLE_VIEW := preload("res://game/kindle_view.gd")
 const CAVE_VIEW := preload("res://game/cave_view.gd")
 const DUNGEON_VIEW := preload("res://game/dungeon_view.gd")
 const EVOLVE_VIEW := preload("res://game/evolve_view.gd")
+const BOOK_VIEW := preload("res://game/book_view.gd")
 const SHEET := preload("res://game/sheet.gd")
 const FONT := preload("res://fonts/grenze-latin-400-normal.woff2")
 const BOLD := preload("res://fonts/grenze-latin-700-normal.woff2")
@@ -20,6 +21,7 @@ var _hollow := KINDLE_VIEW.new()
 var _cave := CAVE_VIEW.new()
 var _dungeon := DUNGEON_VIEW.new()
 var _evolve := EVOLVE_VIEW.new()
+var _book := BOOK_VIEW.new()
 var _shade := ColorRect.new()
 var _caption := Label.new()
 var _logo := TextureRect.new()
@@ -39,6 +41,8 @@ func _ready() -> void:
 	add_child(_dungeon)
 	_evolve.visible = false
 	add_child(_evolve)
+	_book.visible = false
+	add_child(_book)
 	_shade.set_anchors_preset(PRESET_FULL_RECT)
 	_shade.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_shade)
@@ -140,6 +144,11 @@ func step(delta: float) -> void:
 	_version.text = game.version_words()
 	_check.visible = testing
 	_report.visible = testing
+	if in_hollow:
+		_book.game = game
+		_book.step()
+	else:
+		_book.visible = false
 	if testing:
 		_report.text = "TOP SCREEN\n" + "\n".join(game.screen_report())
 	elif _hollow.visible:
@@ -158,6 +167,8 @@ func step(delta: float) -> void:
 	var line: String = game.caption()
 	if line != "":
 		_caption.text = line
+	if in_hollow and game.menu_box.open == "book": # not over its pages
+		_caption.modulate.a = 0
 	_caption.modulate.a = move_toward(_caption.modulate.a, 1.0 if line != "" else 0.0, delta * 2)
 	var named: bool = in_hollow and _hollow.here_for > 2.4 and _hollow.here_for < 7
 	if delving_now:

@@ -12,8 +12,9 @@ const NETS := preload("res://game/nets.gd")
 const BUILDERS := [252, 390] # Treecko and Chimchar
 const HOUSE_COST := {"plank": 24}
 const DITCH_COST := {"stick": 10, "log": 5} # for one metre
+const FENCE_COST := {"stick": 25} # the same (owner, 0.22.0)
 const METRE := 58.0
-const DITCH_REACH := 33.0 # a bed this near to a channel waters itself
+const DITCH_REACH := 39.0 # a bed this near to a channel waters itself
 ## What goes on a dirt road, and for how many units of road one is enough.
 const ROAD_COST := {"wood": ["log", 20.0], "stone": ["stone", 10.0]}
 const KINDS := ["dirt", "wood", "stone"] # each is better than the one before
@@ -21,9 +22,11 @@ const KINDS := ["dirt", "wood", "stone"] # each is better than the one before
 const COMBEE := 415
 const TORCH_ROOM := 24.0 # between two torches
 const ROAD_ROOM := 44.0 # trees this near to a road have to go
-const DITCH_ROOM := 20.0
+const DITCH_ROOM := 26.0 # channels are twice as wide since 0.22.0 (owner)
+const FENCE_ROOM := 17.0
 
 const MOST := {"bed": 8, "hole": 9} # places to grow something
+const FIRST := 1 # of each, as long as you have no farmhouse (owner, 0.22.0)
 const FLOWERS := 10 # you can plant more, but these are the ones that count
 
 const CYCLE := 150.0 # seconds of growing after each watering
@@ -38,6 +41,7 @@ const EATEN_CHANCE := 0.6
 const GUARD_REACH := 70.0
 const FLOWER_GROWTH := 0.05
 const FLOWER_GUARD := 0.03
+const TRAP_GUARD := 0.1 # less chance that a crop with a trap beside it is eaten (owner, 0.22.0)
 
 const TREE_BACK := 960.0 # seconds until a tree you cut has grown again: one day
 const TREE_ROOM := 70.0 # not while you stand there
@@ -47,15 +51,17 @@ const WORK_TIME := 2.0
 const WORK_SPEED := 62.0
 const BED_REACH := 27.0
 
-var plans := {"road": [], "ditch": []} # lines you drew and have not built yet
+var plans := {"road": [], "ditch": [], "fence": []} # lines you drew and have not built yet
 var felled: Array = [] # KINDLE.key of each tree that was cut down
 var stumps := {} # KINDLE.key -> how long ago that tree was cut
 var woods := 0 # goes up when a tree goes or comes back
 var lines := {} # the roads you made: name -> line
 var surface := {} # road -> "wood" or "stone"; the others are dirt
 var ditches: Array = [] # channels, as lines
+var fences: Array[Dictionary] = [] # {line, look}. Nobody walks through one
+var fence_look := 0 # the design of the next one
 var house := false
-var plots: Array[Dictionary] = [] # {kind: "bed" or "hole", at, look, what, stage, wet, time, picked: how often a tree was harvested}
+var plots: Array[Dictionary] = [] # {kind: "bed" or "hole", at, look, what, stage, wet, time, picked: how often a tree was harvested, trap}
 var looks := {} # key of a building, "road:road1", "ring" or "mountain" -> which design you chose, see LAYOUT.LOOKS
 var flowers: Array[Vector2] = []
 var flower_looks: Array[int] = [] # the design of each
@@ -66,7 +72,6 @@ var torch_looks: Array[int] = []
 var nets := NETS.new() # the fishing nets in the river
 var double_chance := 0.0 # of a double harvest, from skills.gd
 var hearts := {} # from board.gd: these work faster
-var hurry := 1.0 # from town.gd: so does everyone after a meal
 var bees := false # a Combee of yours makes everything grow faster
 var earned := [] # what there is experience for, see skills.gd
 var version := 0 # goes up when something looks different
@@ -91,7 +96,11 @@ func load_from(save: Dictionary) -> void:
 		if r.kind in ROAD_COST:
 			surface[r.id] = r.kind
 	ditches = f.get("ditches", []).map(_line)
-	plans = {"road": [], "ditch": []}
+	fences = []
+	for one: Dictionary in f.get("fences", []):
+		fences.append({"line": _line(one.line), "look": int(one.look)})
+	fence_look = int(f.get("fence_look", 0))
+	plans = {"road": [], "ditch": [], "fence": []}
 	for kind: String in plans:
 		plans[kind] = f.get("plans", {}).get(kind, []).map(_line)
 	_in_way = {}
@@ -112,7 +121,7 @@ func load_from(save: Dictionary) -> void:
 		crate[id] = int(f.crate[id])
 	plots = []
 	for p: Dictionary in f.get("plots", []):
-		plots.append({"kind": p.kind, "at": Vector2(p.at[0], p.at[1]), "look": int(p.get("look", 0)), "picked": int(p.get("picked", 0)), "what": p.what, "stage": int(p.stage), "wet": p.wet, "time": float(p.time)})
+		plots.append({"kind": p.kind, "at": Vector2(p.at[0], p.at[1]), "look": int(p.get("look", 0)), "picked": int(p.get("picked", 0)), "what": p.what, "stage": int(p.stage), "wet": p.wet, "time": float(p.time), "trap": p.get("trap", false)})
 	looks = {}
 	for key: String in f.get("looks", {}):
 		looks[key] = int(f.looks[key])
@@ -148,10 +157,11 @@ func store_in(save: Dictionary) -> void:
 		roads.append({"id": id, "kind": surface.get(id, "dirt"), "line": _flat(lines[id])})
 
 	save.farm = {"felled": felled.duplicate(), "stumps": ages, "roads": roads, "ditches": ditches.map(_flat),
-		"plans": {"road": plans.road.map(_flat), "ditch": plans.ditch.map(_flat)}, "house": house,
+		"fences": fences.map(func(one: Dictionary) -> Dictionary: return {"line": _flat(one.line), "look": one.look}), "fence_look": fence_look,
+		"plans": {"road": plans.road.map(_flat), "ditch": plans.ditch.map(_flat), "fence": plans.fence.map(_flat)}, "house": house,
 		"torches": range(torches.size()).map(func(i: int) -> Array: return [torches[i].x, torches[i].y, torch_look(i)]), "nets": nets.to_save(), "flowers": range(flowers.size()).map(func(i: int) -> Array: return [flowers[i].x, flowers[i].y, flower_look(i)]), "crate": crate.duplicate(),
 		"looks": looks.duplicate(),
-		"plots": plots.map(func(p: Dictionary) -> Dictionary: return {"kind": p.kind, "at": [p.at.x, p.at.y], "look": p.look, "picked": p.picked, "what": p.what, "stage": p.stage, "wet": p.wet, "time": p.time}),
+		"plots": plots.map(func(p: Dictionary) -> Dictionary: return {"kind": p.kind, "at": [p.at.x, p.at.y], "look": p.look, "picked": p.picked, "what": p.what, "stage": p.stage, "wet": p.wet, "time": p.time, "trap": p.trap}),
 		"hands": hands.map(func(h: Dictionary) -> int: return h.dex)}
 
 
@@ -161,6 +171,7 @@ func tell_land() -> void:
 	KINDLE.set_felled(felled)
 	KINDLE.set_roads(lines, surface)
 	KINDLE.blocks = []
+	KINDLE.set_walls(fences.map(func(one: Dictionary) -> PackedVector2Array: return one.line))
 	_watered = {}
 	for i in plots.size():
 		if plots[i].kind == "hole" and plots[i].what != "":
@@ -214,7 +225,7 @@ func in_way(kind: String) -> Array:
 
 
 func _planned(kind: String, at: Vector2) -> bool:
-	return plans[kind].any(func(line: PackedVector2Array) -> bool: return KINDLE.gap_to_line(line, at) < (ROAD_ROOM if kind == "road" else DITCH_ROOM))
+	return plans[kind].any(func(line: PackedVector2Array) -> bool: return KINDLE.gap_to_line(line, at) < {"road": ROAD_ROOM, "ditch": DITCH_ROOM, "fence": FENCE_ROOM}[kind])
 
 
 func plan_length(kind: String) -> float:
@@ -312,6 +323,8 @@ func built_over(at: Vector2, room := 20.0, with_torches := true) -> bool:
 		return true
 	if ditches.any(func(line: PackedVector2Array) -> bool: return KINDLE.gap_to_line(line, at) < DITCH_ROOM):
 		return true
+	if fences.any(func(one: Dictionary) -> bool: return KINDLE.gap_to_line(one.line, at) < FENCE_ROOM):
+		return true
 	var all := LAYOUT.everything(self)
 	return all.keys().any(func(key: String) -> bool:
 		if LAYOUT.kind(key) == "torch":
@@ -332,7 +345,7 @@ func _regrow(delta: float, player: Vector2) -> void:
 		var at := Vector2(k / 10000, k % 10000)
 		if built_over(at):
 			stumps[k] = 0.0
-		elif not _planned("road", at) and not _planned("ditch", at) and at.distance_to(player) > TREE_ROOM:
+		elif not plans.keys().any(func(kind: String) -> bool: return _planned(kind, at)) and at.distance_to(player) > TREE_ROOM:
 			back[k] = true
 	_stump_wait = 0.0
 	if back.is_empty():
@@ -370,8 +383,8 @@ func raise_house(camp: CAMP, at: Vector2 = KINDLE.SPOTS.house) -> void:
 	LAYOUT.put("house", at, self)
 
 
-func metres() -> int:
-	return maxi(ceili(plan_length("ditch") / METRE), 1)
+func metres(kind := "ditch") -> int:
+	return maxi(ceili(plan_length(kind) / METRE), 1)
 
 
 func ditch_cost() -> Dictionary:
@@ -422,7 +435,7 @@ func dig(camp: CAMP, party: Array) -> Array:
 ## The channel you stand beside, or -1.
 func ditch_at(p: Vector2) -> int:
 	for i in ditches.size():
-		if KINDLE.gap_to_line(ditches[i], p) < 22:
+		if KINDLE.gap_to_line(ditches[i], p) < 28:
 			return i
 	return -1
 
@@ -435,6 +448,55 @@ func fill_ditch(i: int, camp: CAMP) -> Array:
 	ditches.remove_at(i)
 	tell_land()
 	return [true, "The channel is filled in. %d sticks and %d logs back." % [DITCH_COST.stick * long, DITCH_COST.log * long]]
+
+
+# --- Fences ---
+
+## What a length of fence takes, in whole metres.
+static func fence_cost(far: float) -> Dictionary:
+	return {"stick": FENCE_COST.stick * maxi(ceili(far / METRE), 1)}
+
+
+## Why the planned fence can't be built yet, or "".
+func fence_needs(camp: CAMP) -> String:
+	if plans.fence.is_empty():
+		return "Draw the fence first."
+	var left := in_way("fence").size()
+	if left > 0:
+		return "%d tree%s in the way." % [left, " is" if left == 1 else "s are"]
+	var cost := fence_cost(plan_length("fence"))
+	if not can_pay(camp, cost):
+		return "%d metres take %d sticks. You have %d." % [metres("fence"), cost.stick, camp.count("stick")]
+	return ""
+
+
+func build_fence(camp: CAMP) -> Array:
+	var why := fence_needs(camp)
+	if why != "":
+		return [false, why]
+	pay(camp, fence_cost(plan_length("fence")))
+	for line: PackedVector2Array in plans.fence:
+		fences.append({"line": line, "look": fence_look})
+	cancel_plan("fence")
+	tell_land()
+	return [true, "The fence stands. Nobody walks through it."]
+
+
+## The fence at a point, or -1. You point at the thing, not only at its foot.
+func fence_at(p: Vector2) -> int:
+	for i in fences.size():
+		if minf(KINDLE.gap_to_line(fences[i].line, p), KINDLE.gap_to_line(fences[i].line, p + Vector2(0, 12))) < 10:
+			return i
+	return -1
+
+
+## You get back what went into the whole metres of it.
+func remove_fence(i: int, camp: CAMP) -> String:
+	var back: int = FENCE_COST.stick * floori(KINDLE.length_of(fences[i].line) / METRE)
+	camp.add("stick", back)
+	fences.remove_at(i)
+	tell_land()
+	return "The fence is gone. %d sticks back." % back
 
 
 # --- Torches and flowers ---
@@ -530,6 +592,8 @@ func look_of(key: String, model: String) -> int:
 		chosen = torch_look(LAYOUT.number(key))
 	elif key.begins_with("net:"):
 		chosen = nets.all[LAYOUT.number(key)].look
+	elif key.begins_with("fence:"):
+		chosen = fences[LAYOUT.number(key)].look
 	return clampi(chosen, 0, LAYOUT.looks(model) - 1)
 
 
@@ -541,6 +605,8 @@ func set_look(key: String, look: int) -> void:
 		torch_looks[LAYOUT.number(key)] = look
 	elif key.begins_with("net:"):
 		nets.all[LAYOUT.number(key)].look = look
+	elif key.begins_with("fence:"):
+		fences[LAYOUT.number(key)].look = look
 	elif key.begins_with("flower:"):
 		flower_looks.resize(flowers.size())
 		flower_looks[LAYOUT.number(key)] = look
@@ -563,8 +629,13 @@ func how_many_plots(kind: String) -> int:
 	return plots.filter(func(p: Dictionary) -> bool: return p.kind == kind).size()
 
 
+## How many there can be of a kind: one without a farmhouse.
+func most(kind: String) -> int:
+	return MOST[kind] if house else FIRST
+
+
 func add_plot(kind: String, at: Vector2, look := 0) -> void:
-	plots.append({"kind": kind, "at": at.round(), "look": look, "picked": 0, "what": "", "stage": 0, "wet": false, "time": 0.0})
+	plots.append({"kind": kind, "at": at.round(), "look": look, "picked": 0, "what": "", "stage": 0, "wet": false, "time": 0.0, "trap": false})
 	tell_land()
 
 
@@ -579,6 +650,8 @@ func remove_plot(i: int, camp: CAMP) -> String:
 		for id: String in got:
 			camp.add(id, got[id])
 		back = " What grew there is in your bag."
+	if plots[i].trap:
+		camp.add("trap", 1)
 	plots.remove_at(i)
 	for h in hands: # the numbers of the others changed
 		h.job = -1
@@ -612,8 +685,22 @@ func irrigated(i: int) -> bool:
 	return _watered.has(i)
 
 
-func eaten_chance() -> float:
-	return EATEN_CHANCE - FLOWER_GUARD * blooming()
+## That a crop is gone when it ripens while you are away. `i` is the field, or -1 for one without a trap.
+func eaten_chance(i := -1) -> float:
+	return EATEN_CHANCE - FLOWER_GUARD * blooming() - (TRAP_GUARD if i >= 0 and plots[i].trap else 0.0)
+
+
+## The crop field within reach that has no trap yet, or -1.
+func untrapped_at(player: Vector2) -> int:
+	var i := plot_at(player)
+	return i if i >= 0 and not is_tree(i) and not plots[i].trap else -1
+
+
+func set_trap(i: int, camp: CAMP) -> String:
+	camp.add("trap", -1)
+	plots[i].trap = true
+	version += 1
+	return "A trap stands beside the field. Crops here get eaten %d%% of the time now." % roundi(eaten_chance(i) * 100)
 
 
 func growth() -> float:
@@ -668,8 +755,6 @@ func reap(i: int) -> Dictionary:
 ## One moment on the farm. Returns what to tell the player, if anything.
 func step(delta: float, player: Vector2) -> String:
 	_regrow(delta, player)
-	if not house:
-		return ""
 	var words := ""
 	for i in plots.size():
 		var p := plots[i]
@@ -688,11 +773,11 @@ func step(delta: float, player: Vector2) -> String:
 		p.stage += 1
 		version += 1
 		# The moment it is ripe, something may be waiting for it.
-		if ripe(i) and not is_tree(i) and player.distance_to(place(i)) > GUARD_REACH and dice.randf() < eaten_chance():
+		if ripe(i) and not is_tree(i) and player.distance_to(place(i)) > GUARD_REACH and dice.randf() < eaten_chance(i):
 			clear_plot(i)
 			words = "Something ate the crop on one of your fields."
 	for h in hands:
-		_work(h, delta * BOARD.pace(hearts, h.dex, hurry))
+		_work(h, delta * BOARD.pace(hearts, h.dex))
 	return words
 
 
@@ -766,21 +851,25 @@ func _work(h: Dictionary, delta: float) -> void:
 
 # --- What you can do where you stand ---
 
-func actions(player: Vector2, _camp: CAMP, _party: Array) -> Array:
-	var out := []
-	if not plans.road.is_empty() and in_way("road").is_empty() and plans.road.any(func(line: PackedVector2Array) -> bool: return KINDLE.gap_to_line(line, player) < 40):
-		out.append({"id": "burn", "label": "Build the road"})
-	if not house:
-		return out
-	if player.distance_to(KINDLE.spot("crate")) < 38:
-		out.append({"id": "crate", "label": "Open the crate"})
-	elif player.distance_to(KINDLE.spot("house") + Vector2(0, 14)) < 66:
-		out.append({"id": "house", "label": "Farmhouse"})
+## The field or berry plot within reach, or -1.
+func plot_at(player: Vector2) -> int:
 	var best := -1
 	for i in plots.size():
 		var gap := player.distance_to(place(i))
 		if gap < BED_REACH + (8 if is_tree(i) else 0) and (best < 0 or gap < player.distance_to(place(best))):
 			best = i
+	return best
+
+
+func actions(player: Vector2, _camp: CAMP, _party: Array) -> Array:
+	var out := []
+	if not plans.road.is_empty() and in_way("road").is_empty() and plans.road.any(func(line: PackedVector2Array) -> bool: return KINDLE.gap_to_line(line, player) < 40):
+		out.append({"id": "burn", "label": "Build the road"})
+	if house and player.distance_to(KINDLE.spot("crate")) < 38:
+		out.append({"id": "crate", "label": "Open the crate"})
+	elif house and player.distance_to(KINDLE.spot("house") + Vector2(0, 14)) < 66:
+		out.append({"id": "house", "label": "Farmhouse"})
+	var best := plot_at(player)
 	if best >= 0:
 		if plots[best].what == "":
 			out.append({"id": "plant", "label": "Plant a berry tree" if is_tree(best) else "Sow wheat", "plot": best})

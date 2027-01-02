@@ -76,7 +76,7 @@ func step(delta: float, camp: CAMP, player: Vector2, owned: Array = []) -> Strin
 		if _clock >= CHECK_EVERY:
 			_clock -= CHECK_EVERY
 			var left := coming(camp.bowls[which].food, owned)
-			if phase == Phase.NONE and not left.is_empty() and dice.randf() < spawn_chance(camp.bowls[which].meal) * (CAMP.HONEY_COMES if camp.sweet(which) else 1.0):
+			if phase == Phase.NONE and not left.is_empty() and dice.randf() < spawn_chance(camp.bowls[which].meal):
 				_appear(left[dice.randi_range(0, left.size() - 1)])
 	else:
 		_clock = 0.0
@@ -90,7 +90,7 @@ func step(delta: float, camp: CAMP, player: Vector2, owned: Array = []) -> Strin
 				_go(Phase.EATING)
 		Phase.EATING:
 			if time > EAT_TIME:
-				var stays := dice.randf() < camp.trust() + (CAMP.HONEY_TRUST if camp.sweet(which) else 0.0)
+				var stays := dice.randf() < camp.trust()
 				camp.empty_bowl(which)
 				_go(Phase.JOINING if stays else Phase.LEAVING)
 				return "caught" if stays else "left"

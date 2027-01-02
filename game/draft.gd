@@ -6,11 +6,11 @@ const LAYOUT := preload("res://game/layout.gd")
 
 const STEP := 22.0 # units between the points that are kept
 const SHORTEST := 32.0 # anything less was a slip of the finger
-const SNAP := {"road": 48.0, "ditch": 40.0} # an end this near to another one joins it
+const SNAP := {"road": 48.0, "ditch": 40.0, "fence": 26.0} # an end this near to another one joins it
 const SHORE := 60.0 # the same for a channel and the river
-const WIDE := {"road": KINDLE.ROAD_HALF, "ditch": 6.0}
+const WIDE := {"road": KINDLE.ROAD_HALF, "ditch": 12.0, "fence": 6.0}
 
-var kind := "road" # or "ditch"
+var kind := "road" # "ditch" or "fence"
 var stroke: Array[Vector2] = []
 var why := "" # what stopped the last stroke
 var drawing := false
@@ -93,6 +93,8 @@ func _joint(p: Vector2, farm: RefCounted) -> Vector2:
 			lines.append(KINDLE.road_line(id))
 		if KINDLE.in_ring(p): # the circle round the fire joins them all
 			return Vector2.INF
+	elif kind == "fence":
+		lines.append_array(farm.fences.map(func(one: Dictionary) -> PackedVector2Array: return one.line))
 	else:
 		lines.append_array(farm.ditches)
 		if KINDLE.river_gap(p) < SHORE:

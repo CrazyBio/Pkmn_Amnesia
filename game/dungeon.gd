@@ -1,6 +1,6 @@
 extends RefCounted
 ## A dungeon: one of your Pokémon alone on a square floor, while wild ones come at it from all sides, in waves that get
-## bigger and stronger (owner, 0.19.0). You steer it, and it attacks by itself. Each fifth wave begins with a boss, and after
+## bigger and stronger (owner, 0.19.0). You steer it, and it only attacks when you press one of its four buttons (owner, 0.22.0). Each fifth wave begins with a boss, and after
 ## it you choose: go on, or go home (owner, 0.20.0). Which caves there are and who lives there is in caves.gd.
 ## Types, stats and attacks are the real ones, from facts.gd. No drawing: `events` says what happened, for dungeon_view.gd.
 
@@ -25,21 +25,20 @@ const EXP := {1: 10, 2: 25, 3: 50, 4: 500}
 const COINS := {1: [0, 10], 2: [10, 25], 3: [25, 50], 4: [50, 100]}
 const NO_COINS := 0.4 # the chance of none at all, from the second stage on
 
-const REACH := 72.0 # an attack with the body hits everyone in front of it
 const FAR := 190.0 # a special attack flies this far
-const BLAST := 30.0 # and hits who is this near to where it lands
 const BOLT := 360.0 # units a second
 const FOE_REACH := 27.0
 const FOE_EVERY := 1.3 # seconds between two attacks of one of them
 const FOE_HP := 0.7 # of what the games give them, for there are many
 const FOE_HITS := 0.35 # 0.42 while there were berries; times `hits` of the cave, for attacks get stronger by level
 const FOE_PACE := 56.0 # units a second, and more for the quick ones; you walk 104 and more
-const BURST := 115.0 # an attack with the body on a button: everyone this near is hit hard and thrown back
-const BIG_BLAST := 58.0 # and one that flies hits who is this near to where it lands
-const STRIKE_HITS := 1.45 # times what it does by itself
-const STRIKE_REST := [5.0, 14.0] # seconds before a button works again: 5 and more for strong attacks, 14 at most
-const STRIKE_POWER := 14.0 # one second more for each this much power
-const STRIKE_PAUSE := 0.5 # between two buttons
+const BURST := 105.0 # an attack with the body: everyone this near is hit and thrown back
+const BLAST := 58.0 # and one that flies hits who is this near to where it lands
+const STRIKE_HITS := 1.45 # times what the games say
+const STRIKE_REST := [0.7, 5.0] # seconds before a button works again: the least, and the most for strong attacks
+const STRIKE_POWER := 36.0 # one second more for each this much power
+const STRIKE_PAUSE := 0.4 # between two buttons
+const STRIKE_PUSH := 300.0 # how hard it throws them back
 const REGEN := 0.003 # of its health each second. The market adds HP
 const ROOM := 24.0 # between two of them
 const PULL := 74.0 # coins and things this near come to you
@@ -169,7 +168,7 @@ func begin(dex: int, name: String, growth: GROWTH, plus := {}, eggs := 0, first 
 	you.who = dex
 	you.moves = MOVES.known(dex, growth.of(dex))
 	keys = MOVES.keyed(dex, growth.of(dex))
-	you.merge({"moving": false, "next": 0.0})
+	you.moving = false
 	you.most = _your_most()
 	you.hp = you.most * growth.of(dex).hp
 	next_wave()
@@ -262,7 +261,6 @@ func step(delta: float, stick: Vector2) -> void:
 	_foes_go(delta)
 	if over != "":
 		return
-	_you_attack(delta)
 	_bolts_fly(delta)
 	_pick_up(delta)
 	_growth.of(you.who).hp = clampf(you.hp / you.most, 0, 1)
@@ -424,44 +422,12 @@ func _foe_hits(foe: Dictionary, harder: float) -> void:
 
 # --- Your attacks ---
 
-## Seconds between two attacks: the quick ones are quicker.
-func every() -> float:
-	return clampf(1.0 - speed_of(you) / 260, 0.45, 0.95) / (1 + _plus_of("up_speed"))
-
-
 func nearest() -> Dictionary:
 	var out := {}
 	for foe in foes:
 		if out.is_empty() or foe.at.distance_squared_to(you.at) < out.at.distance_squared_to(you.at):
 			out = foe
 	return out
-
-
-func _you_attack(delta: float) -> void:
-	you.next -= delta
-	if you.next > 0:
-		return
-	var on := nearest()
-	if on.is_empty():
-		return
-	var gap: Vector2 = on.at - you.at
-	var close := gap.length() < REACH + (16 if on.boss else 0)
-	if not close and gap.length() > FAR:
-		return
-	var move := best_move(you, on, not close)
-	if move == "":
-		return
-	you.next = every()
-	var m: Array = FACTS.MOVES[move]
-	if m[4]:
-		bolts.append({"from": you.at, "at": you.at, "way": gap.normalized(), "left": FAR * 1.25, "move": move, "turn": _turn(move), "big": false})
-		events.append({"kind": "shoot", "type": m[1], "way": gap.normalized()})
-		return
-	events.append({"kind": "swing", "type": m[1], "way": gap.normalized(), "move": move, "turn": _turn(move)})
-	for foe in foes.duplicate():
-		var to: Vector2 = foe.at - you.at
-		if to.length() < REACH + (16 if foe.boss else 0) and to.dot(gap) >= 0:
-			_hit(foe, move, 1.0, to.normalized() * 90)
 
 
 func _turn(move: String) -> int:
@@ -475,26 +441,30 @@ func _bolts_fly(delta: float) -> void:
 		bolt.left -= BOLT * delta
 		var lands: bool = foes.any(func(foe: Dictionary) -> bool: return foe.at.distance_to(bolt.at) < (34 if foe.boss else 18))
 		if lands:
-			var big: bool = bolt.big
-			events.append({"kind": "blast", "at": bolt.at, "way": bolt.way, "type": FACTS.MOVES[bolt.move][1], "move": bolt.move, "turn": bolt.turn, "big": big})
+			events.append({"kind": "blast", "at": bolt.at, "way": bolt.way, "type": FACTS.MOVES[bolt.move][1], "move": bolt.move, "turn": bolt.turn})
 			for foe in foes.duplicate():
-				if foe.at.distance_to(bolt.at) < (BIG_BLAST if big else BLAST) + (18 if foe.boss else 0):
-					_hit(foe, bolt.move, STRIKE_HITS if big else 1.0, bolt.at.direction_to(foe.at) * 260 if big else bolt.way * 70, big)
+				if foe.at.distance_to(bolt.at) < BLAST + (18 if foe.boss else 0):
+					_hit(foe, bolt.move, bolt.at.direction_to(foe.at) * STRIKE_PUSH * 0.7)
 		if lands or bolt.left <= 0:
 			bolts.erase(bolt)
 
 
-## Seconds that an attack on a button rests: longer for a strong one.
+## Seconds that an attack rests: longer for a strong one.
 static func rest_of(move: String) -> float:
 	return minf(STRIKE_REST[0] + FACTS.MOVES[move][2] / STRIKE_POWER, STRIKE_REST[1])
 
 
-## The same for one of your buttons, with what the market takes off.
+## The quick ones are ready sooner.
+func quick() -> float:
+	return clampf(1.25 - speed_of(you) / 260, 0.6, 1.15) / (1 + _plus_of("up_speed"))
+
+
+## The rest of one of your buttons, with what the market takes off.
 func rests_for(which: int) -> float:
-	return rest_of(keys[which]) * (1 - _plus_of("up_rest"))
+	return rest_of(keys[which]) * quick() * (1 - _plus_of("up_rest"))
 
 
-## One of the four buttons: the attack you put there, harder than by itself. With the body it hits everyone round you and
+## One of the four buttons: the attack you put there. Nothing else attacks (owner, 0.22.0). With the body it hits everyone round you and
 ## throws them back; the others fly at the nearest one, or straight on, and hit everyone where they land.
 func strike(which: int) -> bool:
 	var move: String = keys[which]
@@ -507,22 +477,25 @@ func strike(which: int) -> bool:
 	if m[4]:
 		var on := nearest()
 		var way: Vector2 = you.at.direction_to(on.at) if not on.is_empty() and on.at.distance_to(you.at) < FAR * 1.6 else you.way
-		bolts.append({"from": you.at, "at": you.at, "way": way, "left": FAR * 1.6, "move": move, "turn": _turn(move), "big": true})
+		bolts.append({"from": you.at, "at": you.at, "way": way, "left": FAR * 1.6, "move": move, "turn": _turn(move)})
 		events.append({"kind": "shoot", "type": m[1], "way": way})
 		return true
-	events.append({"kind": "burst", "type": m[1], "way": you.way, "move": move, "turn": _turn(move)})
-	for foe: Dictionary in foes.filter(func(one: Dictionary) -> bool: return one.at.distance_to(you.at) < BURST + (16 if one.boss else 0)):
-		_hit(foe, move, STRIKE_HITS, you.at.direction_to(foe.at) * 380, true)
+	var near := foes.filter(func(one: Dictionary) -> bool: return one.at.distance_to(you.at) < BURST + (16 if one.boss else 0))
+	if not near.is_empty():
+		you.way = you.at.direction_to(nearest().at)
+	events.append({"kind": "burst", "type": m[1], "way": you.way, "move": move, "turn": _turn(move), "one": near.size() == 1})
+	for foe: Dictionary in near:
+		_hit(foe, move, you.at.direction_to(foe.at) * STRIKE_PUSH)
 	return true
 
 
-func _hit(foe: Dictionary, move: String, harder: float, push: Vector2, surely := false) -> void:
+func _hit(foe: Dictionary, move: String, push: Vector2) -> void:
 	var m: Array = FACTS.MOVES[move]
 	var does := damage(you, foe, move)
-	if does <= 0 or not surely and dice.randi_range(1, 100) > m[3]:
+	if does <= 0:
 		events.append({"kind": "hit", "by": you.id, "on": foe.id, "amount": 0, "type": m[1]})
 		return
-	does *= harder * dice.randf_range(0.85, 1.0) * (1 + _plus_of("up_damage"))
+	does *= STRIKE_HITS * dice.randf_range(0.85, 1.0) * (1 + _plus_of("up_damage"))
 	foe.hp -= does
 	if not foe.boss:
 		foe.push = push
@@ -646,7 +619,7 @@ func _take(id: String, camp: CAMP) -> void:
 		camp.add(id, -1)
 
 
-## A Trail Bundle: completely well again.
+## A Forest Trail Mix: completely well again.
 func feast(camp: CAMP) -> bool:
 	if over != "" or stock("ration", camp) == 0 or you.hp > you.most - 1:
 		return false

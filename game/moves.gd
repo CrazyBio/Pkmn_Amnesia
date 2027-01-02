@@ -5,8 +5,7 @@ extends RefCounted
 const FORMS := preload("res://game/forms.gd")
 const FACTS := preload("res://game/facts.gd")
 
-const SLOTS := 4
-const BUTTONS := ["A", "B", "X", "Y"] # each has one attack of its own in a dungeon (owner, 0.19.0)
+const SLOTS := 4 # as many as there are face buttons, which have one each (owner, 0.19.0): KEYS.ATTACKS in keys.gd
 const PRICE := 100 # PokéCoins for one it once knew. One it has grown into since your last visit is free
 
 
@@ -40,7 +39,7 @@ static func known(dex: int, g: Dictionary) -> Array:
 	return g.moves.duplicate() if not g.get("moves", []).is_empty() else usual(FORMS.of(dex), g.level)
 
 
-## Which attack is on which button, in the order of BUTTONS, "" for none. What you never put anywhere takes what is free.
+## Which attack is on which button, in the order of KEYS.ATTACKS, "" for none. What you never put anywhere takes what is free.
 static func keyed(dex: int, g: Dictionary) -> Array:
 	var has := known(dex, g)
 	var out := ["", "", "", ""]

@@ -284,10 +284,11 @@ func play() -> void:
 	land.store_in(game.save)
 	game.save.bag = {"oran": 9, "cheri": 9, "lum": 9, "stick": 400, "log": 200, "stone": 400, "oran_seed": 3}
 	game.save.sticks = 5
-	game.save.bowls = [{"food": "oran", "meal": 3}, {"food": "lum", "meal": 2}]
+	game.save.bowls = [{"food": "oran", "meal": 3, "honey": 3}, {"food": "lum", "meal": 2, "honey": 0}]
 	game.save.friends = [133, 252, 4, 7, 152, 393, 255, 387, 155, 16, 163, 396]
 	game.save.birdhouse = true
-	game.save.town = {"built": ["board", "pot"], "bread": 900}
+	game.save.birds = [16, 163]
+	game.save.town = {"built": ["board", "pot"]}
 	await get_tree().create_timer(3).timeout
 	var from := Time.get_ticks_usec()
 	game.enter_hollow()
@@ -333,6 +334,10 @@ func play() -> void:
 		["build it ", null, func() -> void: game.leave_tool(); game.farm.build_roads(), 2.0],
 		["lay wood ", null, func() -> void: game.farm.lay("road1", "wood", game.camp), 2.0],
 		["lay stone", null, func() -> void: game.farm.lay("road1", "stone", game.camp), 2.0],
+		["a fence  ", null, func() -> void: game.farm.plans.fence = [KINDLE.bend([Vector2(1000, 660), Vector2(1100, 670), Vector2(1200, 650)])]; game.farm.build_fence(game.camp), 1.5],
+		["the book ", null, func() -> void: game.menu_box.show("book"), 1.0],
+		["a page   ", null, func() -> void: game.menu_box.turn(1), 1.0],
+		["close it ", null, func() -> void: game.menu_box.close(), 0.6],
 		["move it  ", null, func() -> void: game.start_tool("move"); game._grab("house"), 1.0],
 		["put down ", null, func() -> void: game.aim += Vector2(0, 2); game.LAYOUT.move("house", game.aim, game.farm); game.tool = "", 1.5],
 		["design   ", null, func() -> void: game.start_design("house"), 1.0],

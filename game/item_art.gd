@@ -126,7 +126,7 @@ static func _other_chest(c: PEN, x: float, y: float, which: String) -> void:
 
 
 ## With as many berries in it as there are, up to five.
-static func bowl(c: PEN, x: float, y: float, s: float, food: String, amount := 5, sweet := false) -> void:
+static func bowl(c: PEN, x: float, y: float, s: float, food: String, amount := 5, honey := 0) -> void:
 	c.save()
 	c.translate(x, y)
 	c.scale(s, s)
@@ -142,8 +142,13 @@ static func bowl(c: PEN, x: float, y: float, s: float, food: String, amount := 5
 	c.line([[-9, 3], [-5, 6.6], [2, 7]], 1.4, Color("6b4d33"))
 	c.ellipse(0, -4, 12.8, 4, Color("b58c60"))
 	c.ellipse(0, -3.4, 10.6, 2.9, Color("4c3423"))
+	if honey > 0 and food == "": # a little pool, fuller with each one
+		var full := honey / 5.0
+		c.ellipse(0, -3.6 - full, 5.4 + full * 5, 1.5 + full * 1.5, Color("c9822a"))
+		c.ellipse(-0.6, -4 - full, 4.6 + full * 4.6, 1 + full * 1.3, Color("f2b93c"))
+		c.line([[-3 - full * 2, -4.2 - full], [0, -4.8 - full]], 1.3, Color("fff0b8"))
 	filling(c, food, amount)
-	if sweet: # honey runs over it
+	if honey > 0 and food != "": # it runs over it
 		c.move(-7, -7)
 		c.quad(0, -12, 7, -7)
 		c.quad(8, -1, 5.4, 2)
@@ -755,14 +760,31 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 				c.quad(s - 4, -11, s, -14)
 				c.quad(s + 3, -17, s, -20)
 				c.stroke(1.6, Color(0.94, 0.89, 0.8, 0.55))
-		"bread", "make_bread":
-			c.ellipse(0, 2, 15.4, 10.4, INK)
-			c.ellipse(0, 2, 14, 9, Color("a5683a"))
-			c.ellipse(-1, 0, 12, 6.6, Color("cf9150"))
-			for k in 3:
-				c.line([[-7 + k * 6, 3], [-4 + k * 6, -4]], 2.4, Color("f0cf94"))
-			for b: Array in [[-9, 4], [0, 6], [8, 4]]:
-				c.ellipse(b[0], b[1], 1.8, 1.6, BERRY.oran[2])
+		"trap", "make_trap": # a loop of string on a bent stick, held down by stones
+			c.move(-11, 10)
+			c.quad(-15, -14, 3, -13)
+			c.stroke(4.4, INK)
+			c.stroke(2.8, Color("a5805a"))
+			c.line([[3, -13], [4, -3]], 2.4, INK)
+			c.line([[3, -13], [4, -3]], 1.3, Color("f6f2e6"))
+			c.ring(4.4, 3.4, 7.2, 3.2, INK)
+			c.ring(4.4, 3.4, 7.2, 1.7, Color("f6f2e6"))
+			for s: Array in [[-11, 10.4, 5.4], [12, 11, 4.6], [4, 12, 4.2]]:
+				c.ellipse(s[0], s[1], s[2], s[2] * 0.76, INK)
+				c.ellipse(s[0], s[1], s[2] - 1.1, s[2] * 0.76 - 1, Color("8b9890"))
+				c.ellipse(s[0] - 0.8, s[1] - 1, s[2] * 0.45, s[2] * 0.26, Color("b9c3b8"))
+		"design_fence", "build_fence", "cancel_fence":
+			for rail: float in [-4.0, 6.0]:
+				c.line([[-16, rail + 1], [16, rail - 1]], 5, INK)
+				c.line([[-16, rail + 1], [16, rail - 1]], 3.2, Color("a5805a"))
+			for k in 4:
+				var at := -12.0 + k * 8
+				c.poly([[at - 3.4, 14], [at - 3.4, -9], [at, -15], [at + 3.4, -9], [at + 3.4, 14]], INK)
+				c.poly([[at - 2.2, 12.8], [at - 2.2, -8.4], [at, -12.6], [at + 2.2, -8.4], [at + 2.2, 12.8]], Color("8a6a48") if k % 2 else Color("9a7852"))
+			if id == "design_fence":
+				_pencil(c)
+			elif id == "cancel_fence":
+				_cross(c)
 		"ration", "make_ration":
 			c.ellipse(0, 5, 14, 11, INK)
 			c.ellipse(0, 5, 12.6, 9.6, Color("4d6f7a"))
