@@ -145,7 +145,8 @@ func _draw() -> void:
 			_pen.restore()
 	_pen.flush(get_canvas_item())
 	_text(d.cave.name, Rect2(12, 5, 200, 26), 20, BONE, BOLD, HORIZONTAL_ALIGNMENT_LEFT)
-	_text("Wave %d of %d" % [d.wave, d.cave.waves], Rect2(200, 5, 202, 26), 17, EMBER, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(game.sky.words(), Rect2(205, 5, 75, 26), 16, MOSS, BOLD) # it goes on here too (owner, 0.23.0)
+	_text("Wave %d of %d" % [d.wave, d.cave.waves], Rect2(280, 5, 122, 26), 17, EMBER, BOLD, HORIZONTAL_ALIGNMENT_RIGHT)
 	var still := WALKER.portrait(you.dex)
 	var size: Vector2 = still[1].size * minf(1.7, 52 / maxf(still[1].size.y, still[1].size.x))
 	draw_texture_rect_region(still[0], Rect2(Vector2(SIDE + 31, 74) - size / 2, size), still[1])
@@ -186,9 +187,9 @@ func _goal(d: DUNGEON) -> String:
 	if d.all_done():
 		return "You beat every wave. Time to go home."
 	if d.resting:
-		return "Go on to wave %d, with %d Pokémon, or go home?" % [d.wave + 1, d.to_beat(d.wave + 1)]
+		return "Go on to wave %d, or go home?" % (d.wave + 1)
 	if d.boss_here():
-		return "Step aside when the boss stands still. %d others left." % d.left_to_beat()
+		return "Only the boss. Step aside when it stands still."
 	if d.pause > 0:
 		return "%s begins in %d s." % ["Wave %d, with a boss," % (d.wave + 1) if d.has_boss(d.wave + 1) else "Wave %d, with %d Pokémon," % [d.wave + 1, d.to_beat(d.wave + 1)], ceili(d.pause)]
 	return "%d more to beat in this wave." % d.left_to_beat()

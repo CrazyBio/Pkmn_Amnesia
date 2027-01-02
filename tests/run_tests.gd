@@ -32,6 +32,8 @@ const MARKET := preload("res://game/market.gd")
 const CAVES := preload("res://game/caves.gd")
 const MOVE_ART := preload("res://game/move_art.gd")
 const HONEY := preload("res://game/honey.gd")
+const DOJO := preload("res://game/dojo.gd")
+const CHESTS := preload("res://game/chests.gd")
 const NURSERY := preload("res://game/nursery.gd")
 const TOWN := preload("res://game/town.gd")
 const BOARD := preload("res://game/board.gd")
@@ -59,7 +61,7 @@ func check(ok: bool, label: String) -> void:
 func _init() -> void:
 	var parts := ["randomness", "cutscene", "naming", "land", "walking", "befriending", "searching", "crafting", "luring", "scavenging", "overlays", "clearing", "regrowing", "paving", "building", "torches", "growing", "helping",
 		"saves", "packs", "drawing", "sprites", "walkers", "planted_feet", "even_time", "learning", "daylight", "own_house", "mining", "wild_ones", "old_farms", "notes", "cooking", "bowls", "placing", "reading", "sweets", "rebinding", "fencing", "habitats", "trapping", "first_field", "designing",
-		"burning_down", "stone_circle", "snapping", "removing", "station", "wandering", "pokedex", "many_flowers", "road_steps", "levels", "evolving", "trading", "nesting", "fighting", "horde", "horde_balance", "horde_bird", "horde_deep", "horde_middle", "horde_deepest", "honeying", "unlocking", "weaving", "fishing", "remembering", "giving_back", "over_roads"]
+		"burning_down", "stone_circle", "snapping", "removing", "station", "wandering", "pokedex", "many_flowers", "road_steps", "levels", "evolving", "trading", "nesting", "fighting", "horde", "horde_balance", "horde_bird", "horde_deep", "horde_middle", "horde_deepest", "honeying", "unlocking", "weaving", "fishing", "remembering", "giving_back", "over_roads", "training", "vitamins", "opening", "new_attacks"]
 	var only := OS.get_cmdline_user_args()
 	for part: String in only if not only.is_empty() else PackedStringArray(parts):
 		if part not in parts:
@@ -349,8 +351,8 @@ func searching() -> void:
 			else:
 				amounts[c.count("stone" if where == "river" else "stick")] = true
 		print("%s: finds something %.1f%% of the time, a log in %.1f%% of those, amounts %s" % [where, found / 200.0, logs * 100.0 / found, amounts.keys()])
-		check(absf(found / 20000.0 - 0.5) < 0.02, "half of the searches work")
-		check(absf(logs / float(found) - (0.1 if where == "tree" else 0.0)) < 0.015, "one in ten finds at a tree is a log")
+		check(absf(found / 20000.0 - (0.6 if where == "tree" else 0.5)) < 0.015, "how many searches work")
+		check(absf(logs / 20000.0 - (0.1 if where == "tree" else 0.0)) < 0.01, "a tenth of the searches at a tree gives a log")
 		var sorted := amounts.keys()
 		sorted.sort()
 		check(sorted == [1, 2, 3, 4, 5], "between 1 and 5")
@@ -622,7 +624,7 @@ func overlays() -> void:
 	for id: String in ["oran", "cheri", "lum", "stick", "stone"]:
 		c.add(id, 2)
 	m.show("bag")
-	check(m.tabs() == ["Food", "Seeds", "Crafting", "Key items"] and m.entries(c, [], FARM.new()) == ["oran", "cheri", "lum"], "berries are in the Food tab")
+	check(m.tabs() == ["Food", "Seeds", "Crafting", "Key items", "Upgrades"] and m.entries(c, [], FARM.new()) == ["oran", "cheri", "lum"], "berries are in the Food tab")
 	m.turn(1)
 	check(m.entries(c, [], FARM.new()).is_empty(), "no seeds yet")
 	for id: String in ["oran_seed", "wheat_seed", "flower"]:
@@ -1458,7 +1460,7 @@ func growing() -> void:
 		for i in 5000:
 			eaten += int(not ripens(f, KINDLE.START))
 		print("%d flowers: %.1f%% eaten" % [flowers, eaten / 50.0])
-		check(absf(eaten / 5000.0 - (0.6 - flowers * 0.03)) < 0.025, "%d flowers" % flowers)
+		check(absf(eaten / 5000.0 - (0.4 - flowers * 0.03)) < 0.025, "%d flowers" % flowers)
 	f.flowers = []
 	for i in 200:
 		check(ripens(f, f.place(0) + Vector2(20, 20)), "nothing is eaten while you are next to it")
@@ -2144,17 +2146,19 @@ func levels() -> void:
 func trading() -> void:
 	var m := MARKET.new()
 	m.coins = 149
-	check(m.buy(7, "up_hp")[0] and m.coins == 99 and not m.buy(7, "up_hp")[0] and m.coins == 99, "50, then 100 PokéCoins")
-	check(m.buy(133, "up_hp")[0] and m.coins == 49, "for another Pokémon it starts at 50 again")
-	m.coins = 50
-	check(m.buy(7, "up_coins")[0] and m.has(7, "up_hp") == 1 and is_equal_approx(m.adds(7, "up_hp"), 1.0) and is_equal_approx(m.adds(7, "up_coins"), 0.01) and MARKET.words("up_regen", 3) == "+3 HP every 10 seconds." and MARKET.words("up_speed", 7) == "+7% speed, to walk and for your attacks.", "each upgrade has its own price")
+	m.coins = 510
+	check([1, 2, 5, 10].map(func(n: int) -> int: return MARKET.price_of("up_hp", n)) == [210, 440, 1250, 3000] and [1, 5].map(func(n: int) -> int: return MARKET.price_of("up_rest", n)) == [525, 3125], "what each step costs")
+	check(m.buy(7, "up_hp")[0] and m.coins == 300 and not m.buy(7, "up_hp")[0] and m.coins == 300, "210, then 440 PokéCoins")
+	check(m.buy(133, "up_hp")[0] and m.coins == 90, "for another Pokémon it starts at 210 again")
+	m.coins = 210
+	check(m.buy(7, "up_coins")[0] and m.has(7, "up_hp") == 1 and is_equal_approx(m.adds(7, "up_hp"), 1.0) and is_equal_approx(m.adds(7, "up_coins"), 0.01) and MARKET.words("up_regen", 3) == "+1.5 HP every minute." and MARKET.words("up_regen", 10) == "+5 HP every minute." and MARKET.words("up_speed", 7) == "+7% speed, to walk.", "each upgrade has its own price")
 	check(m.has(133, "up_coins") == 0 and m.adds(4, "up_hp") == 0 and m.total(7) == 2 and m.total(133) == 1, "and is only for the one you bought it for")
 	m.coins = 999999
 	for i in 20:
 		m.buy(7, "up_rare")
 		m.buy(7, "up_rest")
 	check(m.has(7, "up_rare") == MARKET.MOST and m.has(7, "up_rest") == 5 and MARKET.most("up_rest") == 5, "ten of each, but five for the countdown")
-	check(is_equal_approx(m.adds(7, "up_rest"), 0.25) and is_equal_approx(DUNGEON.EGG + m.adds(7, "up_rare"), 0.01) and MARKET.words("up_rare", 0).begins_with("0.10%") and MARKET.words("up_rare", 10).begins_with("1.00%"), "a quarter sooner, and eggs from 0.1%% to 1%%: %s" % MARKET.words("up_rare", 10))
+	check(is_equal_approx(m.adds(7, "up_rest"), 0.25) and is_equal_approx(DUNGEON.EGG + m.adds(7, "up_rare") * DUNGEON.EGG_MORE, 0.01) and MARKET.words("up_rare", 0).begins_with("0.10%") and MARKET.words("up_rare", 10).begins_with("1.00%"), "a quarter sooner, and eggs from 0.1%% to 1%%: %s" % MARKET.words("up_rare", 10))
 	for id: String in MARKET.UPGRADES:
 		for many: int in [0, 1, MARKET.most(id)]:
 			check(MARKET.words(id, many) != "" and MARKET.words(id, many).length() < 48, "%s in words: %s" % [id, MARKET.words(id, many)])
@@ -2167,9 +2171,9 @@ func trading() -> void:
 	check("market" not in t.to_build([133, 440]) and "market" in t.to_build([52]), "the market needs Meowth")
 	check("nursery" not in t.to_build([52]) and "nursery" in t.to_build([440]), "and the nursery Happiny")
 	var plain := _fighter(7, 10)
-	var better := _fighter(7, 10, {"up_hp": 50.0, "up_speed": 0.1, "up_damage": 0.5, "up_defense": 1.0, "up_regen": 10.0, "up_exp": 0.5, "up_coins": 0.5})
+	var better := _fighter(7, 10, {"up_hp": 50.0, "up_speed": 0.1, "up_damage": 0.5, "up_defense": 1.0, "up_regen": 120.0, "up_exp": 0.5, "up_coins": 0.5})
 	check(is_equal_approx(better.you.most, plain.you.most + 50), "more health")
-	check(is_equal_approx(better.quick() * 1.1, plain.quick()), "quicker attacks")
+	check(is_equal_approx(better.rests_for(0), plain.rests_for(0)), "speed does nothing for your attacks")
 	for d: DUNGEON in [plain, better]:
 		d.you.hp = 10.0
 		d.foes = []
@@ -2280,14 +2284,16 @@ func nesting() -> void:
 	# Eggs in the wild, as often as the book says, and never when nobody new is left.
 	var c := CAMP.new()
 	c.dice.seed = 6
-	for where: String in ["river", "woods"]:
-		c.eggs = {where: where + "_egg" if where == "river" else "forest_egg"}
-		var eggs := 0
+	for where: Array in [["river", ["river_egg"]], ["woods", ["bird_egg", "forest_egg"]]]:
+		c.eggs = {where[0]: where[1]}
+		var eggs := {}
 		for i in 20000:
 			c.bag = {}
-			c._find(where)
-			eggs += c.count(c.eggs[where])
-		check(absf(eggs / 20000.0 - CAMP.EGG_CHANCE) < 0.004, "%.2f%% of the searches at the %s bring an egg" % [eggs / 200.0, where])
+			c._find(where[0])
+			for kind: String in where[1]:
+				eggs[kind] = eggs.get(kind, 0) + c.count(kind)
+		for kind: String in where[1]:
+			check(absf(eggs[kind] / 20000.0 - {"river_egg": 0.05, "bird_egg": 0.05, "forest_egg": 0.02}[kind]) < 0.005, "%.2f%% of the searches bring a %s" % [eggs[kind] / 200.0, kind])
 	c.eggs = {}
 	c.bag = {}
 	for i in 5000:
@@ -2309,7 +2315,7 @@ func fighting() -> void:
 		for wave: int in range(1, cave.waves + 1):
 			var here := CAVES.kinds(cave, wave)
 			var levels := CAVES.levels(cave, wave)
-			check(here.size() >= 6 and here.all(func(dex: int) -> bool: return dex in CAVES.everyone(cave)), "wave %d of the %s" % [wave, cave.name])
+			check(here == [cave.bosses[wave][0]] if wave % 5 == 0 else here.size() >= 6 and here.all(func(dex: int) -> bool: return dex in CAVES.everyone(cave)), "wave %d of the %s" % [wave, cave.name])
 			check(levels[0] >= cave.levels[0] and levels[1] <= cave.levels[1] and levels[0] <= levels[1], "its levels")
 		check(CAMP.ITEMS.has(cave.key + "_egg") and CAMP.ITEMS.has(cave.key + "_chest") and NURSERY.EGGS[cave.key + "_egg"].brings.all(func(dex: int) -> bool: return dex in CAVES.everyone(cave)), "its egg and its chest")
 	check(CAVES.is_open("mossy", []) and not CAVES.is_open("sandy", []) and CAVES.is_open("sandy", ["mossy"]) and not CAVES.is_open("rusty", ["mossy"]) and CAVES.is_open("rusty", ["mossy", "sandy"]), "each opens the next")
@@ -2332,7 +2338,8 @@ func fighting() -> void:
 ## The rules of the horde.
 func horde() -> void:
 	var any := DUNGEON.new()
-	check(range(1, 6).map(any.to_beat) == [50, 75, 100, 125, 150] and any.to_beat(15) == 400, "25 more in each wave")
+	check(range(1, 12).map(any.to_beat) == [50, 60, 70, 80, 1, 90, 100, 110, 120, 1, 130], "10 more in each wave, and a boss all alone")
+	check(is_equal_approx(DUNGEON.rest_of("slash"), 8.0) and DUNGEON.FACTS.MOVES.slash[2] == 70 and is_equal_approx(DUNGEON.rest_of("cut"), 6.0), "power 50 takes 6 seconds")
 	check(is_equal_approx(DUNGEON.stronger(1, 1), 1.0) and is_equal_approx(DUNGEON.stronger(3, 2), 1.2) and is_equal_approx(DUNGEON.stronger(5, 3), 1.4), "5% a wave, 10% and 20% by stage")
 	var strong := _fighter(7, 5)
 	var usual := DUNGEON.stats_of(12, 10)
@@ -2353,17 +2360,13 @@ func horde() -> void:
 	check(sides.size() >= 4, "from all sides")
 	# What they leave.
 	for stage: int in [1, 2, 3]:
-		var none := 0
 		var least := 999
 		var most := 0
 		for i in 4000:
 			var much := d.coins_from(stage)
-			none += int(much == 0)
-			if much > 0:
-				least = mini(least, much)
-				most = maxi(most, much)
-		print("stage %d: nothing %.0f%%, else %d to %d coins" % [stage, none / 40.0, least, most])
-		check(least == [1, 10, 25][stage - 1] and most == [10, 25, 50][stage - 1] and none > 0, "the coins of stage %d" % stage)
+			least = mini(least, much)
+			most = maxi(most, much)
+		check(least == 0 and most == [10, 25, 50][stage - 1], "the coins of stage %d: %d to %d" % [stage, least, most])
 	# A whole wave: nobody can hurt you here, and the stick goes round.
 	d = _fighter(4, 30, {}, 3)
 	var opened := 0.0
@@ -2387,7 +2390,7 @@ func horde() -> void:
 	check(most_at_once <= DUNGEON.AT_ONCE, "never more than %d at once, got %d" % [DUNGEON.AT_ONCE, most_at_once])
 	for i in 20:
 		d.step(1 / 60.0, Vector2.ZERO)
-	check(d.wave == 2 and d.beaten == 0 and d.left_to_beat() == 75, "then the next wave begins")
+	check(d.wave == 2 and d.beaten == 0 and d.left_to_beat() == 60, "then the next wave begins")
 	# The bosses: each at the beginning of its wave, and after it you choose.
 	for where: Array in CAVES.ALL.map(func(cave: Dictionary) -> Array: return cave.bosses.keys().map(func(n: int) -> Array: return [cave, n])).reduce(func(all: Array, some: Array) -> Array: return all + some, []):
 		var cave: Dictionary = where[0]
@@ -2398,16 +2401,13 @@ func horde() -> void:
 		for i in 90:
 			d.you.hp = d.you.most
 			d.step(1 / 60.0, Vector2.ZERO)
-		check(d.boss_here() and d.boss.dex == cave.bosses[number][0] and d.boss.level == cave.boss and d._came == 0, "the boss of wave %d comes first" % number)
+		check(d.boss_here() and d.boss.dex == cave.bosses[number][0] and d.boss.level == cave.boss and d.foes.size() == 1, "the boss of wave %d comes" % number)
 		for i in 60 * 5:
 			d.you.hp = d.you.most
 			d.boss.hp = 99999.0
 			d.beaten = 0
 			d.step(1 / 60.0, Vector2.ZERO)
-			check(d.foes.size() <= DUNGEON.AT_ONCE_BOSS + 1, "only some others while it is there, got %d" % d.foes.size())
-		d.foes = [d.boss] as Array[Dictionary]
-		d.beaten = d.to_beat(number)
-		d._beat(d._add_foe(10, 2))
+			check(d.foes.size() == 1, "and nobody else, got %d" % d.foes.size())
 		check(not d.resting, "the wave goes on as long as the boss stands")
 		d.boss.hp = 0.0
 		d._beat(d.boss)
@@ -2454,7 +2454,7 @@ func horde() -> void:
 	# Your own attacks: a level up in the middle, a Trail Bundle, the burst.
 	d = _fighter(4, 1)
 	d._earn(8 + 27)
-	check(d.you.level == 3 and d.levels == 2 and d.you.stats == DUNGEON.stats_of(4, 3), "it grows while it fights")
+	check(d.you.level == 3 and d.levels == 2 and d.you.stats == DUNGEON.stats_with(4, 3, [0, 0, 0]), "it grows while it fights")
 	var c := CAMP.new()
 	c.bag = {"oran": 2, "ration": 1}
 	check(not d.feast(c) and c.count("ration") == 1, "no Trail Bundle when it feels well")
@@ -2544,6 +2544,19 @@ func _grows(dex: int, g: GROWTH, stones: int) -> int:
 	return stones
 
 
+## Between two visits it puts its four best attacks on the buttons: the power of each, and half more for its own type.
+func _learns(dex: int, g: GROWTH) -> void:
+	var types := DUNGEON.types_of(FORMS.of(dex))
+	var stats := DUNGEON.stats_of(FORMS.of(dex), g.of(dex).level)
+	var all := MOVES.has_learned(dex, g.of(dex).level)
+	var worth := func(move: String) -> float:
+		var m: Array = DUNGEON.FACTS.MOVES[move]
+		return m[2] / (m[2] / 10.0 + 1) * (1 + m[2] / 200.0) * (1.5 if m[1] in types else 1.0) * stats[3 if m[4] else 1]
+	all.sort_custom(func(a: String, b: String) -> bool: return worth.call(a) > worth.call(b))
+	if not all.is_empty():
+		g.of(dex).moves = all.slice(0, MOVES.SLOTS)
+
+
 func horde_balance() -> void:
 	var fell := 0 # someone who only stands there with a strong one
 	for k in 4:
@@ -2592,6 +2605,7 @@ func _visits(where: String, dex: int, level: int, most: int) -> void:
 	while runs < most and not won:
 		stones = _grows(dex, g, stones)
 		g.of(dex).hp = 1.0
+		_learns(dex, g)
 		var out := plays(runs * 7 + 3, dex, g, {}, 99, where)
 		runs += 1
 		if out[4] > 0 and first == 0:
@@ -2634,16 +2648,23 @@ func honeying() -> void:
 	check(h.honey == 1, "one in two minutes, got %d" % h.honey)
 	check(is_equal_approx(HONEY.pace(10), 2.0) and HONEY.pace(30) == HONEY.pace(10), "ten flower beds make it twice as fast")
 	h.step(99999.0, 0)
-	check(h.honey == HONEY.ROOM and h.heap() == 3, "the hive is full")
+	check(h.honey == 5 and h.heap() == 3, "the hive is full with five")
 	FORMS.now = {415: 416}
-	h.step(99999.0, 0)
-	check(h.honey == HONEY.ROOM * 2 and is_equal_approx(HONEY.pace(0), 2.0), "Vespiquen has room for twice as much")
+	check(is_equal_approx(HONEY.pace(0), 2.0), "Vespiquen is twice as fast")
 	FORMS.now = {}
+	var m := MARKET.new()
+	m.coins = 9999
+	check(h.upgrade(m)[0] and m.coins == 4999 and not h.upgrade(m)[0] and m.coins == 4999 and h.room() == 10, "5,000 PokéCoins for five more")
+	h.step(99999.0, 0)
+	check(h.honey == 10, "and it fills up again")
+	h.honey = 24 # from before, when there was more room
 	var save := SAVE.fresh()
 	h.store_in(save)
 	var back := HONEY.new()
 	back.load_from(SAVE.migrate(JSON.parse_string(JSON.stringify(save))))
-	check(back.honey == h.honey, "it is saved")
+	check(back.honey == h.honey and back.room() == 10, "it is saved")
+	h.step(500.0, 0)
+	check(h.honey == 24, "but no more comes in")
 	h.take(c)
 	check(c.count("honey") == 24 and h.honey == 0, "you take it all")
 	var hearts := {}
@@ -2705,9 +2726,9 @@ func evolving() -> void:
 	check(had.all(func(move: String) -> bool: return move in MOVES.has_learned(1, 32)), "it forgets nothing it had learned")
 	var d := DUNGEON.new()
 	d.begin(1, FORMS.name_of(1), g)
-	check(d.you.dex == 3 and d.you.who == 1 and d.you.stats == DUNGEON.stats_of(3, 32) and d.you.name == "Venusaur", "it fights as what it is now")
+	check(d.you.dex == 3 and d.you.who == 1 and d.you.stats == DUNGEON.stats_with(3, 32, [0, 0, 0]) and d.you.name == "Venusaur", "it fights as what it is now")
 	d._earn(40000)
-	check(g.of(1).level > 32 and not g.all.has(3) and d.you.stats == DUNGEON.stats_of(3, g.of(1).level), "and its level is its own")
+	check(g.of(1).level > 32 and not g.all.has(3) and d.you.stats == DUNGEON.stats_with(3, g.of(1).level, [0, 0, 0]), "and its level is its own")
 	var b := FORMS.now.duplicate()
 	var save := SAVE.fresh()
 	g.store_in(save)
@@ -2752,7 +2773,7 @@ func many_flowers() -> void:
 	for i in 14:
 		words = f.put_flower(Vector2(200 + i * 40, 900), c, i % 2)
 	check(f.flowers.size() == 14 and c.count("flower") == 0 and words.contains("for show"), "14 beds: " + words)
-	check(is_equal_approx(f.growth(), 1.5) and is_equal_approx(f.eaten_chance(), 0.3), "ten of them count")
+	check(is_equal_approx(f.growth(), 1.5) and is_equal_approx(f.eaten_chance(), 0.1), "ten of them count")
 	check(f.look_of("flower:4", "flower") == 0 and f.look_of("flower:5", "flower") == 1, "each has its design")
 	f.set_look("flower:4", 1)
 	var save := SAVE.fresh()
@@ -2843,11 +2864,12 @@ func remembering() -> void:
 	var knows := MOVES.known(7, one)
 	var could := MOVES.could(7, one)
 	check(knows.size() == 4 and not could.is_empty() and could.all(func(m: String) -> bool: return m not in knows), "it can remember %s" % [could])
-	check(MOVES.price(7, one, could[0]) == MOVES.PRICE, "for %d PokéCoins" % MOVES.PRICE)
+	check(MOVES.price(7, one, could[0]) == DUNGEON.FACTS.MOVES[could[0]][2] * 250, "for 250 PokéCoins for each point of power")
 	MOVES.teach(7, one, could[-1], knows[1])
 	var after := MOVES.known(7, one)
 	check(after.size() == 4 and after[1] == could[-1] and knows[1] not in after and knows[1] in MOVES.could(7, one), "the new one takes the place of the old one, got %s" % [after])
-	one.level = 60
+	for i in 30:
+		g.feed_candy(7, 1)
 	check(MOVES.known(7, one) == after, "what you chose stays when it grows")
 	var fresh := MOVES.could(7, one).filter(func(m: String) -> bool: return m not in MOVES.learned(7, 30))
 	check(not fresh.is_empty() and MOVES.price(7, one, fresh[0]) == 0, "what it grew into is free")
@@ -2958,13 +2980,13 @@ func reading() -> void:
 	for id: String in ["river", "tree"]:
 		var rows: Array = BOOK.page(0, id).rows.filter(func(row: Array) -> bool: return not row[0].ends_with("_egg"))
 		check(rows.reduce(func(sum: float, row: Array) -> float: return sum + float(row[2]), 0.0) == 100, "%s adds up to 100%%: %s" % [id, rows])
-	check(BOOK.page(0, "tree").rows[0][2] == "45%" and BOOK.page(0, "woods").rows[0][2] == "40%" and BOOK.page(0, "nets").rows[0][2] == "70%", "sticks 45%; deep in the woods 40%; stones in a net 70%")
+	check(BOOK.page(0, "tree").rows[0][2] == "50%" and BOOK.page(0, "woods").rows[0][2] == "40%" and BOOK.page(0, "nets").rows[0][2] == "70%", "sticks 50%; deep in the woods 40%; stones in a net 70%")
 
 
 ## Rare Candies: at most one in a wave, with the number of the wave as the chance, and what they do in the nursery.
 func sweets() -> void:
 	var g := GROWTH.new()
-	for wave: int in [1, 10, 30]:
+	for wave: int in [1, 11, 31]:
 		var d := DUNGEON.new()
 		d.begin(7, "Squirtle", g, {}, 0, false, "cinder")
 		d.sweets.seed = wave
@@ -2981,7 +3003,9 @@ func sweets() -> void:
 	check(g.feed_candy(7, 1)[0] and g.of(7).level == 10 and g.of(7).points == 900, "one level, and what it had learned stays")
 	g.of(7).level = 99
 	check(g.feed_candy(7, 1)[0] and g.of(7).level == 100 and not g.feed_candy(7, 1)[0], "up to level 100")
-	check(CAMP.ITEMS.rare_candy.tab == "Key items", "it is in the bag")
+	check(CAMP.ITEMS.rare_candy.tab == "Upgrades" and CAMP.ITEMS.torch.tab == "Key items" and CAMP.ITEMS.trap.tab == "Key items", "where it is in the bag")
+	for id: String in CAMP.ITEMS:
+		check(CAMP.ITEMS[id].tab in CAMP.TABS, id + " has a tab")
 
 
 ## The buttons, which you can change in the book.
@@ -3111,10 +3135,148 @@ func trapping() -> void:
 	f.store_in(save)
 	var back := FARM.new()
 	back.load_from(SAVE.migrate(JSON.parse_string(JSON.stringify(save))))
-	check(back.plots[bed].trap, "it is saved")
+	check(back.plots[bed].trap == 5, "it is saved")
+	save.farm.plots[bed].trap = true
+	back.load_from(save)
+	check(back.plots[bed].trap == 5, "one from before is as good as new")
+	# It breaks once it has saved five crops.
+	var saved := 0
+	var said := ""
+	for i in 400:
+		if f.plots[bed].trap == 0:
+			break
+		f.plant(bed, "wheat")
+		var before: int = f.plots[bed].trap
+		f.plots[bed].merge({"stage": FARM.BED_CYCLES - 1, "wet": true, "time": 9999.0}, true)
+		var words := f.step(0.1, KINDLE.START)
+		if f.plots[bed].trap < before:
+			saved += 1
+			said = words
+			check(f.ripe(bed), "the crop is still there")
+		f.clear_plot(bed)
+	check(saved == 5 and said.contains("broke") and f.untrapped_at(f.place(bed)) == bed, "after five it breaks: %s" % said)
+	c.bag.trap = 1
+	f.set_trap(bed, c)
 	f.remove_plot(bed, c)
 	check(c.count("trap") == 1, "and it comes back with the field")
 	start_over()
+
+
+## The dojo: who trains, what they get, and what a better one costs.
+func training() -> void:
+	FORMS.now = {}
+	var d := DOJO.new()
+	var g := GROWTH.new()
+	var m := MARKET.new()
+	var party := [7, 4, 1, 16, 133]
+	d.dice.seed = 5
+	check(d.assign(0, party, g)[0] and d.hands == [7] and party == [4, 1, 16, 133] and not d.assign(1, party, g)[0], "one at first")
+	var total := 0
+	var most := 0
+	for i in 600:
+		var was: int = g.of(7).points
+		g.of(7).level = 50
+		d.step(60.0, g)
+		total += g.of(7).points - was
+		most = maxi(most, g.of(7).points - was)
+	check(most == 25 and absf(total / 600.0 - 12.5) < 1, "0 to 25 exp a minute, got %.1f" % (total / 600.0))
+	for step: Array in [[5000, 2, 50], [10000, 3, 75], [15000, 4, 100]]:
+		m.coins = step[0] - 1
+		check(not d.upgrade(m)[0], "not with too few coins")
+		m.coins = step[0]
+		check(d.upgrade(m)[0] and m.coins == 0 and d.now().room == step[1] and d.now().exp == step[2], "%d: %d can train" % [step[0], step[1]])
+	m.coins = 999999
+	check(not d.upgrade(m)[0] and m.coins == 999999, "that is all")
+	while not party.is_empty() and d.assign(d.hands.size(), party, g)[0]:
+		pass
+	check(d.hands.size() == 4 and party.size() == 1, "four at once")
+	g.of(4).level = 1
+	g.of(4).points = 0
+	var ups := []
+	for i in 20:
+		ups += d.step(60.0, g)
+	check(4 in ups and g.of(4).level > 1, "they grow: %s" % [ups])
+	var save := SAVE.fresh()
+	d.store_in(save)
+	var back := DOJO.new()
+	back.load_from(SAVE.migrate(JSON.parse_string(JSON.stringify(save))))
+	check(back.hands == d.hands and back.level == 4, "it is saved")
+	back.load_from(SAVE.migrate({"version": 7, "name": "A"}))
+	check(back.hands.is_empty() and back.level == 1, "older saves have none")
+	check(d.assign(0, party, g)[0] and d.hands.size() == 3 and party.size() == 2, "and back")
+	var t := TOWN.new()
+	check("dojo" not in t.to_build([133, 7]) and "dojo" in t.to_build([447]), "the dojo needs Riolu")
+	check("lab" not in t.to_build([133, 7]) and "lab" in t.to_build([172]), "the lab an electric one")
+
+
+## Potential, and the vitamins that raise it.
+func vitamins() -> void:
+	FORMS.now = {}
+	var g := GROWTH.new()
+	check(g.of(133).pot == [250, 250, 250] and g.of(7).pot == [0, 0, 0], "Eevee begins with a quarter")
+	check(is_equal_approx(GROWTH.times(0), 0.85) and is_equal_approx(GROWTH.times(600), 1.0) and is_equal_approx(GROWTH.times(1000), 1.1), "what it does")
+	check(not g.vitamin(7, 1, 0, "Protein")[0], "not without one")
+	for i in 20:
+		check(g.vitamin(7, 1, 1, "Protein")[0], "5% each")
+	check(g.of(7).pot == [0, 1000, 0] and not g.vitamin(7, 1, 1, "Protein")[0], "up to 100%%, and only that stat: %s" % [g.of(7).pot])
+	var plain := DUNGEON.stats_of(7, 50)
+	var now := DUNGEON.stats_with(7, 50, g.of(7).pot)
+	check(now[0] == roundi(plain[0] * 0.85) and now[1] == roundi(plain[1] * 1.1) and now[3] == roundi(plain[3] * 1.1) and now[2] == roundi(plain[2] * 0.85) and now[5] == plain[5], "health, both attacks and both defenses: %s" % [now])
+	g.of(7).level = 50
+	var d := DUNGEON.new()
+	d.begin(7, "Squirtle", g)
+	check(d.you.stats == now, "and it fights with them")
+	var save := SAVE.fresh()
+	g.store_in(save)
+	var back := GROWTH.new()
+	back.load_from(SAVE.migrate(JSON.parse_string(JSON.stringify(save))))
+	check(back.of(7).pot == [0, 1000, 0] and back.of(133).pot == [250, 250, 250], "it is saved")
+
+
+## What is in the chests.
+func opening() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 8
+	for cave: Dictionary in CAVES.ALL:
+		var id: String = cave.key + "_chest"
+		check(CHESTS.is_chest(id) and CAMP.ITEMS.has(cave.key + "_dna"), id)
+		var dna := 0
+		var pills := 0
+		for i in 4000:
+			var got := CHESTS.open(id, dice)
+			check(got.coin >= CHESTS.COINS[cave.key][0] and got.coin <= CHESTS.COINS[cave.key][1], "coins")
+			dna += got.get(cave.key + "_dna", 0)
+			for kind: String in CHESTS.KINDS:
+				pills += int(got.has(kind))
+			check(got.keys().all(func(what: String) -> bool: return what in ["coin", cave.key + "_dna"] + CHESTS.KINDS), "nothing else")
+		check(absf(dna / 4000.0 - CHESTS.DNA) < 0.03 and absf(pills / 4000.0 - (CHESTS.VITAMINS if cave.key == "rusty" else 0.0)) < 0.03, "%s: %d DNA, %d times vitamins in 4000" % [id, dna, pills])
+	check(CHESTS.words({"coin": 70, "iron": 2}) == "In the chest: 70 PokéCoins, 2 Iron.", CHESTS.words({"coin": 70, "iron": 2}))
+
+
+## What a Pokémon learns waits until you add it.
+func new_attacks() -> void:
+	FORMS.now = {}
+	var g := GROWTH.new()
+	g.of(7)
+	var had := MOVES.known(7, g.of(7))
+	g.gain(7, 9000)
+	var one := g.of(7)
+	check(one.level > 10 and MOVES.known(7, one) == had and not MOVES.fresh(one).is_empty(), "level %d, and it still knows %s; new: %s" % [one.level, had, MOVES.fresh(one)])
+	var new: String = MOVES.fresh(one)[0]
+	check(MOVES.price(7, one, new) == 0, "for free")
+	MOVES.teach(7, one, new)
+	check(new in MOVES.known(7, one) and new not in MOVES.fresh(one) and new in MOVES.keyed(7, one), "then it is on a button")
+	var save := SAVE.fresh()
+	g.store_in(save)
+	var back := GROWTH.new()
+	back.load_from(SAVE.migrate(JSON.parse_string(JSON.stringify(save))))
+	check(MOVES.fresh(back.of(7)) == MOVES.fresh(one) and MOVES.known(7, back.of(7)) == MOVES.known(7, one), "it is saved")
+	back.load_from(SAVE.migrate({"version": 7, "name": "A", "growth": {"7": {"level": 20.0}}}))
+	check(MOVES.known(7, back.of(7)) == MOVES.usual(7, 20), "an old save keeps what was in use")
+	var was := MOVES.known(7, back.of(7))
+	back.evolve(7, 8)
+	check(MOVES.known(7, back.of(7)) == was, "evolving changes nothing by itself")
+	FORMS.now = {}
 
 
 const EXPECTED_RANDOM := [0.7202267837710679, 0.03866216051392257, 0.4561921926215291, 0.07492800964973867, 0.7630053898319602, 0.481180417817086]

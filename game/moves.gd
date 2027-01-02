@@ -1,12 +1,13 @@
 extends RefCounted
-## The attacks of your Pokémon, and Spinda's shop, where one remembers an attack that it could have learned by now. Until
-## you have been there, a Pokémon knows the last four it learned. After that it knows what you chose. No drawing.
+## The attacks of your Pokémon, and Spinda's shop, where one remembers an attack that it could have learned by now. What it
+## learns by growing it doesn't use by itself (owner, 0.23.0): that waits in `fresh` until you put it on a button, outside
+## the dungeons and for free. No drawing.
 
 const FORMS := preload("res://game/forms.gd")
 const FACTS := preload("res://game/facts.gd")
 
 const SLOTS := 4 # as many as there are face buttons, which have one each (owner, 0.19.0): KEYS.ATTACKS in keys.gd
-const PRICE := 100 # PokéCoins for one it once knew. One it has grown into since your last visit is free
+const PRICE := 250 # PokéCoins for each point of power, for one it once knew (owner, 0.23.0)
 
 
 ## Everything it has learned up to a level, oldest first.
@@ -70,10 +71,28 @@ static func could(dex: int, g: Dictionary) -> Array:
 	return out
 
 
-static func price(dex: int, g: Dictionary, move: String) -> int:
+static func price(_dex: int, g: Dictionary, move: String) -> int:
+	return 0 if move in g.get("fresh", []) else FACTS.MOVES[move][2] * PRICE
+
+
+## Before it grows: what it knows now is what it goes on knowing.
+static func settle(dex: int, g: Dictionary) -> void:
 	if g.get("moves", []).is_empty():
-		return PRICE
-	return PRICE if move in has_learned(dex, g.get("moves_at", 1)) else 0
+		g.moves = known(dex, g)
+
+
+## After it grew: what is new, by level or by its new form. `had` is what it had learned before.
+static func note_new(dex: int, g: Dictionary, had: Array) -> void:
+	for move: String in has_learned(dex, g.level):
+		if move not in had and move not in g.moves and move not in g.fresh:
+			g.fresh.append(move)
+
+
+## What it learned and doesn't use yet, newest first.
+static func fresh(g: Dictionary) -> Array:
+	var out: Array = g.get("fresh", []).duplicate()
+	out.reverse()
+	return out
 
 
 ## Puts an attack in the place of another one, or in a free place when `forgets` is "".
@@ -86,7 +105,7 @@ static func teach(dex: int, g: Dictionary, move: String, forgets := "") -> void:
 	elif has.size() < SLOTS:
 		has.append(move)
 	g.moves = has
-	g.moves_at = maxi(g.get("moves_at", 0), g.level)
+	g.get("fresh", []).erase(move)
 
 
 ## Reads a choice back from a save: only attacks it can have.

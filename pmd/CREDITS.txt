@@ -515,10 +515,13 @@ CHUNSOFT means the sprite is from an official Pokemon Mystery Dungeon game.
 0511: Pokejavi.
 0512: baronessfaron
 0513: AllPatchedUp
+0514: baronessfaron (Simisage of SpriteCollab in the colours of Simisear, by tools/make_missing.gd)
 0515: Pokejavi.
+0516: baronessfaron (Simisage of SpriteCollab in the colours of Simipour, by tools/make_missing.gd)
 0517: baronessfaron, ShyStarryRain
 0518: baronessfaron
 0519: powercristal, Caitemis
+0520: CHUNSOFT (Staravia of SpriteCollab in the colours of Tranquill, by tools/make_missing.gd)
 0521: Top_Kec
 0524: powercristal
 0525: Soulja

@@ -75,7 +75,7 @@ jobs:
           unzip -l build/hollowkin.apk | grep -E "libgodot|boot|main.tscn|build_info"
           # The second-screen plugin must really be inside
           unzip -p build/hollowkin.apk 'classes*.dex' | grep -aq DualScreenAndroid
-          # The owner's name for it: Pkmn Amnesia v0.22
+          # The owner's name for it: Pkmn Amnesia v0.23
           version=$(grep -oP '^config/version="\K[^"]+' project.godot)
           mv build/hollowkin.apk "build/Pkmn Amnesia v${version%.0}.apk"
 

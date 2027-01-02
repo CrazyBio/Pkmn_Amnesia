@@ -20,9 +20,9 @@ const VIEW := {
 	"tent": [3.1, 36], "cottage": [2.7, 60], "stonehouse": [2.6, 66], "house": [2.7, 62], "bag": [6, 14], "table": [6, 14], "chest": [8, 13],
 	"crate": [6.4, 11], "stones": [5.6, 13], "bowl": [8, 4], "birdhouse": [3.4, 46], "board": [4, 42], "pot": [5, 22], "torch": [6.6, 26], "bed": [8, 0],
 	"hole": [9, 1], "flower": [8, 8], "station": [3.5, 50], "book": [9, 1], "market": [3.5, 50], "spinda": [3.3, 56], "shrine": [2.9, 50], "nursery": [2.9, 56],
-	"loom": [2.9, 54], "honey": [3.3, 50], "net": [7, 11],
+	"dojo": [2.6, 8], "lab": [3, 50], "loom": [2.9, 54], "honey": [3.3, 50], "net": [7, 11],
 }
-const STATES := {"crate": ["oran", "cheri", "lum"], "stones": 2, "bowl": ["oran", 4], "board": 3, "flower": 1, "station": true, "nursery": ["mossy_egg", "forest_egg", "river_egg"], "loom": 3, "honey": 2, "net": [2, false]}
+const STATES := {"crate": ["oran", "cheri", "lum"], "stones": 2, "bowl": ["oran", 4], "board": 3, "flower": 1, "station": true, "nursery": ["mossy_egg", "forest_egg", "river_egg"], "loom": 3, "honey": 2, "dojo": 4, "net": [2, false]}
 const ROADS := ["dirt", "wood", "stone"]
 const CROPS := ["wheat", "oran", "cheri", "lum"]
 

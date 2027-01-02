@@ -15,7 +15,8 @@ const MEOWTH := 52
 const HAPPINY := 440
 const SPINDA := 327
 const COMBEE := 415
-## `with` is who has to live with you before you can build it, or "bug" for any bug Pokémon. `after` is how many bosses you
+const RIOLU := 447
+## `with` is who has to live with you before you can build it, or "bug" or "electric" for any of that type. `after` is how many bosses you
 ## have to beat first.
 const BUILDINGS := {
 	"board": {"name": "Notice board", "reach": 46.0, "label": "Read the board", "cost": {"plank": 6, "stick": 4},
@@ -34,6 +35,10 @@ const BUILDINGS := {
 		"text": "Combee makes honey there, and sells treats.", "stands": "The Honey Pot is open. Combee fills the hive with honey."},
 	"shrine": {"name": "Evolution Shrine", "reach": 58.0, "label": "Evolution Shrine", "cost": {"stone": 40, "flower": 2}, "after": 1,
 		"text": "With a Memory Stone a Pokémon evolves there.", "stands": "The shrine stands. Bring a Memory Stone, and a Pokémon can evolve."},
+	"dojo": {"name": "Dojo", "reach": 62.0, "middle": Vector2(0, 40), "label": "Dojo", "cost": {"log": 20, "stone": 40}, "with": RIOLU,
+		"text": "Pokémon train there by themselves.", "stands": "The dojo is ready. Send someone there, and it gets experience every minute."},
+	"lab": {"name": "Lab", "reach": 62.0, "label": "Lab", "cost": {"plank": 24, "stone": 40}, "with": "electric",
+		"text": "Vitamins raise a Pokémon's potential there.", "stands": "The lab hums. With vitamins from Rusty Chests a Pokémon gets more out of itself."},
 }
 ## Better versions of what stands already. They need no place of their own.
 const WORKS := {
@@ -97,7 +102,11 @@ func to_build(owned: Array) -> Array:
 
 
 static func _have(who: Variant, owned: Array) -> bool:
-	return owned.any(LOOM.is_bug) if who is String else who == 0 or who in owned
+	return owned.any(is_type.bind(who)) if who is String else who == 0 or who in owned
+
+
+static func is_type(dex: int, type: String) -> bool:
+	return LOOM.FACTS.POKEMON.has(dex) and type in LOOM.FACTS.POKEMON[dex].types
 
 
 ## What can be made better now. The circle in steps, after the trimming; the station only when there is a pot.
@@ -137,7 +146,7 @@ func has_station() -> bool:
 
 func actions(player: Vector2) -> Array:
 	for id: String in built:
-		var far := player.distance_to(KINDLE.spot(id))
+		var far := player.distance_to(KINDLE.spot(id) + BUILDINGS[id].get("middle", Vector2.ZERO))
 		if far < BUILDINGS[id].reach and far < player.distance_to(KINDLE.bench()):
 			return [{"id": id, "label": "Cooking station" if id == "pot" and has_station() else BUILDINGS[id].label}]
 	return []

@@ -192,6 +192,14 @@ static func egg(c: PEN, x: float, y: float, s: float, tones: Array) -> void:
 
 
 ## A locked chest with moss on it.
+## Beside what gets better.
+static func _plus(c: PEN) -> void:
+	c.ellipse(12, -11, 7, 7, INK)
+	c.ellipse(12, -11, 5.8, 5.8, Color("4f9a3f"))
+	c.line([[12, -14.2], [12, -7.8]], 2.2, Color.WHITE)
+	c.line([[8.8, -11], [15.2, -11]], 2.2, Color.WHITE)
+
+
 static func padlock(c: PEN, x: float, y: float) -> void:
 	c.ring(x, y - 5, 6, 5, INK)
 	c.ring(x, y - 5, 6, 2.8, Color("c3cec3"))
@@ -604,10 +612,77 @@ static func draw(c: PEN, id: String, x: float, y: float) -> void:
 			c.line([[-6, 0.4], [6, 0.4]], 1.6, Color("a5742c")) # a Poké Ball on it
 			c.ellipse(0, 0.4, 2.8, 2.8, Color("a5742c"))
 			c.ellipse(0, 0.4, 1.5, 1.5, Color("fff2c0"))
-		"mossy_egg", "forest_egg", "river_egg", "sandy_egg", "rusty_egg", "crystal_egg", "cinder_egg":
+		"dojo": # the gate with a fist on it
+			for side: float in [-9.0, 9.0]:
+				c.line([[side, 14], [side * 0.94, -8]], 5.4, INK)
+				c.line([[side, 13], [side * 0.94, -8]], 3.2, Color("b8432f"))
+			c.line([[-12, -4], [12, -4]], 4.6, INK)
+			c.line([[-11.4, -4], [11.4, -4]], 2.6, Color("b8432f"))
+			c.poly([[-18, -16], [-15, -8], [15, -8], [18, -16], [9, -12.6], [-9, -12.6]], INK)
+			c.poly([[-16, -14], [-14, -9.2], [14, -9.2], [16, -14], [9, -11.4], [-9, -11.4]], Color("53666a"))
+			c.round_rect(Rect2(-6, -1, 12, 11), 3, INK)
+			c.round_rect(Rect2(-4.8, 0.2, 9.6, 8.6), 2.4, Color("efcf9a"))
+			for k in 3:
+				c.line([[-2.4 + k * 2.4, 0.6], [-2.4 + k * 2.4, 4.6]], 0.9, INK)
+		"bigger_dojo":
+			draw(c, "dojo", 0, 0)
+			_plus(c)
+		"bigger_hive":
+			draw(c, "honey", 0, 0)
+			_plus(c)
+		"lab":
+			c.ellipse(0, -2, 12.4, 13, INK)
+			c.ellipse(0, -2, 11, 11.6, Color("1d5450"))
+			for k in 7:
+				var high := 4.0 * sin(k * 0.95)
+				c.line([[-7.5 + k * 2.5, -6 - high], [-7.5 + k * 2.5, -6 + high]], 0.8, Color("d5fff0"))
+				c.ellipse(-7.5 + k * 2.5, -6 - high, 1.3, 1.3, Color("7fd4ff"))
+				c.ellipse(-7.5 + k * 2.5, -6 + high, 1.3, 1.3, Color("ffb0d0"))
+			c.rect(-15, 0, 30, 15, INK)
+			c.rect(-13.8, 1.2, 27.6, 12.6, Color("b9c6c4"))
+			c.round_rect(Rect2(-3.6, 4, 7.2, 9.8), 2, Color("4a6a72"))
+			c.rect(-11.4, 4, 5, 5, Color("7ff0c8"))
+			c.rect(6.4, 4, 5, 5, Color("7ff0c8"))
+			c.line([[0, -14], [0, -18]], 1.6, INK)
+			c.ellipse(0, -18, 2.4, 2.4, Color("ffe066"))
+		"hp_up", "protein", "iron": # a bottle of pills
+			var tone: Color = {"hp_up": Color("ff7f96"), "protein": Color("f2a03c"), "iron": Color("8fa9c9")}[id]
+			c.round_rect(Rect2(-10, -9, 20, 25), 5, INK)
+			c.round_rect(Rect2(-8.8, -7.8, 17.6, 22.6), 4, tone)
+			c.rect(-8.8, -0.6, 17.6, 9.6, Color("f6f2e6"))
+			c.round_rect(Rect2(-7.4, -6, 3, 19), 1.5, Color(1, 1, 1, 0.45))
+			c.round_rect(Rect2(-8, -16, 16, 8.4), 2, INK)
+			c.round_rect(Rect2(-6.8, -14.8, 13.6, 6), 1.4, Color("f6f2e6"))
+			for k in 4:
+				c.line([[-4.5 + k * 3, -14], [-4.5 + k * 3, -10]], 0.9, Color("b9b3a4"))
+			if id == "hp_up":
+				heart(c, 0.6, 4.2, 4, Color("e0524a"))
+			elif id == "protein":
+				c.line([[-4, 7], [4.4, 0.6]], 1.8, Color("c8472f"))
+				c.line([[-3.6, 0.8], [4.4, 7]], 1.8, Color("c8472f"))
+			else:
+				c.convex([[-3.6, 1], [4.4, 1], [4.4, 4.6], [0.4, 8.2], [-3.6, 4.6]], Color("4a6fa5"))
+		"mossy_dna", "sandy_dna", "rusty_dna", "crystal_dna", "cinder_dna": # a strand in a glass tube
+			var tones: Array = {"mossy_dna": [Color("7fdc6a"), Color("3f7f45")], "sandy_dna": [Color("ffd98a"), Color("b07a34")], "rusty_dna": [Color("ffe066"), Color("b5623a")],
+				"crystal_dna": [Color("bfe9ff"), Color("9a7ee0")], "cinder_dna": [Color("ff9a4a"), Color("c8372f")]}[id]
+			c.save()
+			c.rotate(0.35)
+			c.round_rect(Rect2(-7.6, -14, 15.2, 30), 7, INK)
+			c.round_rect(Rect2(-6.4, -12.8, 12.8, 27.6), 6, Color("17302f"))
+			for k in 10:
+				var wide := 4.4 * sin(k * 0.8 + 0.5)
+				var row := -7.5 + k * 2.1
+				c.line([[-wide, row], [wide, row]], 0.9, Color(1, 1, 1, 0.55))
+				c.ellipse(-wide, row, 1.5, 1.5, tones[0])
+				c.ellipse(wide, row, 1.5, 1.5, tones[1])
+			c.round_rect(Rect2(-5, -10, 2, 20), 1, Color(1, 1, 1, 0.3))
+			c.round_rect(Rect2(-8.6, -18, 17.2, 7.4), 2, INK)
+			c.round_rect(Rect2(-7.4, -16.8, 14.8, 5), 1.4, tones[1])
+			c.restore()
+		"mossy_egg", "forest_egg", "river_egg", "bird_egg", "sandy_egg", "rusty_egg", "crystal_egg", "cinder_egg":
 			var tones: Array = {"mossy_egg": [Color("8fb870"), Color("4f8a4a"), Color("d5e6a8")],
 				"sandy_egg": [Color("e2c07a"), Color("a5763a"), Color("fbeabf")], "rusty_egg": [Color("a9b6bd"), Color("b5623a"), Color("e9f0f2")],
-				"crystal_egg": [Color("bfe4f5"), Color("9a7ee0"), Color("ffffff")], "cinder_egg": [Color("5a3a3a"), Color("ff7a2e"), Color("a56a5c")], "forest_egg": [Color("e6c9a0"), Color("b5703f"), Color("f8e9cc")], "river_egg": [Color("9fd0e6"), Color("4684b0"), Color("e0f4ff")]}[id]
+				"crystal_egg": [Color("bfe4f5"), Color("9a7ee0"), Color("ffffff")], "cinder_egg": [Color("5a3a3a"), Color("ff7a2e"), Color("a56a5c")], "forest_egg": [Color("e6c9a0"), Color("b5703f"), Color("f8e9cc")], "river_egg": [Color("9fd0e6"), Color("4684b0"), Color("e0f4ff")], "bird_egg": [Color("d6e9dd"), Color("7d6a58"), Color("ffffff")]}[id]
 			egg(c, 0, 14, 1.0, tones)
 		"mossy_chest", "sandy_chest", "rusty_chest", "crystal_chest", "cinder_chest":
 			chest(c, 0, 13, id.trim_suffix("_chest"))

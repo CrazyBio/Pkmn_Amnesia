@@ -12,31 +12,42 @@ const COMBEE := 415
 const TIME := 120.0 # seconds for one honey
 const PER_FLOWER := 0.1 # this much faster for each flower bed
 const FLOWERS := 10 # that count
-const QUEEN := 2.0 # times as fast, and room for twice as much, once Combee has evolved
-const ROOM := 12 # honey in the hive
+const QUEEN := 2.0 # times as fast, once Combee has evolved
+const ROOM := 5 # honey in the hive at first, and this much more with each upgrade (owner, 0.23.0)
+const UPGRADE := 5000 # PokéCoins for each (owner)
 const TREAT := 5 # honey for the first heart, and this much more for each next one (owner, 0.22.0)
 const MOST_HEARTS := 3 # that treats can give; the others come from the notice board (owner, 0.22.0)
 const REACH := 56.0
 
 var honey := 0 # in the hive
 var time := 0.0
+var bigger := 0 # how many upgrades the hive has
 
 
 func load_from(save: Dictionary) -> void:
-	honey = clampi(int(save.honey.get("honey", 0)), 0, ROOM * int(QUEEN))
+	bigger = maxi(int(save.honey.get("bigger", 0)), 0)
+	honey = maxi(int(save.honey.get("honey", 0)), 0) # what was made when there was more room stays
 	time = clampf(float(save.honey.get("time", 0)), 0, TIME)
 
 
 func store_in(save: Dictionary) -> void:
-	save.honey = {"honey": honey, "time": snappedf(time, 0.1)}
+	save.honey = {"honey": honey, "time": snappedf(time, 0.1), "bigger": bigger}
 
 
 static func is_queen() -> bool:
 	return FORMS.of(COMBEE) != COMBEE
 
 
-static func room() -> int:
-	return ROOM * (int(QUEEN) if is_queen() else 1)
+func room() -> int:
+	return ROOM * (1 + bigger)
+
+
+## Room for five more.
+func upgrade(market: RefCounted) -> Array:
+	if not market.pay(UPGRADE):
+		return [false, market.short(UPGRADE)]
+	bigger += 1
+	return [true, "The hive has room for %d honey now." % room()]
 
 
 static func pace(flowers: int) -> float:
@@ -82,7 +93,7 @@ func treat(dex: int, hearts: Dictionary, camp: CAMP) -> Array:
 
 ## How full the hive looks, 0 to 3.
 func heap() -> int:
-	return 0 if honey == 0 else 1 if honey < 4 else 2 if honey < 9 else 3
+	return 0 if honey == 0 else 1 if honey < 4 else 2 if honey < 9 and honey < room() else 3
 
 
 func actions(player: Vector2, built: bool) -> Array:

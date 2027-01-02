@@ -22,8 +22,7 @@ const STONE := "memory_stone" # a boss leaves these
 const BOSS_TIMES := 2.0
 ## By stage: 1, 2, 3, and 4 for a legendary one (all but the coins of the last: owner).
 const EXP := {1: 10, 2: 25, 3: 50, 4: 500}
-const COINS := {1: [0, 10], 2: [10, 25], 3: [25, 50], 4: [50, 100]}
-const NO_COINS := 0.4 # the chance of none at all, from the second stage on
+const COINS := {1: [0, 10], 2: [0, 25], 3: [0, 50], 4: [0, 100]} # owner, 0.23.0
 
 const FAR := 190.0 # a special attack flies this far
 const BOLT := 360.0 # units a second
@@ -34,9 +33,8 @@ const FOE_HITS := 0.35 # 0.42 while there were berries; times `hits` of the cave
 const FOE_PACE := 56.0 # units a second, and more for the quick ones; you walk 104 and more
 const BURST := 105.0 # an attack with the body: everyone this near is hit and thrown back
 const BLAST := 58.0 # and one that flies hits who is this near to where it lands
-const STRIKE_HITS := 1.45 # times what the games say
-const STRIKE_REST := [0.7, 5.0] # seconds before a button works again: the least, and the most for strong attacks
-const STRIKE_POWER := 36.0 # one second more for each this much power
+const STRIKE_HITS := 2.2 # times what the games say. 1.45 while they rested half as long
+const STRIKE_POWER := 10.0 # an attack rests one second for each this much power, and one more (owner, 0.23.0)
 const STRIKE_PAUSE := 0.4 # between two buttons
 const STRIKE_PUSH := 300.0 # how hard it throws them back
 const REGEN := 0.003 # of its health each second. The market adds HP
@@ -50,7 +48,6 @@ const COME_FASTER := 0.93 # times that in each next wave, as they get bigger
 const AT_ONCE := 11 # in the first wave
 const AT_ONCE_MORE := 3 # in each next one
 const AT_ONCE_MOST := 30
-const AT_ONCE_BOSS := 9 # while the boss is there
 const COMES_FROM := 390.0 # how far off: just out of sight
 
 const BOSS_REACH := 46.0
@@ -60,10 +57,12 @@ const BOSS_CHARGE := 430.0 # units a second
 const BOSS_GOES := 0.75 # seconds
 const BOSS_EGG := 0.25 # the chance that it leaves an egg; the first time it always does (owner, 0.18.0)
 const EGG := 0.001 # that one of the others does. Besides coins they leave nothing else (owner, 0.21.0)
+const EGG_MORE := 0.0009 # for each step of Rare items at Meowth's: to 1% (owner, 0.21.0)
 
 ## A Rare Candy: 1% in the first wave, 2% in the second and so on, and never more than one in a wave (owner, 0.22.0). We
 ## took it as the chance for the whole wave; one of its Pokémon leaves it.
 const CANDY := 0.01
+const CANDY_MORE := 0.01 # for each step of Rare items (owner, 0.23.0: it works on these too; how much is ours)
 
 var cave := CAVES.ALL[0] # one of caves.gd
 var wave := 0
@@ -135,6 +134,19 @@ static func damage(by: Dictionary, on: Dictionary, move: String) -> float:
 	return out * (1.5 if m[1] in by.types else 1.0) * against(m[1], on.types)
 
 
+## Seconds for the screen: 6 or 7.5.
+static func short(seconds: float) -> String:
+	return ("%.1f" % seconds).trim_suffix(".0")
+
+
+## The stats of one of yours: what its potential makes of them (see growth.gd).
+static func stats_with(dex: int, level: int, pot: Array) -> Array:
+	var out := stats_of(dex, level)
+	for i in 5:
+		out[i] = roundi(out[i] * GROWTH.times(pot[[0, 1, 2, 1, 2][i]]))
+	return out
+
+
 ## The attack that will do most, chance to miss included; `special` for only the ones that fly. "" if nothing works.
 static func best_move(by: Dictionary, on: Dictionary, special := false) -> String:
 	var best := ""
@@ -173,6 +185,7 @@ func begin(dex: int, name: String, growth: GROWTH, plus := {}, eggs := 0, first 
 	_first = first
 	you = _someone(FORMS.of(dex), name, growth.of(dex).level)
 	you.who = dex
+	you.stats = stats_with(you.dex, you.level, growth.of(dex).pot)
 	you.moves = MOVES.known(dex, growth.of(dex))
 	keys = MOVES.keyed(dex, growth.of(dex))
 	you.moving = false
@@ -201,7 +214,7 @@ func next_wave() -> void:
 	boss = {}
 	resting = false
 	_boss_due = has_boss(wave)
-	_candy_from = sweets.randi_range(1, to_beat(wave)) if sweets.randf() < wave * CANDY else 0
+	_candy_from = sweets.randi_range(1, to_beat(wave)) if sweets.randf() < wave * CANDY + _plus_of("up_rare") * CANDY_MORE else 0
 	_came = 0
 	_next_in = CALM
 	pause = 0.0
@@ -264,7 +277,7 @@ func step(delta: float, stick: Vector2) -> void:
 		pause -= delta
 		if pause <= 0:
 			next_wave()
-	you.hp = minf(you.hp + (you.most * REGEN + _plus_of("up_regen") / 10) * delta, you.most)
+	you.hp = minf(you.hp + (you.most * REGEN + _plus_of("up_regen") / 60) * delta, you.most)
 	_send_foes(delta)
 	_foes_go(delta)
 	if over != "":
@@ -314,7 +327,7 @@ func _send_foes(delta: float) -> void:
 
 
 func at_once() -> int:
-	return AT_ONCE_BOSS if boss_here() else mini(AT_ONCE + AT_ONCE_MORE * (wave - 1), AT_ONCE_MOST)
+	return mini(AT_ONCE + AT_ONCE_MORE * (wave - 1), AT_ONCE_MOST)
 
 
 func foe_level() -> int:
@@ -350,12 +363,12 @@ static func _boost(foe: Dictionary, times: float) -> void:
 
 func _boss_comes() -> void:
 	_boss_due = false
+	_came += 1
 	boss = _add_foe(cave.bosses[wave][0], cave.boss)
 	boss.boss = true
 	_boost(boss, BOSS_TIMES)
 	boss.most /= FOE_HP # there is only one of these
 	boss.hp = boss.most
-	_next_in = 3.0
 	events.append({"kind": "boss", "words": cave.bosses[wave][1]})
 
 
@@ -457,19 +470,14 @@ func _bolts_fly(delta: float) -> void:
 			bolts.erase(bolt)
 
 
-## Seconds that an attack rests: longer for a strong one.
+## Seconds that an attack rests: power 50 takes 6 (owner, 0.23.0: power / 10 + 1). How quick the Pokémon is doesn't matter.
 static func rest_of(move: String) -> float:
-	return minf(STRIKE_REST[0] + FACTS.MOVES[move][2] / STRIKE_POWER, STRIKE_REST[1])
-
-
-## The quick ones are ready sooner.
-func quick() -> float:
-	return clampf(1.25 - speed_of(you) / 260, 0.6, 1.15) / (1 + _plus_of("up_speed"))
+	return FACTS.MOVES[move][2] / STRIKE_POWER + 1
 
 
 ## The rest of one of your buttons, with what the market takes off.
 func rests_for(which: int) -> float:
-	return rest_of(keys[which]) * quick() * (1 - _plus_of("up_rest"))
+	return rest_of(keys[which]) * (1 - _plus_of("up_rest"))
 
 
 ## One of the four buttons: the attack you put there. Nothing else attacks (owner, 0.22.0). With the body it hits everyone round you and
@@ -514,16 +522,15 @@ func _hit(foe: Dictionary, move: String, push: Vector2) -> void:
 
 func _beat(foe: Dictionary) -> void:
 	foes.erase(foe)
-	if not foe.boss:
-		beaten += 1
-		if beaten == _candy_from:
-			drops.append({"at": foe.at, "item": "rare_candy", "amount": 1, "time": 0.0})
+	beaten += 1
+	if beaten == _candy_from:
+		drops.append({"at": foe.at, "item": "rare_candy", "amount": 1, "time": 0.0})
 	events.append({"kind": "faint", "who": foe.id, "words": ""})
 	_drop(foe)
 	_earn(roundi(EXP[foe.stage] * cave.exp))
 	if foe.boss:
 		_boss_falls(foe)
-	if beaten < to_beat(wave) or boss_here() or _boss_due:
+	if beaten < to_beat(wave):
 		return
 	if has_boss(wave):
 		resting = true
@@ -544,9 +551,7 @@ func _earn(amount: int) -> void:
 	levels += up
 	var was: float = you.hp / you.most
 	you.level = _growth.of(you.who).level
-	you.stats = stats_of(you.dex, you.level)
-	you.moves = MOVES.known(you.who, _growth.of(you.who))
-	keys = MOVES.keyed(you.who, _growth.of(you.who))
+	you.stats = stats_with(you.dex, you.level, _growth.of(you.who).pot)
 	you.most = _your_most()
 	you.hp = you.most * was
 	events.append({"kind": "level", "level": you.level})
@@ -558,8 +563,6 @@ func _more(amount: int, id: String) -> int:
 
 
 func coins_from(stage: int) -> int:
-	if stage > 1 and dice.randf() < NO_COINS:
-		return 0
 	return dice.randi_range(COINS[stage][0], COINS[stage][1])
 
 
@@ -567,7 +570,7 @@ func _drop(foe: Dictionary) -> void:
 	var much := COINS[3][1] as int if foe.boss else coins_from(foe.stage)
 	if much > 0:
 		_lay(foe.at, "coin", _more(much, "up_coins"))
-	if not foe.boss and _eggs > 0 and dice.randf() < EGG + _plus_of("up_rare"):
+	if not foe.boss and _eggs > 0 and dice.randf() < EGG + _plus_of("up_rare") * EGG_MORE:
 		_lay_egg(foe.at)
 
 

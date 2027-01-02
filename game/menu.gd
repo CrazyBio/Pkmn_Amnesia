@@ -29,7 +29,7 @@ const ROWS := 2
 const DEX_COLUMNS := 7 # the Pokédex has smaller pictures
 const DEX_ROWS := 3
 
-var open := "" # "", "bag", "craft", "party" (your Pokémon), "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "market", "nursery", "loom", "spinda", "shrine", "birdhouse", "honey" (Combee's shop), "caves" (which dungeon), "team" (who goes into the dungeon), "keys" (attacks on buttons), "dex" or "book", which is on the top screen
+var open := "" # "", "bag", "craft", "party" (your Pokémon), "build" (what to make in the hollow), "skills", "house", "crate", "mine", "chest", "board", "pot", "station", "market", "nursery", "loom", "spinda", "shrine", "birdhouse", "honey" (Combee's shop), "dojo", "lab", "caves" (which dungeon), "team" (who goes into the dungeon), "keys" (attacks on buttons), "dex" or "book", which is on the top screen
 var plot := -1 # the bed or tree hole you are choosing a seed for
 var bowl := -1 # the bowl you are choosing food for
 var tab := 0
@@ -38,7 +38,7 @@ var on_tabs := false
 var first_row := 0
 var note := ""
 var who := 0 # the Pokémon you chose at Meowth's or Spinda's
-var learns := "" # the attack you chose at Spinda's, or the button that changes places
+var learns := "" # the attack you chose at Spinda's, or the button that changes places, or "new:" and an attack
 var came_from := "" # where the attacks on buttons were opened: "party" or "market"
 var chip := -1 # which filter the D-pad is on, or -1
 var gen := 0 # 0 for all
@@ -84,7 +84,7 @@ func back() -> bool:
 	if open == "team":
 		show("caves")
 		return true
-	if open not in ["market", "spinda", "shrine"] or who == 0:
+	if open not in ["market", "spinda", "shrine", "lab"] or who == 0:
 		return false
 	go_on(who if learns != "" else 0)
 	return true
@@ -92,12 +92,12 @@ func back() -> bool:
 
 ## Whether you choose one of your Pokémon here.
 func picks() -> bool:
-	return open in ["party", "mine", "team", "loom", "birdhouse", "honey", "house"] or choosing_who() or (open == "station" and tab == 3) or (open == "nursery" and tab > 0)
+	return open in ["party", "mine", "team", "loom", "birdhouse", "house"] or choosing_who() or (open == "station" and tab == 3) or (open == "nursery" and tab > 0) or open in ["honey", "dojo"] and tab == 0
 
 
-## At Meowth's, Spinda's and the shrine you say first which Pokémon it is for.
+## At Meowth's, Spinda's, the shrine and the lab you say first which Pokémon it is for.
 func choosing_who() -> bool:
-	return open in ["market", "spinda", "shrine"] and who == 0
+	return open in ["market", "spinda", "shrine", "lab"] and who == 0
 
 
 static func generation(dex: int) -> int:
@@ -145,8 +145,14 @@ func tabs() -> Array:
 	if plot >= 0 or bowl >= 0:
 		return [] # only what can go in there
 	match open:
-		"party", "mine", "board", "pot", "market", "team", "loom", "birdhouse", "house", "spinda", "shrine", "honey", "caves", "craft", "keys":
+		"party", "mine", "board", "pot", "market", "team", "loom", "birdhouse", "house", "spinda", "shrine", "caves", "craft", "lab":
 			return []
+		"keys":
+			return ["Buttons", "New"]
+		"honey":
+			return ["Treats", "Hive"]
+		"dojo":
+			return ["Train", "Upgrade"]
 		"nursery":
 			return ["Eggs", "Beds", "Helpers", "Candy"]
 		"station":
@@ -163,7 +169,7 @@ func tabs() -> Array:
 			return ["Crate", "Bag"]
 		"chest":
 			return ["Chest", "Bag"]
-	return ["Food", "Seeds", "Crafting", "Key items"]
+	return CAMP.TABS
 
 
 ## What the open tab holds: item ids, "make_" and an item id, projects, or Pokémon numbers.
@@ -212,6 +218,8 @@ func entries(camp: CAMP, party: Array, farm: FARM, chest := {}, mine: MINE = nul
 
 
 func turn(by: int) -> void:
+	if open == "keys":
+		learns = ""
 	if not tabs().is_empty():
 		_turn_to(posmod(tab + by, tabs().size()))
 
@@ -276,6 +284,8 @@ func keep_in(total: int) -> void:
 func tab_box(i: int) -> Rect2:
 	if open == "dex": # beside the title
 		return Rect2(122 + i * 78, 31, 74, 26)
+	if tabs().size() > 4: # narrower, so that all fit
+		return Rect2(32 + i * 70.4, 64, 67, 26)
 	return Rect2(32 + i * 84, 64, 80, 26)
 
 

@@ -2,7 +2,7 @@ extends RefCounted
 ## The save lives in user://, apart from game content, so updates never touch it.
 ## It has its own file name: the old dungeon prototype wrote save.json, and that one is left alone.
 
-const VERSION := 7
+const VERSION := 8 # 8 knows the dojo, potential and learned attacks; what older saves lack is filled in where it is read
 const SKY := preload("res://game/sky.gd")
 const KINDLE := preload("res://game/kindle.gd")
 const FARM := preload("res://game/farm.gd")
@@ -37,7 +37,7 @@ const SCARECROW_BACK := {"stick": 5, "plank": 2} # what it was made of
 static func fresh() -> Dictionary:
 	return {"version": VERSION, "name": "", "friends": [], "bag": {}, "sticks": 0, "stick_time": 0.0, "bowls": [], "farm": {}, "birdhouse": false, "birds": [], "book": false,
 		"spots": {"bag": _flat(KINDLE.SPOTS.bag), "stones": _flat(KINDLE.SPOTS.stones)},
-		"skills": {}, "home": {}, "mine": {}, "town": {}, "board": {}, "growth": {}, "market": {}, "nursery": {}, "loom": {}, "honey": {}, "hours": SKY.START}
+		"skills": {}, "home": {}, "mine": {}, "town": {}, "board": {}, "growth": {}, "market": {}, "nursery": {}, "loom": {}, "honey": {}, "dojo": {}, "hours": SKY.START}
 
 
 static func read(path := FILE) -> Dictionary:

@@ -20,6 +20,9 @@ const CAVES := preload("res://game/caves.gd")
 const DUNGEON := preload("res://game/dungeon.gd")
 const KINDLE := preload("res://game/kindle.gd")
 const KEYS := preload("res://game/keys.gd")
+const DOJO := preload("res://game/dojo.gd")
+const CHESTS := preload("res://game/chests.gd")
+const GROWTH := preload("res://game/growth.gd")
 
 const TABS := ["Gathering", "Farming", "Buildables", "Dungeons", "Settings"]
 const SETTINGS := 4
@@ -32,8 +35,8 @@ const LISTS := [
 	{"home": ["Your house", "home"], "house": ["Farmhouse", "house"], "birdhouse": ["Birdhouse", "birdhouse"], "road": ["Roads", "design_road"], "ditch": ["Channels", "design_ditch"],
 		"fence": ["Fences", "design_fence"], "torch": ["Torches", "torch"], "board": ["Notice board", "board"], "pot": ["Cooking pot", "pot"], "station": ["Cooking station", "station"],
 		"market": ["Meowth's Market", "market"], "nursery": ["Nursery", "nursery"], "loom": ["Bug's Loom", "loom"], "spinda": ["Spinda's Moves", "spinda"], "honey": ["The Honey Pot", "honey"],
-		"shrine": ["Evolution Shrine", "shrine"], "ring": ["Campfire circle", "ring"]},
-	{"fight": ["Fighting", "keys"], "waves": ["Waves, bosses", "mossy_chest"], "finds": ["What you find", "coin"], "levels": ["Getting stronger", "up_exp"],
+		"shrine": ["Evolution Shrine", "shrine"], "dojo": ["Dojo", "dojo"], "lab": ["Lab", "lab"], "ring": ["Campfire circle", "ring"]},
+	{"fight": ["Fighting", "keys"], "waves": ["Waves, bosses", "mossy_chest"], "finds": ["What you find", "coin"], "levels": ["Getting stronger", "up_exp"], "chests": ["Chests", "rusty_chest"],
 		"mossy": ["Mossy Cave", "cave_mossy"], "sandy": ["Quicksand Cave", "cave_sandy"], "rusty": ["Factory", "cave_rusty"], "crystal": ["Crystal Cavern", "cave_crystal"], "cinder": ["Cinderscale Cave", "cave_cinder"]},
 ]
 
@@ -41,8 +44,8 @@ const PAPER := Rect2(22, 12, 596, 336)
 const LEFT := Rect2(42, 26, 262, 308)
 const RIGHT := Rect2(336, 26, 262, 308)
 const CROSS := Rect2(594, 6, 30, 30)
-const ROWS := 9
-const LINE := 28.0
+const ROWS := 10
+const LINE := 25.5
 
 
 static func entries(tab: int) -> Array:
@@ -117,6 +120,10 @@ static func locked(tab: int, id: String, known: Dictionary) -> String:
 			return "A dizzy one remembers every attack there is. It stumbles between your crops."
 		if id == "loom" and not known.owned.any(LOOM.is_bug):
 			return "Bug Pokémon can spin string. They come where berry trees grow."
+		if id == "dojo" and not lives.call([TOWN.RIOLU]):
+			return "A small blue one loves to fight. Only the smell of Forest Stew brings it here."
+		if id == "lab" and not known.owned.any(TOWN.is_type.bind("electric")):
+			return "It takes a Pokémon with power in its cheeks, its wool or its tail. Some hatch from Forest Eggs."
 		if id == "shrine" and known.wins < TOWN.BUILDINGS.shrine.after:
 			return "Beat a boss in one of the dungeons first."
 	if tab == 3:
@@ -154,10 +161,10 @@ static func _about(tab: int) -> Dictionary:
 static func _gathering(id: String) -> Dictionary:
 	match id:
 		"river":
-			return {"rows": [["stone", _some("stones"), _percent(CAMP.SEARCH_CHANCE)], ["", "Nothing", _percent(1 - CAMP.SEARCH_CHANCE)], ["river_egg", "A River Egg", _percent(CAMP.EGG_CHANCE)]],
+			return {"rows": [["stone", _some("stones"), _percent(CAMP.SEARCH_CHANCE)], ["", "Nothing", _percent(1 - CAMP.SEARCH_CHANCE)], ["river_egg", "A River Egg", _percent(CAMP.EGG_CHANCE.river_egg)]],
 				"words": "Stand by the water and search. That takes %d seconds, and starts again by itself. Each water Pokémon in your party saves a second." % CAMP.TIMES.river}
 		"tree":
-			return {"rows": [["stick", _some("sticks"), _percent(CAMP.SEARCH_CHANCE * (1 - CAMP.LOG_CHANCE))], ["log", "1 log", _percent(CAMP.SEARCH_CHANCE * CAMP.LOG_CHANCE)], ["", "Nothing", _percent(1 - CAMP.SEARCH_CHANCE)]],
+			return {"rows": [["stick", _some("sticks"), _percent(CAMP.TREE_FINDS[0][1])], ["log", "1 log", _percent(CAMP.TREE_FINDS[1][1])], ["", "Nothing", _percent(1 - CAMP.TREE_FINDS[0][1] - CAMP.TREE_FINDS[1][1])]],
 				"words": "Stand by a tree at the edge of the forest. A search takes %d seconds and goes on until you walk away." % CAMP.TIMES.tree}
 		"woods":
 			var rows := []
@@ -166,7 +173,7 @@ static func _gathering(id: String) -> Dictionary:
 				left -= find[1]
 				rows.append([find[0], {"stick": _some("sticks"), "log": "1 log", "flower": "1 flower seed", "wheat_seed": "1 wheat seed"}[find[0]], _percent(find[1])])
 			rows.sort_custom(func(a: Array, b: Array) -> bool: return float(a[2]) > float(b[2]))
-			return {"rows": rows + [["", "Nothing", _percent(left)], ["forest_egg", "A Forest Egg", _percent(CAMP.EGG_CHANCE)]],
+			return {"rows": rows + [["", "Nothing", _percent(left)], ["bird_egg", "A Bird Egg", _percent(CAMP.EGG_CHANCE.bird_egg)], ["forest_egg", "A Forest Egg", _percent(CAMP.EGG_CHANCE.forest_egg)]],
 				"words": "Far from the fire the woods hold more. %d seconds a search, a second less for each grass Pokémon in your party." % CAMP.TIMES.woods}
 		"bush":
 			return {"rows": [["oran", "Berries each time", str(CAMP.PICKED)], ["cheri", "Grows back after", "%d s" % CAMP.REGROW], ["lum", "Grows back at most", "%d times" % CAMP.BUSH_REGROWS], ["oran_seed", "A seed with them", _percent(CAMP.SEED_CHANCE)]],
@@ -186,10 +193,10 @@ static func _gathering(id: String) -> Dictionary:
 		"string":
 			return {"rows": [["string", "From each bug", "%d to %d" % [LOOM.LEAST, LOOM.MOST]], ["string", "Every", _time(LOOM.TIME)], ["loom", "Room for bugs", str(LOOM.ROOM)]], "words": "Your bugs spin it at Bug's Loom. You need it for fishing nets and traps."}
 		"honey":
-			return {"rows": [["honey", "One honey takes", _time(HONEY.TIME)], ["flower", "Faster for each bed", _percent(HONEY.PER_FLOWER)], ["honey", "Room in the hive", str(HONEY.ROOM)]],
+			return {"rows": [["honey", "One honey takes", _time(HONEY.TIME)], ["flower", "Faster for each bed", _percent(HONEY.PER_FLOWER)], ["honey", "Room in the hive", str(HONEY.ROOM)], ["bigger_hive", "%d more, for coins" % HONEY.ROOM, str(HONEY.UPGRADE)]],
 				"words": "Combee makes it at The Honey Pot. Put it in a food bowl, or trade it for treats: %s honey for the first, second and third heart." % _and(range(HONEY.MOST_HEARTS).map(func(i: int) -> String: return str(HONEY.price(i))))}
-	return {"rows": [["river_egg", "Searching at the river", _percent(CAMP.EGG_CHANCE)], ["forest_egg", "In the deep woods", _percent(CAMP.EGG_CHANCE)], ["mossy_egg", "From a boss", _percent(DUNGEON.BOSS_EGG)]],
-		"words": "Hatch them in the nursery: %d hours, or %d, %d and %d with a fire Pokémon of the first, second and third stage." % NURSERY.WARM}
+	return {"rows": [["river_egg", "At the river, and in nets", _percent(CAMP.EGG_CHANCE.river_egg)], ["bird_egg", "In the deep woods", _percent(CAMP.EGG_CHANCE.bird_egg)], ["forest_egg", "Another one there", _percent(CAMP.EGG_CHANCE.forest_egg)], ["mossy_egg", "From a boss", _percent(DUNGEON.BOSS_EGG)]],
+		"words": "Hatch them in the nursery: %d hours, or %d, %d and %d with a fire Pokémon of the first, second and third stage. They go on while you sleep." % NURSERY.WARM}
 
 
 static func _farming(id: String) -> Dictionary:
@@ -204,8 +211,8 @@ static func _farming(id: String) -> Dictionary:
 			return {"rows": [["oran_seed", "With bush berries", _percent(CAMP.SEED_CHANCE)], ["wheat_seed", "Wheat, deep woods", _percent(CAMP.DEEP_FINDS[3][1])], ["flower", "Flowers, deep woods", _percent(CAMP.DEEP_FINDS[2][1])], ["birdhouse", "Any kind, from a bird", _percent(BIRDS.FINDS[1][1])], ["wheat_seed", "Two back from wheat", _percent(FARM.TWO_SEEDS)]],
 				"words": "A wheat harvest always gives one seed back. Notes on the notice board often pay in seeds too."}
 		"trap":
-			return {"rows": [["trap", "Less often eaten", _percent(FARM.TRAP_GUARD)], ["string", "String", str(CAMP.RECIPES.trap.cost.string)], ["stone", "Stones", str(CAMP.RECIPES.trap.cost.stone)]],
-				"words": "Make one at the bag or the crafting table. Stand beside a crop field and press %s. One for each field; it stays there." % KEYS.label("cut")}
+			return {"rows": [["trap", "Less often eaten", _percent(FARM.TRAP_GUARD)], ["wheat", "Breaks after saving", "%d crops" % FARM.TRAP_LASTS], ["string", "String", str(CAMP.RECIPES.trap.cost.string)], ["stone", "Stones", str(CAMP.RECIPES.trap.cost.stone)]],
+				"words": "Make one at the bag or the crafting table. Stand beside a crop field and press %s. One for each field." % KEYS.label("cut")}
 		"flower":
 			return {"rows": [["flower", "Faster growth for each", _percent(FARM.FLOWER_GROWTH)], ["wheat", "Less often eaten", _percent(FARM.FLOWER_GUARD)], ["honey", "Combee comes", _percent(WILD.PER.bee)], ["flower", "Beds that count", str(FARM.FLOWERS)]], "words": "Plant flower seeds from your bag anywhere you like."}
 		"workers":
@@ -230,7 +237,7 @@ static func _building(id: String) -> Dictionary:
 			var rows := []
 			for one: Dictionary in HOME.STAGES:
 				rows.append([one.cost.keys()[0], "%s: %s" % [one.name, cost(one.cost)], "%d h sleep" % one.sleep])
-			return {"rows": rows, "words": "Sleep there to skip time. Each better house lets you sleep longer. A crafting table and a chest come with it."}
+			return {"rows": rows, "words": "Sleep there to skip time. Only eggs go on meanwhile, nothing grows and nobody works. A crafting table and a chest come with it."}
 		"house":
 			return {"rows": _cost_rows(FARM.HOUSE_COST) + [["bed", "Crop fields", str(FARM.MOST.bed)], ["hole", "Berry plots", str(FARM.MOST.hole)]], "words": "Treecko or Chimchar has to help. Send Pokémon to work there, %d at most. With it you can have more fields and plots." % FARM.WORKERS}
 		"birdhouse":
@@ -248,6 +255,12 @@ static func _building(id: String) -> Dictionary:
 			return {"rows": _cost_rows(TOWN.BUILDINGS.board.cost) + [["board", "New notes at", "%02d:00" % BOARD.MORNING]], "words": "Two or three Pokémon ask for something every morning, one easy thing and one harder one at least. Every next heart asks for more, and pays more."}
 		"station":
 			return {"rows": _cost_rows(TOWN.WORKS.station.cost), "words": "Your pot, with a chest and a fire Pokémon that cooks what you ordered: %s seconds a meal instead of %s." % [TOWN.COOK_TIME, CAMP.TIMES.cook]}
+		"dojo":
+			return {"rows": _cost_rows(TOWN.BUILDINGS.dojo.cost) + DOJO.LEVELS.map(func(l: Dictionary) -> Array: return ["dojo", "%d at once%s" % [l.room, "" if l.price == 0 else ", for %d coins" % l.price], "0 to %d" % l.exp]),
+				"words": "Who trains there gets experience every minute, also while you are in a dungeon. Riolu has to live with you."}
+		"lab":
+			return {"rows": _cost_rows(TOWN.BUILDINGS.lab.cost) + [["hp_up", "HP Up, for HP", "+5%"], ["protein", "Protein, for attack", "+5%"], ["iron", "Iron, for defense", "+5%"]],
+				"words": "A stat with 0%% potential is %s of what it could be, with 100%% it is %s. Vitamins come from Rusty Chests. An electric Pokémon has to live with you." % [_percent(GROWTH.times(0)), _percent(GROWTH.times(GROWTH.POT_MOST))]}
 		"ring":
 			var rows := []
 			for work: String in ["trim", "deck", "ring"]:
@@ -256,7 +269,7 @@ static func _building(id: String) -> Dictionary:
 	var one: Dictionary = TOWN.BUILDINGS[id]
 	var words: String = one.text
 	if one.has("with"):
-		words += " " + ("It needs a bug Pokémon that lives with you." if one.with is String else "%s has to live with you." % LURE.NAMES[one.with])
+		words += " " + ("It needs a %s Pokémon that lives with you." % one.with if one.with is String else "%s has to live with you." % LURE.NAMES[one.with])
 	if one.has("after"):
 		words += " Beat a boss in a dungeon first."
 	return {"rows": _cost_rows(one.cost), "words": words}
@@ -268,16 +281,19 @@ static func _dungeons(id: String) -> Dictionary:
 			var rows := []
 			for i in KEYS.ATTACKS.size():
 				rows.append(["", "Attack %d" % (i + 1), KEYS.label(KEYS.ATTACKS[i])])
-			return {"rows": rows + [["ration", "Forest Trail Mix", KEYS.label("next_tab")], ["", "Go home", KEYS.label("party")]], "words": "Your Pokémon only attacks when you press a button. Strong attacks take longer before they work again. Keep moving in between."}
+			return {"rows": rows + [["ration", "Forest Trail Mix", KEYS.label("next_tab")], ["", "Go home", KEYS.label("party")]], "words": "Your Pokémon only attacks when you press a button. An attack is ready again after a tenth of its power in seconds, and one more: 6 s for power 50."}
 		"waves":
-			return {"rows": [["mossy_chest", "A boss in every", "%dth wave" % CAVES.EACH_BOSS], ["", "Strength in the last wave", "+" + _percent(DUNGEON.LAST_WAVE)], ["", "Second and third stage", "+%s, +%s" % [_percent(DUNGEON.BY_STAGE[2]), _percent(DUNGEON.BY_STAGE[3])]]],
-				"words": "Beat everyone in a wave and the next one comes. After a boss you may go home. Beating the last wave opens the next dungeon."}
+			return {"rows": [["mossy", "In the first wave", str(CAVES.TO_BEAT)], ["mossy", "More in each next one", str(CAVES.MORE)], ["mossy_chest", "A boss, all alone, in every", "%dth" % CAVES.EACH_BOSS], ["", "Strength in the last wave", "+" + _percent(DUNGEON.LAST_WAVE)], ["", "Second and third stage", "+%s, +%s" % [_percent(DUNGEON.BY_STAGE[2]), _percent(DUNGEON.BY_STAGE[3])]]],
+				"words": "Beat everyone in a wave and the next one comes. After a boss you may go home. Beating the last wave opens the next dungeon. The town goes on without you."}
 		"finds":
-			return {"rows": [["coin", "First stage", "0 to %d" % DUNGEON.COINS[1][1]], ["coin", "Second stage", "to %d" % DUNGEON.COINS[2][1]], ["coin", "Third stage", "to %d" % DUNGEON.COINS[3][1]], ["mossy_egg", "An egg, from a boss", _percent(DUNGEON.BOSS_EGG)], ["mossy_egg", "An egg, from the others", "%.1f%%" % (DUNGEON.EGG * 100)], ["rare_candy", "A Rare Candy, in wave 10", _percent(DUNGEON.CANDY * 10)]],
+			return {"rows": [["coin", "First stage", "0 to %d" % DUNGEON.COINS[1][1]], ["coin", "Second stage", "0 to %d" % DUNGEON.COINS[2][1]], ["coin", "Third stage", "0 to %d" % DUNGEON.COINS[3][1]], ["mossy_egg", "An egg, from a boss", _percent(DUNGEON.BOSS_EGG)], ["mossy_egg", "An egg, from the others", "%.1f%%" % (DUNGEON.EGG * 100)], ["rare_candy", "A Rare Candy, in wave 10", _percent(DUNGEON.CANDY * 10)]],
 				"words": "The first boss you beat in a dungeon always leaves an egg. Bosses also leave chests and Memory Stones. A Rare Candy gives one a level, in the nursery."}
+		"chests":
+			return {"rows": [["rusty_dna", "DNA of its dungeon", _percent(CHESTS.DNA)], ["protein", "Vitamins, in a Rusty Chest", _percent(CHESTS.VITAMINS)], ["protein", "So many at once", "1 to %d" % CHESTS.MOST_VITAMINS]] + CHESTS.COINS.keys().map(func(key: String) -> Array: return [key + "_chest", "Coins", "%d to %d" % CHESTS.COINS[key]]),
+				"words": "Every boss leaves one. Open it from your bag."}
 		"levels":
 			return {"rows": [1, 2, 3, 4].map(func(s: int) -> Array: return ["up_exp", "Exp, %s" % ["first stage", "second stage", "third stage", "legendary"][s - 1], str(DUNGEON.EXP[s])]),
-				"words": "Level n takes n x n x n exp. Buy upgrades at Meowth's Market, change attacks at Spinda's, and evolve at the shrine. Later dungeons give more exp."}
+				"words": "Level n takes n x n x n exp. New attacks wait in Pokémon, Attacks, until you put them on a button. Later dungeons give more exp."}
 	var cave: Dictionary = CAVES.find(id)
 	return {"title": cave.name, "rows": [["", "Waves", str(cave.waves)], ["", "Level", "%d to %d" % cave.levels], ["", "Exp", "x%s" % str(cave.exp).trim_suffix(".0")], [id + "_egg", "%s Egg" % id.capitalize(), "from bosses"]],
 		"words": "%s. Its bosses: %s." % [cave.who, _and(cave.bosses.values().map(func(b: Array) -> String: return CAVES.name_of(b[0])))]}

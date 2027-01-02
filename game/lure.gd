@@ -17,10 +17,10 @@ const COMERS := {
 	"stew": [147, 175, 246, 280, 447, 570], # rare ones, only for a meal from the pot
 }
 ## Who can do the work of its kind: the ones above, and the ones that hatch.
-const WATER := [7, 158, 258, 393, 54, 60, 194, 422, 515, 501, 363]
+const WATER := [7, 158, 258, 393, 54, 60, 194, 422, 515, 501, 363, 278, 580]
 const FIRE := [4, 155, 255, 390, 37, 58, 513, 498, 77, 218, 228, 240, 322, 554, 607]
 const GRASS := [1, 152, 252, 387, 43, 46, 69, 187, 511, 495, 459]
-const BIRDS := [16, 21, 163, 276, 396, 519]
+const BIRDS := [16, 21, 163, 276, 396, 519, 83, 84, 198, 227, 278, 333, 441, 580, 627, 629]
 const LAST := 649 # the last number of generation 5
 const NAMES := {
 	1: "Bulbasaur", 4: "Charmander", 7: "Squirtle", 133: "Eevee", 152: "Chikorita", 155: "Cyndaquil", 158: "Totodile",
@@ -35,6 +35,7 @@ const NAMES := {
 	43: "Oddish", 46: "Paras", 69: "Bellsprout", 167: "Spinarak", 187: "Hoppip", 401: "Kricketot",
 	37: "Vulpix", 58: "Growlithe", 172: "Pichu", 179: "Mareep", 403: "Shinx", 427: "Buneary",
 	54: "Psyduck", 60: "Poliwag", 194: "Wooper", 422: "Shellos",
+	83: "Farfetch'd", 84: "Doduo", 198: "Murkrow", 227: "Skarmory", 278: "Wingull", 333: "Swablu", 441: "Chatot", 580: "Ducklett", 627: "Rufflet", 629: "Vullaby",
 	27: "Sandshrew", 50: "Diglett", 104: "Cubone", 111: "Rhyhorn", 231: "Phanpy", 328: "Trapinch", 449: "Hippopotas", 529: "Drilbur", 551: "Sandile",
 	81: "Magnemite", 100: "Voltorb", 239: "Elekid", 304: "Aron", 309: "Electrike", 374: "Beldum", 436: "Bronzor", 595: "Joltik", 599: "Klink",
 	63: "Abra", 96: "Drowzee", 177: "Natu", 215: "Sneasel", 220: "Swinub", 238: "Smoochum", 361: "Snorunt", 363: "Spheal", 459: "Snover",

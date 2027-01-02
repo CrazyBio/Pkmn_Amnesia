@@ -3,6 +3,7 @@ extends RefCounted
 
 const KINDLE := preload("res://game/kindle.gd")
 
+const TABS := ["Food", "Seeds", "Crafting", "Key items", "Upgrades"] # of the bag (the last: owner, 0.23.0)
 const ITEMS := {
 	"oran": {"name": "Oran Berries", "tab": "Food", "text": "Light blue. Water Pokémon like them."},
 	"cheri": {"name": "Cheri Berries", "tab": "Food", "text": "Red and hot. Fire Pokémon like them."},
@@ -13,9 +14,9 @@ const ITEMS := {
 	"stick": {"name": "Sticks", "tab": "Crafting", "text": "Put them round the fire. Each gives light and helps a Pokémon trust you, until it breaks."},
 	"log": {"name": "Logs", "tab": "Crafting", "text": "For crafting, at your bag or your crafting table."},
 	"stone": {"name": "Stones", "tab": "Crafting", "text": "For crafting, and for a house of stone."},
-	"torch": {"name": "Torches", "tab": "Crafting", "text": "Choose where each one stands. Beside it you can pick it up again."},
+	"torch": {"name": "Torches", "tab": "Key items", "text": "Choose where each one stands. Beside it you can pick it up again."},
 	"plank": {"name": "Planks", "tab": "Crafting", "text": "For building. Treecko and Chimchar help with that."},
-	"trap": {"name": "Traps", "tab": "Crafting", "text": "For beside a crop field. Fewer crops get eaten there."},
+	"trap": {"name": "Traps", "tab": "Key items", "text": "For beside a crop field. Fewer crops get eaten there, until it breaks."},
 	"oran_seed": {"name": "Oran Seeds", "tab": "Seeds", "text": "Grows a berry tree in a berry plot, which you make from the Build menu."},
 	"cheri_seed": {"name": "Cheri Seeds", "tab": "Seeds", "text": "Grows a berry tree in a berry plot, which you make from the Build menu."},
 	"lum_seed": {"name": "Lum Seeds", "tab": "Seeds", "text": "Grows a berry tree in a berry plot, which you make from the Build menu."},
@@ -31,17 +32,28 @@ const ITEMS := {
 	"crystal_egg": {"name": "Crystal Egg", "tab": "Key items", "text": "From the Crystal Cavern. Happiny can hatch it in a nursery."},
 	"cinder_egg": {"name": "Cinder Egg", "tab": "Key items", "text": "From the Cinderscale Cave. Happiny can hatch it in a nursery."},
 	"forest_egg": {"name": "Forest Egg", "tab": "Key items", "text": "From deep in the woods. Happiny can hatch it in a nursery."},
+	"bird_egg": {"name": "Bird Egg", "tab": "Key items", "text": "From a nest deep in the woods. Happiny can hatch it in a nursery."},
 	"river_egg": {"name": "River Egg", "tab": "Key items", "text": "From the reeds by the river. Happiny can hatch it in a nursery."},
-	"rare_candy": {"name": "Rare Candy", "tab": "Key items", "text": "From the dungeons. In the nursery it gives a Pokémon a level."},
-	"memory_stone": {"name": "Memory Stone", "tab": "Key items", "text": "An evolution stone, from the boss of a dungeon. At the shrine it lets a Pokémon evolve."},
-	"mossy_chest": {"name": "Mossy Chest", "tab": "Key items", "text": "From a boss of the Mossy Cave. It is locked, and nobody here knows how to open it yet."},
-	"sandy_chest": {"name": "Sandy Chest", "tab": "Key items", "text": "From a boss of the Quicksand Cave. Sand runs out of the lock, but it stays shut."},
-	"rusty_chest": {"name": "Rusty Chest", "tab": "Key items", "text": "From a boss of the Abandoned Factory. The lock has rusted tight."},
-	"crystal_chest": {"name": "Crystal Chest", "tab": "Key items", "text": "From a boss of the Crystal Cavern. Something glitters inside, but it is locked."},
-	"cinder_chest": {"name": "Cinder Chest", "tab": "Key items", "text": "From a boss of the Cinderscale Cave. Still warm, and locked."},
+	"rare_candy": {"name": "Rare Candy", "tab": "Upgrades", "text": "From the dungeons. In the nursery it gives a Pokémon a level."},
+	"memory_stone": {"name": "Memory Stone", "tab": "Upgrades", "text": "An evolution stone, from the boss of a dungeon. At the shrine it lets a Pokémon evolve."},
+	"hp_up": {"name": "HP Up", "tab": "Upgrades", "text": "A vitamin. In the lab it gives a Pokémon 5% more HP potential."},
+	"protein": {"name": "Protein", "tab": "Upgrades", "text": "A vitamin. In the lab it gives a Pokémon 5% more attack potential."},
+	"iron": {"name": "Iron", "tab": "Upgrades", "text": "A vitamin. In the lab it gives a Pokémon 5% more defense potential."},
+	"mossy_dna": {"name": "Mossy DNA", "tab": "Upgrades", "text": "From a Mossy Chest. Nobody knows yet what it is for. Keep it safe."},
+	"sandy_dna": {"name": "Sandy DNA", "tab": "Upgrades", "text": "From a Sandy Chest. Nobody knows yet what it is for. Keep it safe."},
+	"rusty_dna": {"name": "Rusty DNA", "tab": "Upgrades", "text": "From a Rusty Chest. Nobody knows yet what it is for. Keep it safe."},
+	"crystal_dna": {"name": "Crystal DNA", "tab": "Upgrades", "text": "From a Crystal Chest. Nobody knows yet what it is for. Keep it safe."},
+	"cinder_dna": {"name": "Cinder DNA", "tab": "Upgrades", "text": "From a Cinder Chest. Nobody knows yet what it is for. Keep it safe."},
+	"mossy_chest": {"name": "Mossy Chest", "tab": "Key items", "text": "From a boss of the Mossy Cave. Coins, and perhaps some Mossy DNA."},
+	"sandy_chest": {"name": "Sandy Chest", "tab": "Key items", "text": "From a boss of the Quicksand Cave. Coins, and perhaps some Sandy DNA."},
+	"rusty_chest": {"name": "Rusty Chest", "tab": "Key items", "text": "From a boss of the Abandoned Factory. Coins, and perhaps vitamins or Rusty DNA."},
+	"crystal_chest": {"name": "Crystal Chest", "tab": "Key items", "text": "From a boss of the Crystal Cavern. Coins, and perhaps some Crystal DNA."},
+	"cinder_chest": {"name": "Cinder Chest", "tab": "Key items", "text": "From a boss of the Cinderscale Cave. Coins, and perhaps some Cinder DNA."},
 	"honey": {"name": "Honey", "tab": "Food", "text": "In a bowl it draws wild Pokémon to the trees, crops and flowers close by. Or trade it for treats at Combee's."},
 }
-const EGG_CHANCE := 0.02 # of each search by the river and deep in the woods, as long as there is someone new to hatch
+## Of each search, as long as there is someone new to hatch. Birds and the river: owner, 0.23.0. We kept Forest Eggs as
+## they were, or nobody could hatch from them any more.
+const EGG_CHANCE := {"river_egg": 0.05, "bird_egg": 0.05, "forest_egg": 0.02}
 const WORDS := {
 	"river": "Searching...", "tree": "Searching...", "woods": "Searching...", "cut": "Cutting...", "burn": "Burning...", "build": "Building...", "home": "Building...", "cook": "Cooking...",
 }
@@ -66,7 +78,7 @@ const SEEDS := ["oran_seed", "cheri_seed", "lum_seed"]
 const MOST_BOWLS := 2
 
 const SEARCH_CHANCE := 0.5
-const LOG_CHANCE := 0.1 # of a successful search at a tree
+const TREE_FINDS := [["stick", 0.5], ["log", 0.1]] # at a tree at the edge of the forest (owner, 0.23.0)
 const DEEP := 0.6 # KINDLE.depth from which the woods are deep
 const DEEP_FINDS := [["log", 0.1], ["stick", 0.4], ["flower", 0.05], ["wheat_seed", 0.05]] # 60% in all
 const LOGS_FROM := 5 # one tree, cut down
@@ -105,7 +117,7 @@ var helpers := {} # search -> how many Pokémon help with it, each saves a secon
 var faster := 0.0 # the part of a search that your skill saves, from skills.gd
 var double_chance := 0.0 # of a double harvest, also from there
 var double_stones := 0.0 # the same for stones
-var eggs := {} # search -> the kind of egg that can lie there now; main.gd keeps this up to date
+var eggs := {} # search -> the kinds of egg that can lie there now; main.gd keeps this up to date
 var earned := {} # what there is experience for, and how many of it: see skills.gd
 var picks := {} # bush -> how often you picked it
 var bare := {} # bush -> seconds until there are berries again
@@ -371,29 +383,21 @@ func _go_on(delta: float, walking: bool) -> String:
 
 
 func _find(where: String) -> String:
-	if eggs.has(where) and dice.randf() < EGG_CHANCE:
-		add(eggs[where], 1)
-		earns("item", 1)
-		return "You find an egg! It is a %s." % ITEMS[eggs[where]].name
-	if where == "woods":
+	for egg: String in eggs.get(where, []):
+		if dice.randf() < EGG_CHANCE[egg]:
+			add(egg, 1)
+			earns("item", 1)
+			return "You find an egg! It is a %s." % ITEMS[egg].name
+	if where != "river":
 		var roll := dice.randf()
-		for find: Array in DEEP_FINDS:
+		for find: Array in TREE_FINDS if where == "tree" else DEEP_FINDS:
 			roll -= find[1]
 			if roll < 0:
 				return _found(find[0], dice.randi_range(1, MOST) if find[0] == "stick" else 1)
 		return "You find nothing this time."
 	if dice.randf() >= SEARCH_CHANCE:
 		return "You find nothing this time."
-	var id := "stone"
-	var amount := dice.randi_range(1, MOST)
-	if where == "river" and double_stones > 0 and dice.randf() < double_stones:
-		amount *= 2
-	if where == "tree":
-		id = "stick"
-		if dice.randf() < LOG_CHANCE:
-			id = "log"
-			amount = 1
-	return _found(id, amount)
+	return _found("stone", dice.randi_range(1, MOST) * (2 if double_stones > 0 and dice.randf() < double_stones else 1))
 
 
 func _found(id: String, amount: int) -> String:

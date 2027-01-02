@@ -1023,3 +1023,161 @@ static func net(c: PEN, state: Array) -> void:
 			c.move(-10 + k * 6, -6)
 			c.quad(-8 + k * 6, -1, -11 + k * 7, 5, 5)
 			c.stroke(0.8, Color("efe9d8"))
+
+
+# --- The dojo: a square to train on, without walls (owner, 0.23.0) ---
+
+const SQUARE := Rect2(-62, 2, 124, 60) # the paving. 0, 0 is the middle of its back edge, so that you can walk on it
+
+## `level` is 1 to 4: each upgrade puts more on the square.
+static func dojo(c: PEN, level: int) -> void:
+	var r := RAND.new(21)
+	c.round_rect(Rect2(SQUARE.position + Vector2(-3, 1), SQUARE.size + Vector2(8, 7)), 9, SHADE)
+	c.round_rect(SQUARE.grow(2.4), 7, INK)
+	c.round_rect(SQUARE.grow(1), 6, Color("4f5b56"))
+	for row in 7: # slabs, each row shifted
+		var y := SQUARE.position.y + 0.6 + row * 8.5
+		var x := SQUARE.position.x + 0.6 - (0.0 if row % 2 else 7.0)
+		while x < SQUARE.end.x - 1:
+			var wide := 11 + r.next() * 6
+			var a := maxf(x, SQUARE.position.x + 0.6)
+			var b := minf(x + wide, SQUARE.end.x - 0.6)
+			if SQUARE.end.x - b < 4:
+				b = SQUARE.end.x - 0.6
+				wide += 6
+			if b - a > 2:
+				F.stone(c, a + 0.3, y, b - a - 0.6, 7.9, Color("8f9a90"), r)
+			x += wide
+	# the mat in the middle
+	c.round_rect(Rect2(-43, 12, 86, 42), 3, INK)
+	c.round_rect(Rect2(-41.6, 13.4, 83.2, 39.2), 2.4, Color("7d2f26"))
+	c.round_rect(Rect2(-38, 16.4, 76, 33.2), 1.6, Color("c9b27c"))
+	for k in 12:
+		c.line([[-37 + k * 6.7, 17], [-37 + k * 6.7, 49]], 0.6, Color("a98f5a"))
+	for k in 3:
+		c.line([[-37.6, 24.6 + k * 8.2], [37.6, 24.6 + k * 8.2]], 0.7, Color("a98f5a"))
+	c.ellipse(0, 33, 15, 10.6, Color("7d2f26")) # a Poké Ball woven into it
+	c.ellipse(0, 33, 12.8, 8.8, Color("d8c592"))
+	c.rect(-13, 32, 26, 2.2, Color("7d2f26"))
+	c.ellipse(0, 33, 4.4, 3.2, Color("7d2f26"))
+	c.ellipse(0, 33, 2.5, 1.8, Color("efe0b0"))
+	for side: float in [-1.0, 1.0]: # low stones on the front corners
+		for k in 2:
+			F.stone(c, side * (57 - k * 8) - 4, 56 + k, 8, 6, Color("77837d"), r)
+	F.moss(c, -58, 60, 7)
+	F.moss(c, 55, 8, 6)
+	dojo_gate(c, level)
+	F.foot(c, 60, 64, 21, 1.3)
+
+
+## What stands up on its back edge. The shadows take only this.
+static func dojo_gate(c: PEN, level: int) -> void:
+	var r := RAND.new(4)
+	var red := Color("b8432f")
+	if level >= 2: # a post to hit, and a heap of stones to lift
+		F.beam(c, Vector2(-52, 9), Vector2(-52, -20), 5, F.WOOD)
+		F.beam(c, Vector2(-60, -12), Vector2(-44, -12), 3.4, F.DARK_WOOD)
+		for y: float in [-16.0, -13.4, -4.0, -1.4]:
+			c.line([[-55, y], [-49, y + 0.6]], 1.6, Color("e6d8ba"))
+		F.ball(c, 50, 5, 7, 5.6, Color("77837d"))
+		F.ball(c, 58, 7, 4.6, 3.8, Color("8f9a90"))
+		F.ball(c, 53, -2, 4.6, 3.8, Color("98a59c"))
+	for side: float in [-1.0, 1.0]:
+		c.ellipse(side * 31, 4, 8, 3.4, INK)
+		F.stone(c, side * 31 - 6, -3, 12, 7.4, F.STONE, r)
+		F.beam(c, Vector2(side * 31, -2), Vector2(side * 29, -62), 6, red)
+	F.beam(c, Vector2(-37, -47), Vector2(37, -47), 4.6, red)
+	c.poly([[-49, -69], [-45, -61], [45, -61], [49, -69], [26, -65.4], [-26, -65.4]], INK) # the curved top
+	c.poly([[-47, -67.6], [-44, -62.2], [44, -62.2], [47, -67.6], [26, -64.2], [-26, -64.2]], red.lightened(0.1))
+	c.poly([[-50, -73.4], [-47, -66.6], [-26, -64], [26, -64], [47, -66.6], [50, -73.4], [26, -69], [-26, -69]], INK)
+	c.poly([[-48.4, -71.8], [-46.4, -67.8], [-26, -65.2], [26, -65.2], [46.4, -67.8], [48.4, -71.8], [26, -67.8], [-26, -67.8]], Color("3d4a4c"))
+	c.round_rect(Rect2(-8, -60, 16, 13), 1.6, INK) # the sign: a fist
+	c.round_rect(Rect2(-6.8, -58.8, 13.6, 10.6), 1, Color("e6d8ba"))
+	c.round_rect(Rect2(-3.6, -56.6, 7.6, 6), 2, red)
+	for k in 3:
+		c.line([[-1.6 + k * 1.9, -56.4], [-1.6 + k * 1.9, -53.6]], 0.6, Color("e6d8ba"))
+	c.move(-27, -44) # a thick rope
+	c.quad(0, -32, 27, -44)
+	c.stroke(4.4, INK)
+	c.stroke(2.8, Color("d8c592"))
+	for x: float in [-14.0, 0.0, 14.0]:
+		var y := -38.0 - absf(x) * 0.13
+		c.poly([[x - 2, y], [x + 2, y], [x + 0.4, y + 4], [x + 3, y + 7], [x - 1, y + 12], [x - 2.4, y + 6]], Color("f4f1e6"))
+	if level >= 3:
+		for side: float in [-1.0, 1.0]:
+			F.lantern(c, side * 41, -52)
+	if level >= 4:
+		for side: float in [-1.0, 1.0]: # long flags
+			F.beam(c, Vector2(side * 60, 6), Vector2(side * 60, -66), 2.6, F.DARK_WOOD)
+			c.rect(side * 53 - 7, -64, 14, 42, INK)
+			F.box(c, side * 53 - 6, -63, 12, 40, Color("3f6fa0"), Color("274a72"))
+			c.ellipse(side * 53, -51, 4, 4, Color("f4f1e6"))
+			c.ellipse(side * 53, -51, 2, 2, Color("3f6fa0"))
+			for k in 2:
+				c.rect(side * 53 - 4, -40 + k * 6, 8, 1.8, Color("f4f1e6"))
+
+
+# --- The lab ---
+
+static func lab(c: PEN) -> void:
+	c.ellipse(3, 3, 58, 14, SHADE)
+	var pale := Color("b9c6c4")
+	var glow := Color("7ff0c8")
+	# a dome of glass with a strand of DNA that turns in it
+	c.ellipse(0, -52, 33, 30, INK)
+	c.ellipse(0, -52, 31.4, 28.4, Color("15403f"))
+	c.glow(0, -62, 30, glow, 0.5)
+	for k in 13:
+		var at := -21.0 + k * 3.5
+		var high := 6.4 * sin(k * 0.78)
+		c.line([[at, -63 - high], [at, -63 + high]], 1, Color("d5fff0", 0.55))
+		c.ellipse(at, -63 - high, 1.9, 1.9, Color("7fd4ff"))
+		c.ellipse(at, -63 + high, 1.9, 1.9, Color("ffb0d0"))
+	for side: float in [-1.0, 1.0]:
+		c.move(0, -80.6)
+		c.quad(side * 20, -74, side * 22, -52)
+		c.stroke(1.3, Color("9fb2ae"))
+	c.move(-25, -61)
+	c.quad(-21, -74, -9, -78)
+	c.stroke(2, Color(1, 1, 1, 0.6))
+	F.wall(c, [[0, 46], [-12, 46]], "stone", F.STONE, 6)
+	F.wall(c, [[-12, 44], [-46, 44]], "plank", pale, 8)
+	for x: float in [-44.0, -15.0, 15.0, 44.0]: # iron bands with rivets
+		c.rect(x - 2.4, -46, 4.8, 46, INK)
+		F.round_box(c, x - 1.5, -45.4, 3, 45, F.IRON)
+		for y: float in [-42.0, -28.0, -14.0]:
+			c.ellipse(x, y, 0.8, 0.8, Color("c8d4d0"))
+	c.round_rect(Rect2(-50, -52, 100, 8), 2.4, INK)
+	F.box(c, -48.6, -50.6, 97.2, 5.2, Color("7a8b88"), Color("4d5b59"))
+	c.rect(-34, -52, 68, 8, INK)
+	F.box(c, -33, -51, 66, 6, Color("8fa19d"), Color("56625f"))
+	# the mast that catches the lightning
+	F.beam(c, Vector2(0, -79), Vector2(0, -96), 2.6, F.IRON)
+	for k in 3:
+		c.ellipse(0, -84 - k * 4, 5 - k, 1.5, INK)
+		c.ellipse(0, -84.4 - k * 4, 4.2 - k, 0.9, Color("c98a4b"))
+	c.glow(0, -99, 11, Color("ffe066"), 0.6)
+	F.ball(c, 0, -99, 3.6, 3.6, Color("ffe066"))
+	# door, windows and what stands outside
+	F.door(c, 0, 17, 29, Color("4a6a72"))
+	for side: float in [-1.0, 1.0]:
+		c.round_rect(Rect2(side * 29.6 - 9, -39, 18, 17), 3, INK)
+		F.box(c, side * 29.6 - 7.6, -37.6, 15.2, 14.2, Color("2f8f7d"), Color("14524d"))
+		c.glow(side * 29.6, -30, 12, glow, 0.35)
+	for f: Array in [[-34, Color("ff8fb0"), 5.0], [-29, Color("7fd4ff"), 7.0], [-24.6, Color("ffe066"), 4.4]]: # bottles in the left one
+		c.rect(f[0] - 1, -32, 2, 4, Color("d5fff0"))
+		c.poly([[f[0] - 1, -29], [f[0] + 1, -29], [f[0] + 2.4, -23.6], [f[0] - 2.4, -23.6]], f[1])
+	c.move(23, -30) # and a line that goes up and down in the right one
+	for p: Array in [[26, -30], [28, -35], [30.6, -25], [32.6, -30], [36.4, -30]]:
+		c.to(p[0], p[1])
+	c.stroke(1.3, Color("d5fff0"))
+	c.round_rect(Rect2(40, -24, 15, 26), 6, INK) # a tank
+	F.round_box(c, 41.6, -21, 11.8, 20, Color("5f8f9c"))
+	c.round_rect(Rect2(44, -18, 6, 13), 2.4, Color("14524d"))
+	c.round_rect(Rect2(44.8, -12, 4.4, 6.4), 1.8, glow)
+	c.ellipse(46.4, -14.4, 0.8, 0.8, glow)
+	c.line([[47.5, -24], [47.5, -30], [44, -30]], 3.4, INK)
+	c.line([[47.5, -23], [47.5, -30], [44, -30]], 1.8, Color("c98a4b"))
+	F.moss(c, -40, 0, 8)
+	F.ivy(c, [[-45, -2], [-47, -20], [-43, -38]], 6, 2.4)
+	F.foot(c, 47, 2, 15)

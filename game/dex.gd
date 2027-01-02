@@ -22,6 +22,7 @@ const HINTS := {
 	"rock": "It lives in the mountain and wanders through the hollow now and then. Feed it.",
 	"bee": "It hums round flower beds. Each one gives 1% more chance, up to ten.",
 	"forest_egg": "It hatches from a Forest Egg. Search deep in the woods to find one.",
+	"bird_egg": "It hatches from a Bird Egg. Search deep in the woods to find one.",
 	"river_egg": "It hatches from a River Egg. Search by the river to find one.",
 }
 

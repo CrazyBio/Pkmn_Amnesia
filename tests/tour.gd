@@ -175,6 +175,12 @@ func _ready() -> void:
 		main.enter_hollow()
 		await new_things()
 		check(finished == 1, "the new things ran to their end")
+	if part == "latest":
+		main.save = old_town()
+		main.naming.text = "Wren"
+		main.enter_hollow()
+		await latest()
+		check(finished == 1, "what came last ran to its end")
 	if part in ["caves", "moves0", "moves1"]:
 		main.save = main.SAVE.fresh()
 		main.naming.text = "Wren"
@@ -227,6 +233,154 @@ func falls() -> void:
 ## A town from 0.14.0, with everything in its old place.
 func old_town() -> Dictionary:
 	return main.SAVE.migrate({"version": 4, "name": "Wren", "farm": {"roads": ["farm", "door", "lane", "mine"], "made": true, "house": true}})
+
+
+## What came with 0.23.0: the dojo, the lab, chests, new attacks, the bag's last tab, and a town that goes on without you.
+func latest() -> void:
+	const KINDLE := preload("res://game/kindle.gd")
+	var camp: RefCounted = main.camp
+	var menu: RefCounted = main.menu_box
+	main.friend.join(main.hollow.at)
+	main.mode_time = 5.0
+	main.top._hollow.here_for = 9.0
+	main.mine.open = true
+	main.sky.hours = 24 + 11
+	main.save.friends = [133, 7, 4, 1]
+	camp.book = true
+	camp.bag = {"stick": 30, "log": 40, "stone": 200, "plank": 60, "torch": 2, "trap": 1, "bird_egg": 1, "rare_candy": 2, "memory_stone": 3, "mossy_dna": 2, "sandy_dna": 1, "rusty_chest": 1, "mossy_chest": 1}
+	await stand(KINDLE.CENTRE + Vector2(20, 60))
+	check("dojo" not in main.town.to_build(main.everyone()) and "lab" not in main.town.to_build(main.everyone()), "not without Riolu and an electric one")
+	main._joins(447)
+	main._joins(172)
+	check(" ".join(main._then).contains("dojo") and " ".join(main._then).contains("lab"), "Riolu shows the dojo: %s" % [main._then])
+	for id: String in ["dojo", "lab"]:
+		await build(id)
+		var place := Vector2.ZERO
+		for i in 900:
+			place = KINDLE.CENTRE + Vector2.from_angle(i * 0.7) * (150 + i * 0.6)
+			if main.LAYOUT.why_not(id, place, main.farm) == "":
+				break
+		await put(place)
+		check(id in main.town.built, "%s stands: %s" % [id, main.caption()])
+	# The square.
+	await stand(KINDLE.spot("dojo") + Vector2(0, 48))
+	say_over()
+	await shot("170-dojo")
+	check(main.doings()[0].label.contains("ojo"), "you train at the dojo, got %s" % main.doings()[0].label)
+	main.growth.of(7).level = 9
+	await press(JOY_BUTTON_A)
+	check(menu.open == "dojo", "it opens")
+	menu.cursor = main.menu_entries().find(7)
+	await press(JOY_BUTTON_A)
+	check(main.dojo.hands == [7] and 7 not in main.party(), "Squirtle trains: " + menu.note)
+	await shot("171-dojo-menu")
+	main.market.coins = 30000
+	await press(JOY_BUTTON_RIGHT_SHOULDER)
+	await shot("172-dojo-upgrade")
+	for i in 3:
+		await press(JOY_BUTTON_A)
+		if i < 2:
+			await wait(0.3)
+			await shot("173-dojo-level-%d" % (i + 2))
+	check(main.dojo.level == 4 and main.market.coins == 0, "three upgrades for 30,000: " + menu.note)
+	await press(JOY_BUTTON_LEFT_SHOULDER)
+	for dex: int in [4, 1, 447]:
+		menu.cursor = main.menu_entries().find(dex)
+		await press(JOY_BUTTON_A)
+	check(main.dojo.hands == [7, 4, 1, 447], "four at once: " + menu.note)
+	await press(JOY_BUTTON_B)
+	await wait(1.2)
+	say_over()
+	await shot("174-dojo-full")
+	# The lab.
+	camp.add("protein", 2)
+	await stand(KINDLE.spot("lab") + Vector2(8, 34))
+	say_over()
+	await shot("175-lab")
+	await press(JOY_BUTTON_A)
+	check(menu.open == "lab", "the lab opens, got %s" % menu.open)
+	menu.cursor = main.menu_entries().find(7)
+	await shot("176-lab-who")
+	await press(JOY_BUTTON_A)
+	menu.cursor = 1
+	await press(JOY_BUTTON_A)
+	check(main.growth.of(7).pot == [0, 50, 0] and camp.count("protein") == 1, "a Protein: " + menu.note)
+	await shot("177-lab-potential")
+	menu.close()
+	# The bag, and a chest.
+	await press(JOY_BUTTON_START)
+	menu.tab = 4
+	await shot("178-bag-upgrades")
+	menu.tab = 3
+	menu.cursor = main.menu_entries().find("rusty_chest")
+	await shot("179-bag-keys")
+	var had: int = main.market.coins
+	await press(JOY_BUTTON_A)
+	check(camp.count("rusty_chest") == 0 and main.market.coins >= had + 150, "a chest is open: " + menu.note + main.caption())
+	await shot("180-chest")
+	menu.close()
+	# Attacks that wait.
+	main.growth.of(16).level = 1
+	main._joins(16)
+	main.MOVES.settle(16, main.growth.of(16))
+	main.growth.gain(16, 20000)
+	check(not main.MOVES.fresh(main.growth.of(16)).is_empty(), "Pidgey learned something")
+	menu.show("keys")
+	menu.who = 16
+	menu.tab = 1
+	await shot("181-new-attacks")
+	var new: String = main.menu_entries()[0].trim_prefix("move:")
+	await press(JOY_BUTTON_A)
+	if menu.learns != "":
+		await shot("182-which-goes")
+		await press(JOY_BUTTON_A)
+	check(new in main.MOVES.known(16, main.growth.of(16)), "and now it uses it: " + menu.note)
+	menu.close()
+	# The honey pot's second tab, and the town while you are in a dungeon.
+	var exp_before: float = main.growth.of(7).points + main.growth.of(7).level * 100000
+	var hours: float = main.sky.hours
+	main.town.built.append("nursery")
+	main.enter_dungeon(133)
+	await wait(0.6)
+	main.dungeon._next_in = 999.0
+	for i in 200:
+		main._town_goes_on(1.0)
+	check(main.sky.hours > hours + 4 and main.growth.of(7).points + main.growth.of(7).level * 100000 > exp_before, "time goes on and the dojo with it")
+	check(not main._news.is_empty() and main._said.find("training") < 0, "the news waits: %s" % [main._news])
+	main.dungeon.go_home()
+	for i in 60:
+		await wait(0.1)
+		if main.state == main.Mode.HOLLOW:
+			break
+	var told := ""
+	for i in 120:
+		await wait(0.1)
+		if main.caption().begins_with("Meanwhile"):
+			told = main.caption()
+			break
+	await wait(0.4)
+	await shot("183-meanwhile")
+	check(told.contains("training"), "and is told outside: " + told)
+	# Sleeping.
+	exp_before = main.growth.of(7).points
+	var before_hp: float = main.dojo.time
+	main.nursery.put_down("bird_egg")
+	main.nursery.carer = 440
+	var egg: float = main.nursery.hours(main.nursery.eggs[0])
+	hours = main.sky.hours
+	main._sleep_left = 120.0
+	main.asleep = 0.0
+	for i in 60:
+		main._sleep(0.3)
+	main.asleep = -1.0
+	check(main.sky.hours > hours + 1 and main.growth.of(7).points == exp_before and is_equal_approx(main.dojo.time, before_hp), "sleeping skips time, and nobody trained")
+	check(main.nursery.hours(main.nursery.eggs[0]) < egg - 1, "but the egg went on: %s of %s hours left" % [main.nursery.hours(main.nursery.eggs[0]), egg])
+	await wait(0.5)
+	main.keep()
+	main.finish_saving()
+	var saved: Dictionary = main.SAVE.read(main.save_path)
+	check(saved.dojo.level == 4 and saved.dojo.hands.size() == 4, "it is saved")
+	finished += 1
 
 
 ## What came with 0.22.0: fences, honey in bowls, traps, the habitats, the key items and the settings in the book.
@@ -438,7 +592,7 @@ func readme() -> void:
 
 func opening() -> void:
 	await shot("0-title")
-	check(main.top._version.text == "v0.22" and main.top._version.visible, "the version is on the title: " + main.top._version.text)
+	check(main.top._version.text == "v0.23" and main.top._version.visible, "the version is on the title: " + main.top._version.text)
 	check(main.menu_items()[-1].label == "GitHub" and main.GITHUB == "https://github.com/CrazyBio/Pkmn_Amnesia", "and a button to GitHub")
 	await press(JOY_BUTTON_A)
 	check(main.state == main.Mode.PLAY, "A on the title starts the cutscene")
@@ -687,7 +841,8 @@ func dungeon() -> void:
 	check(main.state == main.Mode.HOLLOW and main.town.wins == 3 and main.market.coins >= 16 and main.camp.count("mossy_egg") >= 1 and main.camp.count("memory_stone") == 6, "A takes you home with everything")
 	main._said_for = 0.0
 	await frames(3)
-	check(main.caption().contains("Evolution Shrine"), "and it tells of the shrine: " + main.caption())
+	var told: String = main.caption() + " ".join(main._then)
+	check(told.contains("Evolution Shrine") and told.contains("Quicksand"), "and it tells of the shrine: " + told)
 	check(main.growth.of(7).level >= 12 and main.growth.of(7).hp < 0.5, "and it is as tired as it was: %s" % main.growth.of(7))
 	main.mode_time = 5.0
 	main.top._hollow.here_for = 9.0
@@ -809,7 +964,7 @@ func caves() -> void:
 	check("honey" in main.town.built, "The Honey Pot stands: " + main.caption())
 	say_over()
 	let_pass(1000)
-	check(main.honey.honey >= 7, "Combee filled it: %d" % main.honey.honey)
+	check(main.honey.honey == 5, "Combee filled it: %d" % main.honey.honey)
 	await stand(KINDLE.spot("honey") + Vector2(10, 34))
 	await wait(1.0)
 	await shot("155-honey-pot")
@@ -870,7 +1025,7 @@ func market_and_nursery() -> void:
 	await sun_pictures()
 	await stand(KINDLE.spot("market") + Vector2(6, 30))
 	check(main.doings()[0].label == "Meowth's Market", "Meowth is at work, got %s" % main.doings()[0].label)
-	main.market.coins = 180
+	main.market.coins = 340
 	await press(JOY_BUTTON_A)
 	await shot("101-who")
 	var who: int = main.menu_entries()[0]
@@ -1017,7 +1172,7 @@ func bugs_and_spinda() -> void:
 	# Spinda's
 	main.growth.of(7).level = 30
 	main.growth.of(7).hp = 1.0
-	main.market.coins = 150
+	main.market.coins = 0
 	await stand(KINDLE.spot("spinda") + Vector2(6, 30))
 	say_over()
 	await shot("133-spinda")
@@ -1027,12 +1182,13 @@ func bugs_and_spinda() -> void:
 	await shot("134-who")
 	await press(JOY_BUTTON_A)
 	var learns: String = main.menu_entries()[0].trim_prefix("move:")
+	main.market.coins = main.MOVES.price(7, main.growth.of(7), learns)
 	await shot("135-learns")
 	await press(JOY_BUTTON_A)
 	check(main.menu_box.learns == learns, "then what it forgets: " + main.menu_box.note)
 	await shot("136-forgets")
 	await press(JOY_BUTTON_A)
-	check(learns in main.MOVES.known(7, main.growth.of(7)) and main.market.coins == 50, "Squirtle learned it: " + main.menu_box.note)
+	check(learns in main.MOVES.known(7, main.growth.of(7)) and main.market.coins == 0, "Squirtle learned it: " + main.menu_box.note)
 	await shot("137-learned")
 	main.menu_box.close()
 	main.keep()
@@ -1662,8 +1818,8 @@ func farm() -> void:
 	camp.bag = {"stick": 5, "log": 1}
 	camp.craft("torch")
 	await press(JOY_BUTTON_START)
-	await press(JOY_BUTTON_RIGHT_SHOULDER)
-	await press(JOY_BUTTON_RIGHT_SHOULDER)
+	for i in 3:
+		await press(JOY_BUTTON_RIGHT_SHOULDER)
 	await shot("67-torch-in-bag")
 	await press(JOY_BUTTON_A)
 	check(main.tool == "place" and main.ghost.key == "torch", "you choose where the torch goes")

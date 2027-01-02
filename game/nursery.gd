@@ -17,6 +17,7 @@ const EGGS := {
 	"crystal_egg": {"brings": [63, 96, 177, 215, 220, 238, 361, 363, 459]},
 	"cinder_egg": {"brings": [77, 218, 228, 240, 322, 371, 443, 554, 607, 610, 633]},
 	"forest_egg": {"brings": [37, 58, 172, 179, 403, 427]},
+	"bird_egg": {"brings": [83, 84, 198, 227, 278, 333, 441, 580, 627, 629]}, # owner, 0.23.0; which birds is ours
 	"river_egg": {"brings": [54, 60, 194, 422]},
 }
 const HATCHES := 24 * SKY.HOUR # seconds: a whole day
@@ -125,6 +126,17 @@ static func still_to_come(kind: String, owned: Array) -> Array:
 
 ## One moment here. Returns who hatched: numbers, or 0 for an egg with nobody new in it.
 func step(delta: float, party: Array, owned: Array, growth: GROWTH) -> Array:
+	resting = resting.filter(func(dex: int) -> bool: return dex in party and growth.of(dex).hp < 1)
+	for dex: int in party:
+		if resting.size() < BEDS and dex not in resting and growth.of(dex).hp < LOW:
+			resting.append(dex)
+	for dex: int in resting:
+		growth.heal(dex, delta / SLEEPS)
+	return hatch(delta, owned)
+
+
+## Only the eggs: these go on while you sleep (owner, 0.23.0).
+func hatch(delta: float, owned: Array) -> Array:
 	var out := []
 	for egg in eggs.duplicate():
 		egg.left -= delta * pace()
@@ -132,10 +144,4 @@ func step(delta: float, party: Array, owned: Array, growth: GROWTH) -> Array:
 			eggs.erase(egg)
 			var left := still_to_come(egg.kind, owned + out)
 			out.append(left[dice.randi_range(0, left.size() - 1)] if not left.is_empty() else 0)
-	resting = resting.filter(func(dex: int) -> bool: return dex in party and growth.of(dex).hp < 1)
-	for dex: int in party:
-		if resting.size() < BEDS and dex not in resting and growth.of(dex).hp < LOW:
-			resting.append(dex)
-	for dex: int in resting:
-		growth.heal(dex, delta / SLEEPS)
 	return out

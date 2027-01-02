@@ -38,11 +38,12 @@ const BED_CYCLES := 2
 const TREE_CYCLES := 3 # the first time; after that one per harvest
 const BED_YIELD := 4
 const TREE_YIELD := 8
-const EATEN_CHANCE := 0.6
+const EATEN_CHANCE := 0.4 # owner, 0.23.0
 const GUARD_REACH := 70.0
 const FLOWER_GROWTH := 0.05
 const FLOWER_GUARD := 0.03
 const TRAP_GUARD := 0.1 # less chance that a crop with a trap beside it is eaten (owner, 0.22.0)
+const TRAP_LASTS := 5 # crops that it saves before it breaks (owner, 0.23.0)
 
 const TREE_BACK := 960.0 # seconds until a tree you cut has grown again: one day
 const TREE_ROOM := 70.0 # not while you stand there
@@ -61,7 +62,7 @@ var surface := {} # road -> "wood" or "stone"; the others are dirt
 var ditches: Array = [] # channels, as lines
 var fences: Array[Dictionary] = [] # {line}. Nobody walks through one
 var house := false
-var plots: Array[Dictionary] = [] # {kind: "bed" or "hole", at, look, what, stage, wet, time, picked: how often a tree was harvested, trap, berry: what a berry plot is kept for, or ""}
+var plots: Array[Dictionary] = [] # {kind: "bed" or "hole", at, look, what, stage, wet, time, picked: how often a tree was harvested, trap: how many crops it can still save, or 0 for none, berry: what a berry plot is kept for, or ""}
 var looks := {} # key of a building, "road:road1", "ring" or "mountain" -> which design you chose, see LAYOUT.LOOKS
 var flowers: Array[Vector2] = []
 var flower_looks: Array[int] = [] # the design of each
@@ -120,7 +121,7 @@ func load_from(save: Dictionary) -> void:
 		crate[id] = int(f.crate[id])
 	plots = []
 	for p: Dictionary in f.get("plots", []):
-		plots.append({"kind": p.kind, "at": Vector2(p.at[0], p.at[1]), "look": int(p.get("look", 0)), "picked": int(p.get("picked", 0)), "what": p.what, "stage": int(p.stage), "wet": p.wet, "time": float(p.time), "trap": p.get("trap", false), "berry": p.get("berry", "")})
+		plots.append({"kind": p.kind, "at": Vector2(p.at[0], p.at[1]), "look": int(p.get("look", 0)), "picked": int(p.get("picked", 0)), "what": p.what, "stage": int(p.stage), "wet": p.wet, "time": float(p.time), "trap": _trap(p.get("trap", 0)), "berry": p.get("berry", "")})
 	looks = {}
 	for key: String in f.get("looks", {}):
 		looks[key] = int(f.looks[key])
@@ -134,6 +135,11 @@ func load_from(save: Dictionary) -> void:
 			felled.append(KINDLE.key(tree))
 	woods += 1
 	tell_land()
+
+
+## Until 0.23.0 a trap was there or not.
+static func _trap(saved: Variant) -> int:
+	return (TRAP_LASTS if saved else 0) if saved is bool else clampi(int(saved), 0, TRAP_LASTS)
 
 
 static func _line(points: Array) -> PackedVector2Array:
@@ -630,7 +636,7 @@ func most(kind: String) -> int:
 
 
 func add_plot(kind: String, at: Vector2, look := 0) -> void:
-	plots.append({"kind": kind, "at": at.round(), "look": look, "picked": 0, "what": "", "stage": 0, "wet": false, "time": 0.0, "trap": false, "berry": ""})
+	plots.append({"kind": kind, "at": at.round(), "look": look, "picked": 0, "what": "", "stage": 0, "wet": false, "time": 0.0, "trap": 0, "berry": ""})
 	tell_land()
 
 
@@ -645,7 +651,7 @@ func remove_plot(i: int, camp: CAMP) -> String:
 		for id: String in got:
 			camp.add(id, got[id])
 		back = " What grew there is in your bag."
-	if plots[i].trap:
+	if plots[i].trap == TRAP_LASTS: # one that was never needed is as good as new
 		camp.add("trap", 1)
 	plots.remove_at(i)
 	for h in hands: # the numbers of the others changed
@@ -682,18 +688,18 @@ func irrigated(i: int) -> bool:
 
 ## That a crop is gone when it ripens while you are away. `i` is the field, or -1 for one without a trap.
 func eaten_chance(i := -1) -> float:
-	return EATEN_CHANCE - FLOWER_GUARD * blooming() - (TRAP_GUARD if i >= 0 and plots[i].trap else 0.0)
+	return maxf(EATEN_CHANCE - FLOWER_GUARD * blooming() - (TRAP_GUARD if i >= 0 and plots[i].trap > 0 else 0.0), 0)
 
 
 ## The crop field within reach that has no trap yet, or -1.
 func untrapped_at(player: Vector2) -> int:
 	var i := plot_at(player)
-	return i if i >= 0 and not is_tree(i) and not plots[i].trap else -1
+	return i if i >= 0 and not is_tree(i) and plots[i].trap == 0 else -1
 
 
 func set_trap(i: int, camp: CAMP) -> String:
 	camp.add("trap", -1)
-	plots[i].trap = true
+	plots[i].trap = TRAP_LASTS
 	version += 1
 	return "A trap stands beside the field. Crops here get eaten %d%% of the time now." % roundi(eaten_chance(i) * 100)
 
@@ -792,9 +798,14 @@ func step(delta: float, player: Vector2) -> String:
 		p.stage += 1
 		version += 1
 		# The moment it is ripe, something may be waiting for it.
-		if ripe(i) and not is_tree(i) and player.distance_to(place(i)) > GUARD_REACH and dice.randf() < eaten_chance(i):
-			clear_plot(i)
-			words = "Something ate the crop on one of your fields."
+		if ripe(i) and not is_tree(i) and player.distance_to(place(i)) > GUARD_REACH:
+			var roll := dice.randf()
+			if roll < eaten_chance(i):
+				clear_plot(i)
+				words = "Something ate the crop on one of your fields."
+			elif roll < eaten_chance(): # only the trap stopped it
+				p.trap -= 1
+				words = "A trap saved your crop, and broke. It did that %d times." % TRAP_LASTS if p.trap == 0 else "A trap saved your crop. It can do that %d more time%s." % [p.trap, "" if p.trap == 1 else "s"]
 	for h in hands:
 		_work(h, delta * BOARD.pace(hearts, h.dex))
 	return words

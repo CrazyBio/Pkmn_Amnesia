@@ -1,6 +1,6 @@
 extends RefCounted
-## Fishing nets that stand in the river by the bank. Each gathers what floats by, every minute, also while you are away or
-## asleep. After ten times it is worn out, and is gone once you have emptied it. No drawing.
+## Fishing nets that stand in the river by the bank. Each gathers what floats by, every minute, also while you are in a
+## dungeon, but not in the time that you skip by sleeping (owner, 0.23.0). After ten times it is worn out, and is gone once you have emptied it. No drawing.
 
 const KINDLE := preload("res://game/kindle.gd")
 const CAMP := preload("res://game/camp.gd")
@@ -65,7 +65,7 @@ func step(delta: float, egg := false) -> bool:
 		caught = true
 		var id := "stone"
 		var most := 5
-		if egg and dice.randf() < CAMP.EGG_CHANCE:
+		if egg and dice.randf() < CAMP.EGG_CHANCE.river_egg:
 			id = "river_egg"
 			most = 1
 			egg = false

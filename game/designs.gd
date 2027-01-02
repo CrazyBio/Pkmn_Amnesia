@@ -32,7 +32,7 @@ static func stamp(c: PEN, id: String, state: Variant = null, look := 0) -> void:
 ## crate, the heap of stones or string (0 to 3), the papers on the board, [food, how many] in a bowl, whether a bed is
 ## wet, the number of a flower, [how full, worn out] of a net.
 static func thing(c: PEN, id: String, state: Variant = null, look := 0) -> void:
-	var same: String = {"tent": "home", "cottage": "home", "stonehouse": "home", "station": "pot"}.get(id, id)
+	var same: String = {"tent": "home", "cottage": "home", "stonehouse": "home", "station": "pot", "dojo_gate": "dojo"}.get(id, id)
 	var big: float = KINDLE.BIG.get(same, 1.0)
 	c.save()
 	c.scale(big, big)
@@ -76,6 +76,12 @@ static func _thing(c: PEN, id: String, state: Variant, look: int) -> void:
 			MODELS.spinda(c)
 		"shrine":
 			MODELS.shrine(c)
+		"dojo":
+			MODELS.dojo(c, state if state != null else 1)
+		"dojo_gate":
+			MODELS.dojo_gate(c, state if state != null else 1)
+		"lab":
+			MODELS.lab(c)
 		"honey":
 			MODELS.honey(c, state if state != null else 0)
 		"nursery":

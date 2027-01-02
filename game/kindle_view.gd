@@ -46,11 +46,12 @@ const YOU := 0.95 # your size
 const PIXEL := 5 / 3.0 # base pixels per sprite pixel: five of the Thor's, so they stay square
 const TUFT := Vector2(9, 8) # room per tuft of grass
 const PATCH := 6.0 # grass is cleared in squares of this size
-const TALL := {"home": [72.0, 125.0], "house": [72.0, 131.0], "board": [36.0, 79.0], "pot": [38.0, 66.0], "market": [44.0, 84.0], "nursery": [72.0, 108.0], "loom": [66.0, 104.0], "spinda": [46.0, 92.0], "shrine": [54.0, 112.0], "honey": [46.0, 100.0]} # see-through while you are behind it: [half the width, height]
+const TALL := {"home": [72.0, 125.0], "house": [72.0, 131.0], "board": [36.0, 79.0], "pot": [38.0, 66.0], "market": [44.0, 84.0], "nursery": [72.0, 108.0], "loom": [66.0, 104.0], "spinda": [46.0, 92.0], "shrine": [54.0, 112.0], "honey": [46.0, 100.0], "lab": [62.0, 124.0], "dojo": [58.0, 88.0]} # see-through while you are behind it: [half the width, height]
 const BAND := 12.0 # grass is sorted with the rest in strips this high
 const CHUNK := 360.0 # and this wide, so that what is off screen is skipped
 const TREE_KINDS := 6
 const WEAVING := [Vector2(-30, 2), Vector2(30, 2)] # where the bugs sit at the loom
+const TRAINING := [Vector2(-32, 34), Vector2(32, 34), Vector2(-32, 58), Vector2(32, 58)] # and who trains at the dojo
 const SWAYS := 4
 const FOLLOW := 12.0 # how tightly the camera follows; it lags 2 / FOLLOW seconds behind
 const JUMP := 160.0 # further than this it doesn't travel, it is just there
@@ -107,6 +108,7 @@ var _circle_was := ""
 var _falls := FALLS.new()
 var _teacher: Dictionary # Spinda behind its counter
 var _weavers: Array[Dictionary] = [] # the bugs at the loom
+var _trainees: Array[Dictionary] = [] # who trains at the dojo
 var _cook: Dictionary # the fire Pokémon at the cooking station
 var _keeper: Dictionary # Combee in The Honey Pot
 var _seller: Dictionary # Meowth behind its counter
@@ -187,7 +189,11 @@ func _ready() -> void:
 	_added = _place(KINDLE.CENTRE + Vector2(0, 8.1), _sticks)
 	for id: String in KINDLE.SPOTS:
 		_things[id] = _place(KINDLE.SPOTS[id], func(c: PEN) -> void: _picture(c, id))
-		_casts[id] = _shadows.of_thing(func(c: PEN) -> void: _picture(c, id))
+		_casts[id] = _shadows.of_thing(func(c: PEN) -> void:
+			if id == "dojo": # its paving throws none
+				DESIGNS.stamp(c, "dojo_gate", _state(id))
+			else:
+				_picture(c, id))
 		_casts[id].visible = false # until we know that it is there
 	_steam = _place(KINDLE.SPOTS.pot, _draw_steam, true)
 	_book = _place(KINDLE.BOOK, func(c: PEN) -> void: DESIGNS.thing(c, "book"))
@@ -211,6 +217,8 @@ func _ready() -> void:
 	_keeper = _animal(TOWN.COMBEE)
 	for i in WEAVING.size():
 		_weavers.append(_animal(10))
+	for i in TRAINING.size():
+		_trainees.append(_animal(10))
 	for i in 4:
 		_nest.append(_animal(TOWN.HAPPINY))
 	for i in CAMP.MOST_BOWLS:
@@ -455,6 +463,11 @@ func _at_market_and_nursery(delta: float) -> void:
 	for i in _weavers.size():
 		var spins: bool = KINDLE.spots.has("loom") and i < game.loom.hands.size()
 		_inside(_weavers[i], game.loom.hands[i].dex if spins else 0, KINDLE.spots.get("loom", Vector2.ZERO) + WEAVING[i], 20.0, Vector2(1 if i % 2 == 0 else -1, 0.5), delta)
+	for i in _trainees.size(): # they hop on the mat, each in its own time
+		var trains: bool = KINDLE.spots.has("dojo") and i < game.dojo.hands.size()
+		var hop := maxf(sin(now * 5 + i * 1.9), 0) * (4.0 if fmod(now + i * 1.3, 6.0) < 3.6 else 0.0)
+		_inside(_trainees[i], game.dojo.hands[i] if trains else 0, KINDLE.spots.get("dojo", Vector2.ZERO) + TRAINING[i], hop, Vector2(1 if i % 2 == 0 else -1, 0.4), delta * 1.4)
+		_trainees[i].shadow.position.y = 0
 	var open := KINDLE.spots.has("nursery")
 	var who: Array = [game.nursery.carer, game.nursery.warmer, 0, 0]
 	for i in game.nursery.resting.size():
@@ -520,6 +533,8 @@ func _state(id: String) -> Variant:
 			return game.loom.heap()
 		"honey":
 			return game.honey.heap()
+		"dojo":
+			return game.dojo.level
 		"nursery":
 			return game.nursery.eggs.map(func(egg: Dictionary) -> String: return egg.kind)
 		"bowl0", "bowl1":
@@ -565,7 +580,7 @@ func _look(delta: float) -> void:
 	if scene != null:
 		_world.position += Vector2(sin(now * 61), sin(now * 47 + 1)) * scene.shaking() * 5
 	_switch_grass(Rect2(camera - half, half * 2))
-	var shaded := _shadows.step(sky.hour(), here_for, hollow.at, [_friend, _cook] + _visitors + _flock + _wild + _miners + _weavers, _world.transform)
+	var shaded := _shadows.step(sky.hour(), here_for, hollow.at, [_friend, _cook] + _visitors + _flock + _wild + _miners + _weavers + _trainees, _world.transform)
 	_grass.set_shader_parameter("shaded", shaded)
 	var flick := 1 + sin(now * 9) * 0.012 + sin(now * 15) * 0.01
 	var fire := to_screen(KINDLE.CENTRE)

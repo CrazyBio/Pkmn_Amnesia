@@ -11,12 +11,13 @@ const ROOM := {
 	"bag": [20, 10, 2], "birdhouse": [18, 8, 1], "board": [31, 9, 1], "pot": [30, 10, 0], "bowl": [17, 8, 0], "bed": [21, 16, 0],
 	"hole": [19, 12, 0], "flower": [17, 10, 0], "torch": [6, 5, 0], "market": [36, 12, 2], "nursery": [56, 20, 10],
 	"loom": [50, 20, 8], "spinda": [36, 12, 2], "shrine": [44, 15, 3], "honey": [38, 12, 2], "net": [16, 9, 0],
+	"dojo": [64, 33, -34], "lab": [52, 18, 8], # the dojo lies in front of its back edge, and you walk on it
 }
 const NAMES := {
 	"home": "your house", "house": "the farmhouse", "table": "the crafting table", "chest": "the chest", "crate": "the farm crate", "stones": "the minecart",
 	"bag": "the bag", "birdhouse": "the birdhouse", "board": "the notice board", "pot": "the cooking pot", "bowl": "a bowl", "bed": "a crop field",
 	"hole": "a berry plot", "flower": "a flower bed", "torch": "a torch", "market": "Meowth's Market", "nursery": "the nursery",
-	"loom": "Bug's Loom", "spinda": "Spinda's Moves", "shrine": "the shrine", "honey": "The Honey Pot", "net": "a fishing net", "road": "this road", "fence": "a fence", "ring": "the circle round the fire", "mountain": "the mountain",
+	"loom": "Bug's Loom", "spinda": "Spinda's Moves", "shrine": "the shrine", "honey": "The Honey Pot", "dojo": "the dojo", "lab": "the lab", "net": "a fishing net", "road": "this road", "fence": "a fence", "ring": "the circle round the fire", "mountain": "the mountain",
 }
 ## What comes with a house the first time, and where it stands then. You can move it afterwards.
 const WITH := {
